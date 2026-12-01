@@ -1,46 +1,160 @@
-## Telegram messenger for Android
+<a name="english"></a>
 
-[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+# NextGram
 
-## Creating your Telegram Application
+**Telegram at the next level.**
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+**English** · [Русский](#russian)
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+NextGram is an unofficial, open-source Telegram client for Android. It takes the official codebase further: an interface you can shape to your taste, privacy and security as the default, and speed that stays out of your way.
 
-### API, Protocol documentation
+![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
+![Platform: Android](https://img.shields.io/badge/platform-Android-3ddc84)
 
-Telegram API manuals: https://core.telegram.org/api
+> **NextGram is not Telegram.** This is an independent community project. It is not affiliated with, endorsed by, or connected to Telegram Messenger LLP, Telegram FZ-LLC, or the official Telegram for Android developers. Telegram is a trademark of its respective owners. Please don't report NextGram issues to Telegram support.
 
-MTproto protocol manuals: https://core.telegram.org/mtproto
+## Why NextGram
 
-### Compilation Guide
+NextGram starts from the client you already know and pushes it further:
 
-**Note**: In order to support [reproducible builds](https://core.telegram.org/reproducible-builds), this repo contains dummy release.keystore,  google-services.json and filled variables inside BuildVars.java. Before publishing your own APKs please make sure to replace all these files with your own.
+- **Next-level UI customization.** Themes, layout and small details should follow your taste, not a default someone else picked.
+- **Privacy and security first.** No added trackers, no analytics, no ads, and a codebase anyone can read.
+- **Speed.** No extra layers. The app should feel fast on real phones, not just flagships.
+- **Open source.** GPLv3, built in public, open to contributions.
 
-You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
+## Status
 
-1. Clone the Telegram source code with its submodules:
-   ```bash
-   git clone --recursive --shallow-submodules https://github.com/DrKLO/Telegram.git Telegram
-   ```
-   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
-   ```bash
-   git submodule init && git submodule update --init --recursive --depth=1
-   ```
-2. Copy your release.keystore into TMessagesProj/config
-3. Fill out RELEASE_KEY_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_STORE_PASSWORD in gradle.properties to access your  release.keystore
-4.  Go to https://console.firebase.google.com/, create two android apps with application IDs org.telegram.messenger and org.telegram.messenger.beta, turn on firebase messaging and download google-services.json, which should be copied to the same folder as TMessagesProj.
-5. Open the project in the Studio (note that it should be opened, NOT imported).
-6. Fill out values in TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java – there’s a link for each of the variables showing where and which data to obtain.
-7. You are ready to compile Telegram.
+NextGram is still young. The current build is Telegram for Android 13.4.0 with NextGram branding and its own package name. The customization work and the rest of the roadmap are in progress. This README will grow with the app.
 
-### Localization
+## Features
 
-We moved all translations to https://translations.telegram.org/en/android/. Please use it.
+| Area | Today | Next |
+| --- | --- | --- |
+| Interface | NextGram name, icon and package; upstream 13.4.0 UI | Deeper theme control, layout options, custom accents |
+| Privacy | No analytics, trackers or ads added | Privacy hardening and stricter defaults |
+| Speed | Upstream performance, unchanged | Startup and memory tuning, leaner builds |
+
+## Community
+
+- News and releases: [@enextgram](https://t.me/enextgram)
+- Ideas, bug reports and general chat: [@TheForumNext](https://t.me/TheForumNext)
+
+If something is broken, open an issue here or describe it in the forum. Please don't send NextGram bugs to Telegram support — they can't help with them.
+
+## Download
+
+APKs are published in [Releases](https://github.com/gitwelk/NextGram/releases). NextGram uses the `app.nextgram.dev` package and its own signing key, so it can be installed next to the official Telegram app. It is not on Google Play.
+
+## Build from source
+
+You need Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
+
+```bash
+git clone --recursive https://github.com/gitwelk/NextGram.git
+```
+
+Then, as with upstream Telegram:
+
+1. Put your `release.keystore` into `TMessagesProj/config`.
+2. Set `RELEASE_KEY_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_STORE_PASSWORD` in `gradle.properties`.
+3. Create two Firebase Android apps and put `google-services.json` next to `TMessagesProj`.
+4. Fill in `TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java`.
+5. Open the project in Android Studio (open it, don't import it) and build.
+
+Details and troubleshooting: [upstream compilation guide](https://github.com/DrKLO/Telegram#compilation-guide).
+
+If you redistribute your own build, get your own `api_id` and don't use the Telegram name or logo.
+
+## Privacy
+
+NextGram adds no analytics, no telemetry and no ads. The source is open, so you don't have to take our word for it.
+
+One honest note: messages still travel through Telegram's servers, so Telegram's privacy policy applies to them. NextGram changes the client, not the network.
+
+## Contributing
+
+Pull requests are welcome. For anything bigger than a fix, start a thread in the [forum](https://t.me/TheForumNext) so we can agree on the direction first. Keep changes focused and the code clean.
+
+## Based on
+
+NextGram is built on the open-source [Telegram for Android](https://github.com/DrKLO/Telegram) client by DrKLO and contributors, used under the terms of the GNU GPLv3. See [LICENSE](LICENSE).
+
+---
+
+<a name="russian"></a>
+
+# NextGram
+
+**Telegram. Следующий уровень.**
+
+[English](#english) · **Русский**
+
+NextGram — неофициальный Telegram-клиент для Android с открытым исходным кодом. Он берёт официальную кодовую базу и идёт дальше: интерфейс, который можно подстроить под себя, приватность и безопасность по умолчанию и скорость, которая не мешает.
+
+> **NextGram — это не Telegram.** Это независимый проект сообщества. Он не связан с Telegram Messenger LLP, Telegram FZ-LLC или официальными разработчиками Telegram для Android, не одобрен ими и не поддерживается ими. Telegram — торговая марка соответствующих владельцев. Пожалуйста, не отправляйте проблемы NextGram в поддержку Telegram.
+
+## Зачем NextGram
+
+NextGram начинается с клиента, который вы уже знаете, и идёт дальше:
+
+- **Интерфейс на следующем уровне кастомизации.** Темы, раскладка и мелкие детали должны подчиняться вашему вкусу, а не выбору по умолчанию.
+- **Приватность и безопасность прежде всего.** Никаких добавленных трекеров, аналитики и рекламы, а код может прочитать любой.
+- **Скорость.** Никаких лишних слоёв. Приложение должно работать быстро на реальных телефонах, а не только на флагманах.
+- **Открытый код.** GPLv3, разработка на виду, вклад приветствуется.
+
+## Статус
+
+NextGram ещё молод. Текущая сборка — это Telegram для Android 13.4.0 с брендингом NextGram и собственным именем пакета. Работа над кастомизацией и остальным роадмапом в процессе. Этот README будет расти вместе с приложением.
+
+## Возможности
+
+| Область | Сейчас | Дальше |
+| --- | --- | --- |
+| Интерфейс | Имя, иконка и пакет NextGram; интерфейс апстрима 13.4.0 | Более глубокая настройка тем, варианты раскладки, свои акценты |
+| Приватность | Не добавлены аналитика, трекеры и реклама | Усиление приватности и более строгие настройки по умолчанию |
+| Скорость | Производительность апстрима без изменений | Оптимизация запуска и памяти, более лёгкие сборки |
+
+## Сообщество
+
+- Новости и релизы: [@enextgram](https://t.me/enextgram)
+- Идеи, сообщения об ошибках и общение: [@TheForumNext](https://t.me/TheForumNext)
+
+Если что-то сломалось, откройте issue здесь или опишите проблему на форуме. Пожалуйста, не отправляйте баги NextGram в поддержку Telegram — там не смогут помочь.
+
+## Загрузка
+
+APK публикуются в [Releases](https://github.com/gitwelk/NextGram/releases). NextGram использует пакет `app.nextgram.dev` и собственный ключ подписи, поэтому его можно установить рядом с официальным Telegram. В Google Play его нет.
+
+## Сборка из исходников
+
+Понадобятся Android Studio 2025.1.4, Android NDK 27.2.12479018 и Android SDK 36.
+
+```bash
+git clone --recursive https://github.com/gitwelk/NextGram.git
+```
+
+Далее — как в апстриме Telegram:
+
+1. Положите `release.keystore` в `TMessagesProj/config`.
+2. Укажите `RELEASE_KEY_PASSWORD`, `RELEASE_KEY_ALIAS` и `RELEASE_STORE_PASSWORD` в `gradle.properties`.
+3. Создайте два Android-приложения в Firebase и положите `google-services.json` рядом с `TMessagesProj`.
+4. Заполните `TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java`.
+5. Откройте проект в Android Studio (именно откройте, не импортируйте) и соберите.
+
+Подробности и решение проблем: [инструкция апстрима](https://github.com/DrKLO/Telegram#compilation-guide).
+
+Если вы распространяете свою сборку, получите собственный `api_id` и не используйте имя и логотип Telegram.
+
+## Приватность
+
+NextGram не добавляет аналитику, телеметрию и рекламу. Код открыт, так что верить нам на слово не нужно.
+
+Честное уточнение: сообщения всё равно проходят через серверы Telegram, поэтому к ним применяется политика конфиденциальности Telegram. NextGram меняет клиент, а не сеть.
+
+## Участие в разработке
+
+Pull request'ы приветствуются. Для всего, что крупнее исправления, начните обсуждение на [форуме](https://t.me/TheForumNext), чтобы сначала договориться о направлении. Держите изменения сфокусированными, а код — чистым.
+
+## Основа и лицензия
+
+NextGram основан на клиенте [Telegram для Android](https://github.com/DrKLO/Telegram) с открытым исходным кодом от DrKLO и контрибьюторов и используется на условиях GNU GPLv3. См. [LICENSE](LICENSE).
