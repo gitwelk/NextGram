@@ -10867,6 +10867,12 @@
     <string name="SettingsAccount">Account</string>
     <string name="SettingsAccounts">Accounts</string>
     <string name="SettingsAccountInfo">Number, Username, Bio</string>
+    <string name="NextGramTitle">NextGram</string>
+    <string name="NextGramSettingsInfo">NextGram settings</string>
+    <string name="NextGramCommunity">Community</string>
+    <string name="NextGramChannel">Project channel</string>
+    <string name="NextGramSourceCode">Source code</string>
+    <string name="NextGramAbout">NextGram is an unofficial open-source Telegram client. It is not affiliated with Telegram Messenger LLP.</string>
     <string name="SettingsChat">Chat Settings</string>
     <string name="SettingsChatInfo">Wallpaper, Night Mode, Animations</string>
     <string name="SettingsPrivacySecurity">Privacy &amp; Security</string>

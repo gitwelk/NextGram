@@ -264,4 +264,10 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <string name="NextGramTitle">NextGram</string>
+    <string name="NextGramSettingsInfo">Настройки NextGram</string>
+    <string name="NextGramCommunity">Сообщество</string>
+    <string name="NextGramChannel">Канал проекта</string>
+    <string name="NextGramSourceCode">Исходный код</string>
+    <string name="NextGramAbout">NextGram — неофициальный Telegram-клиент с открытым исходным кодом. Он не связан с Telegram Messenger LLP.</string>
 </resources>
