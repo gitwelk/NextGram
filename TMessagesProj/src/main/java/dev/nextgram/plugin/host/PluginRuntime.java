@@ -70,7 +70,7 @@ public final class PluginRuntime {
         this.registry = new PluginRegistry(new File(pluginsRoot, "index.json"));
         this.installer = new PluginInstaller(pluginsRoot, dataRoot, registry);
         this.safeMode = prefs.getBoolean(KEY_SAFE_MODE, false);
-        ensureBuiltInManager();
+        ensureBuiltIns();
     }
 
     public static void install(Context context) {
@@ -96,30 +96,43 @@ public final class PluginRuntime {
         return runtime;
     }
 
-    private void ensureBuiltInManager() {
-        if (registry.contains("app.nextgram.builtin.pluginmanager")) {
-            return;
+    private void ensureBuiltIns() {
+        boolean changed = false;
+        for (BuiltInPlugins.Definition definition : BuiltInPlugins.all()) {
+            InstalledPlugin plugin = registry.get(definition.id);
+            if (plugin == null) {
+                plugin = new InstalledPlugin();
+                plugin.id = definition.id;
+                plugin.installedAt = System.currentTimeMillis();
+                plugin.enabled = true;
+            }
+            plugin.name = definition.name;
+            plugin.version = definition.version;
+            plugin.versionCode = definition.versionCode;
+            plugin.kind = "code";
+            plugin.api = 1;
+            plugin.author = definition.author;
+            plugin.description = definition.description;
+            plugin.license = definition.license;
+            plugin.entryPoint = definition.entryPoint;
+            plugin.builtIn = true;
+            plugin.core = definition.core;
+            plugin.developer = false;
+            plugin.pendingRestart = false;
+            plugin.source = "builtin";
+            plugin.permissions = new LinkedHashSet<>(definition.permissions);
+            plugin.granted = new LinkedHashSet<>(definition.permissions);
+            if (plugin.core) {
+                plugin.enabled = true;
+            }
+            registry.put(plugin);
+            changed = true;
         }
-        InstalledPlugin plugin = new InstalledPlugin();
-        plugin.id = "app.nextgram.builtin.pluginmanager";
-        plugin.name = "Plugin Manager";
-        plugin.version = "1.0.0";
-        plugin.versionCode = 1;
-        plugin.kind = "code";
-        plugin.api = 1;
-        plugin.author = "NextGram";
-        plugin.description = "Core plugin manager and installer UI.";
-        plugin.license = "GPL-3.0";
-        plugin.enabled = true;
-        plugin.builtIn = true;
-        plugin.core = true;
-        plugin.installedAt = System.currentTimeMillis();
-        plugin.permissions = new LinkedHashSet<>();
-        plugin.granted = new LinkedHashSet<>();
-        registry.put(plugin);
-        try {
-            registry.save();
-        } catch (IOException ignored) {
+        if (changed) {
+            try {
+                registry.save();
+            } catch (IOException ignored) {
+            }
         }
     }
 
@@ -138,16 +151,14 @@ public final class PluginRuntime {
     }
 
     private void loadAndStart() {
-        if (!safeMode && isExternalCodeEnabled()) {
-            prefs.edit().putBoolean(KEY_BOOT_IN_PROGRESS, true).apply();
-            try {
-                loadAll();
-            } finally {
-                prefs.edit()
-                        .putBoolean(KEY_BOOT_IN_PROGRESS, false)
-                        .putInt(KEY_BOOT_FAILURES, 0)
-                        .apply();
-            }
+        prefs.edit().putBoolean(KEY_BOOT_IN_PROGRESS, true).apply();
+        try {
+            loadAll();
+        } finally {
+            prefs.edit()
+                    .putBoolean(KEY_BOOT_IN_PROGRESS, false)
+                    .putInt(KEY_BOOT_FAILURES, 0)
+                    .apply();
         }
         bootFinished = true;
         dispatchAppEvent(AppEvent.Type.START);
@@ -159,15 +170,23 @@ public final class PluginRuntime {
             if (left.builtIn() != right.builtIn()) {
                 return left.builtIn() ? -1 : 1;
             }
+            if (left.builtIn()) {
+                return Integer.compare(
+                        BuiltInPlugins.orderOf(left.id()),
+                        BuiltInPlugins.orderOf(right.id()));
+            }
             return left.id().compareTo(right.id());
         });
         long start = SystemClock.elapsedRealtime();
         for (InstalledPlugin plugin : plugins) {
-            if (SystemClock.elapsedRealtime() - start > TOTAL_LOAD_BUDGET_MS) {
+            if (!plugin.enabled()) {
+                continue;
+            }
+            if (!plugin.builtIn() && SystemClock.elapsedRealtime() - start > TOTAL_LOAD_BUDGET_MS) {
                 Log.w("ngp", "Startup plugin budget exceeded; remaining plugins are deferred");
                 break;
             }
-            if (!plugin.enabled() || plugin.builtIn() || plugin.kind() != PluginKind.CODE) {
+            if (!plugin.builtIn() && (safeMode || !isExternalCodeEnabled() || plugin.kind() != PluginKind.CODE)) {
                 continue;
             }
             try {
@@ -177,11 +196,16 @@ public final class PluginRuntime {
                     throw (OutOfMemoryError) error;
                 }
                 reportLoadFailure(plugin, error);
+                unload(plugin.id());
             }
         }
     }
 
     private void loadPlugin(InstalledPlugin descriptor) throws Exception {
+        if (descriptor.builtIn()) {
+            loadBuiltInPlugin(descriptor);
+            return;
+        }
         if (descriptor.payloadPath() == null || descriptor.entryPoint() == null) {
             throw new PluginFormatException("E_PAYLOAD", "Plugin payload is missing");
         }
@@ -199,22 +223,46 @@ public final class PluginRuntime {
         }
         PluginClassLoader loader = new PluginClassLoader(
                 dex.getAbsolutePath(), optimized.getAbsolutePath(), PluginRuntime.class.getClassLoader());
-        Class<?> entryClass = loader.loadClass(descriptor.entryPoint());
+        NextGramPlugin plugin = instantiate(loader, descriptor.entryPoint());
+        completeLoad(descriptor, plugin, loader);
+    }
+
+    private void loadBuiltInPlugin(InstalledPlugin descriptor) throws Exception {
+        if (descriptor.entryPoint() == null) {
+            throw new PluginFormatException("E_PAYLOAD", "Built-in entry point is missing");
+        }
+        Class<?> entryClass = Class.forName(
+                descriptor.entryPoint(), true, PluginRuntime.class.getClassLoader());
+        NextGramPlugin plugin = instantiate(entryClass);
+        completeLoad(descriptor, plugin, null);
+    }
+
+    private NextGramPlugin instantiate(ClassLoader loader, String entryPoint) throws Exception {
+        return instantiate(loader.loadClass(entryPoint));
+    }
+
+    private NextGramPlugin instantiate(Class<?> entryClass) throws Exception {
         if (!NextGramPlugin.class.isAssignableFrom(entryClass)) {
             throw new PluginFormatException("E_PAYLOAD", "Entry class does not implement NextGramPlugin");
         }
         java.lang.reflect.Constructor<?> constructor = entryClass.getConstructor();
         constructor.setAccessible(true);
-        Object instance = constructor.newInstance();
-        NextGramPlugin plugin = (NextGramPlugin) instance;
+        return (NextGramPlugin) constructor.newInstance();
+    }
 
+    private void completeLoad(InstalledPlugin descriptor, NextGramPlugin plugin, PluginClassLoader loader) {
         PluginSchedulerImpl scheduler = new PluginSchedulerImpl(descriptor.id());
         PluginLoggerImpl logger = new PluginLoggerImpl(descriptor.id());
         PluginContextImpl context = new PluginContextImpl(
                 this, appContext, descriptor, plugin, scheduler, logger);
 
         long start = SystemClock.elapsedRealtime();
-        plugin.onLoad(context);
+        try {
+            plugin.onLoad(context);
+        } catch (RuntimeException | Error error) {
+            scheduler.cancelAll();
+            throw error;
+        }
         descriptor.loadTimeMs = (int) (SystemClock.elapsedRealtime() - start);
         descriptor.crashCount = 0;
         descriptor.lastError = null;
@@ -357,6 +405,10 @@ public final class PluginRuntime {
     public InstalledPlugin install(VerifiedPackage verified, Set<String> grants, String source)
             throws PluginFormatException, IOException {
         String pluginId = verified.manifest().id();
+        InstalledPlugin existing = registry.get(pluginId);
+        if (existing != null && existing.builtIn()) {
+            throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be replaced");
+        }
         if (loaded.containsKey(pluginId)) {
             unload(pluginId);
         }
@@ -364,8 +416,31 @@ public final class PluginRuntime {
     }
 
     public void setEnabled(String pluginId, boolean enabled) throws PluginFormatException, IOException {
+        InstalledPlugin plugin = registry.get(pluginId);
+        if (plugin != null && plugin.core() && !enabled) {
+            throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be disabled");
+        }
         unloadIfDisabling(pluginId, enabled);
         installer.setEnabled(pluginId, enabled);
+        if (enabled && plugin != null && plugin.builtIn() && !loaded.containsKey(pluginId)) {
+            InstalledPlugin current = registry.get(pluginId);
+            try {
+                loadPlugin(current);
+            } catch (Throwable error) {
+                if (error instanceof OutOfMemoryError) {
+                    throw (OutOfMemoryError) error;
+                }
+                reportLoadFailure(current, error);
+                unload(pluginId);
+                try {
+                    installer.setEnabled(pluginId, false);
+                } catch (Exception ignored) {
+                }
+                String message = error.getMessage();
+                throw new PluginFormatException("E_LOAD",
+                        message != null ? message : "Built-in plugin failed to load");
+            }
+        }
         publish(new PluginStateEvent(pluginId, enabled, System.currentTimeMillis()));
     }
 
@@ -376,6 +451,10 @@ public final class PluginRuntime {
     }
 
     public void uninstall(String pluginId, boolean keepData) throws PluginFormatException, IOException {
+        InstalledPlugin plugin = registry.get(pluginId);
+        if (plugin != null && plugin.builtIn()) {
+            throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be uninstalled");
+        }
         unload(pluginId);
         installer.uninstall(pluginId, keepData);
         publish(new PluginStateEvent(pluginId, false, System.currentTimeMillis()));
@@ -436,7 +515,10 @@ public final class PluginRuntime {
         prefs.edit().putBoolean(KEY_SAFE_MODE, enabled).apply();
         if (enabled) {
             for (String id : new ArrayList<>(loaded.keySet())) {
-                unload(id);
+                InstalledPlugin plugin = registry.get(id);
+                if (plugin != null && !plugin.builtIn()) {
+                    unload(id);
+                }
             }
         }
     }
@@ -457,7 +539,10 @@ public final class PluginRuntime {
         prefs.edit().putBoolean(KEY_EXTERNAL_CODE, enabled).apply();
         if (!enabled) {
             for (String id : new ArrayList<>(loaded.keySet())) {
-                unload(id);
+                InstalledPlugin plugin = registry.get(id);
+                if (plugin != null && !plugin.builtIn()) {
+                    unload(id);
+                }
             }
         }
     }

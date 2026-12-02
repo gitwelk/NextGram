@@ -117,6 +117,82 @@ public class PluginInstallerTest {
         assertTrue(installed.developer());
     }
 
+    @Test
+    public void rejectsReplacingBuiltInPlugin() throws Exception {
+        registerBuiltIn("dev.example.hello", false);
+        try {
+            installer.install(previewSigned(), new InstallRequest(grants(), "test", false));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_PERMISSION", exception.code());
+        }
+    }
+
+    @Test
+    public void rejectsUninstallingBuiltInPlugin() throws Exception {
+        registerBuiltIn("dev.example.builtin", false);
+        try {
+            installer.uninstall("dev.example.builtin", false);
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_PERMISSION", exception.code());
+        }
+        assertTrue(registry.contains("dev.example.builtin"));
+    }
+
+    @Test
+    public void locksCoreBuiltInPlugin() throws Exception {
+        registerBuiltIn("dev.example.core", true);
+        try {
+            installer.setEnabled("dev.example.core", false);
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_PERMISSION", exception.code());
+        }
+        assertTrue(registry.get("dev.example.core").enabled());
+    }
+
+    @Test
+    public void locksBuiltInPermissions() throws Exception {
+        registerBuiltIn("dev.example.builtin", false);
+        try {
+            installer.updateGrants("dev.example.builtin", new LinkedHashSet<>());
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_PERMISSION", exception.code());
+        }
+    }
+
+    @Test
+    public void builtInToggleDoesNotRequireRestart() throws Exception {
+        registerBuiltIn("dev.example.builtin", false);
+
+        InstalledPlugin disabled = installer.setEnabled("dev.example.builtin", false);
+        assertFalse(disabled.enabled());
+        assertFalse(disabled.pendingRestart());
+
+        InstalledPlugin enabled = installer.setEnabled("dev.example.builtin", true);
+        assertTrue(enabled.enabled());
+        assertFalse(enabled.pendingRestart());
+    }
+
+    private InstalledPlugin registerBuiltIn(String id, boolean core) {
+        InstalledPlugin plugin = new InstalledPlugin();
+        plugin.id = id;
+        plugin.name = "Built-in";
+        plugin.version = "1.0.0";
+        plugin.versionCode = 1;
+        plugin.kind = "code";
+        plugin.api = 1;
+        plugin.enabled = true;
+        plugin.builtIn = true;
+        plugin.core = core;
+        plugin.permissions = new LinkedHashSet<>();
+        plugin.granted = new LinkedHashSet<>();
+        registry.put(plugin);
+        return plugin;
+    }
+
     private VerifiedPackage previewSigned() throws Exception {
         return installer.preview(copyResource("/ngp/hello.ngp"),
                 new NgpVerifier.VerifyOptions(false, "13.4.0"));

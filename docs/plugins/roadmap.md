@@ -8,9 +8,11 @@ that each slice is testable without a working plugin marketplace.
 - Android client: Telegram for Android 13.4.0, package `app.nextgram.dev`, Java 17,
   `minSdk 23`.
 - Implemented: `nextgram-plugin-sdk` core contracts, `.ngp` manifest and signature
-  verification, atomic installer and registry, DEX loading, safe mode, plugin manager
-  and install consent UI, settings and chat contributions, a sample Java plugin and
-  JVM verifier/installer tests.
+  verification, atomic installer and registry, DEX loading, built-in plugin loading,
+  safe mode, plugin manager and install consent UI, settings and chat contributions,
+  a sample Java plugin and JVM verifier/installer tests. Plugin Manager and Community
+  are compiled-in plugins loaded through the same context and contribution APIs;
+  Plugin Manager is core and locked, Community can be disabled and re-enabled live.
 - Deferred: `nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-test`, Gradle plugin
   and TypeScript CLI, script/theme runtimes, catalog, `ACTION_SEND` share flow and the
   remaining host APIs listed in the later phases.
@@ -292,8 +294,9 @@ Upstream files changed in Phase 1–2:
 
 ```
 TMessagesProj/src/main/java/dev/nextgram/builtin/
-  settings/NextGramSettingsPlugin.java
+  community/CommunityPlugin.java
   pluginmanager/PluginManagerPlugin.java
+  settings/NextGramSettingsPlugin.java
   themes/ThemeManagerPlugin.java
   ...
 ```

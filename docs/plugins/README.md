@@ -8,8 +8,11 @@ Status: **core implementation in progress**. The current Android client is Teleg
 for Android 13.4.0 with NextGram branding (`app.nextgram.dev`, Java 17, `minSdk 23`).
 The v1 code-plugin path is implemented end to end: signed `.ngp` verification,
 atomic install/update/uninstall, DEX loading, settings and chat contributions, the
-plugin manager UI and unit tests. Script and theme runtimes, the catalog and the
-full host API remain deferred.
+plugin manager UI and unit tests. A built-in plugin loader is also in place; the
+first compiled-in plugin, Plugin Manager, contributes its own settings entry and is
+locked as a core plugin. The Community plugin is the first non-core built-in feature:
+it owns the channel, source and about screen and can be disabled live. Script and
+theme runtimes, the catalog and the full host API remain deferred.
 
 ## Trying the current implementation
 

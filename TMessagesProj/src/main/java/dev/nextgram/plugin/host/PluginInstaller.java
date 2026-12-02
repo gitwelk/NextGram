@@ -150,6 +150,9 @@ public final class PluginInstaller {
     private void checkUpdate(InstalledPlugin existing, VerifiedPackage verified, InstallRequest request)
             throws PluginFormatException {
         PluginManifest manifest = verified.manifest();
+        if (existing.builtIn()) {
+            throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be replaced");
+        }
         if (existing.core()) {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be replaced");
         }
@@ -262,6 +265,9 @@ public final class PluginInstaller {
         if (plugin == null) {
             throw new PluginFormatException("E_IO", "Plugin is not installed");
         }
+        if (plugin.builtIn()) {
+            throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be uninstalled");
+        }
         if (plugin.core()) {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be uninstalled");
         }
@@ -282,7 +288,8 @@ public final class PluginInstaller {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be disabled");
         }
         plugin.enabled = enabled;
-        plugin.pendingRestart = plugin.kind() != dev.nextgram.plugin.v1.PluginKind.THEME;
+        plugin.pendingRestart = !plugin.builtIn()
+                && plugin.kind() != dev.nextgram.plugin.v1.PluginKind.THEME;
         if (enabled) {
             plugin.crashCount = 0;
             plugin.lastError = null;
@@ -296,6 +303,9 @@ public final class PluginInstaller {
         InstalledPlugin plugin = registry.get(pluginId);
         if (plugin == null) {
             throw new PluginFormatException("E_IO", "Plugin is not installed");
+        }
+        if (plugin.builtIn()) {
+            throw new PluginFormatException("E_PERMISSION", "Built-in plugin permissions are fixed");
         }
         Set<String> result = new LinkedHashSet<>();
         for (String permission : plugin.permissions()) {

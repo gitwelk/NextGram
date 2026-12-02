@@ -559,6 +559,15 @@ Built-in plugins are compiled into the APK but otherwise behave like external pl
 - They can be disabled unless marked `core`.
 - They may use `dev.nextgram.plugin.host.internal` APIs that external plugins cannot.
 
+The first implementations are `app.nextgram.builtin.pluginmanager` and
+`app.nextgram.builtin.community`. Their descriptors are declared in `BuiltInPlugins`,
+their entry classes are loaded through the app class loader instead of a
+`DexClassLoader`, and they contribute settings entries through the public context.
+Plugin Manager is core and locked; Community is a normal feature plugin and can be
+disabled. Non-core built-ins toggle at runtime and re-register their contributions
+without a restart. Built-ins load in safe mode; safe mode and the external-code switch
+only skip external packages.
+
 They are compiled in rather than shipped as preinstalled `.ngp` files for startup
 speed and to avoid loading executable packages from read-only app assets. The contracts
 are the same, so a future build can ship optional built-ins as preinstalled packages

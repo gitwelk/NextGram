@@ -10924,6 +10924,7 @@
     <string name="NextGramPluginsUnsigned">Unsigned developer build</string>
     <string name="NextGramPluginsSigned">Signed package</string>
     <string name="NextGramPluginsBuiltIn">System plugin</string>
+    <string name="NextGramPluginsBuiltInInfo">Compiled into NextGram and loaded by the system plugin manager.</string>
     <string name="NextGramPluginsCore">Core</string>
     <string name="NextGramPluginsDeveloper">Developer</string>
     <string name="NextGramPluginsKindCode">Code plugin</string>

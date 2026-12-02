@@ -120,7 +120,9 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         if (!plugin.description().isEmpty()) {
             items.add(UItem.asShadow(plugin.description()));
         }
-        items.add(UItem.asSettingsCell(ID_ENABLED + 20, LocaleController.getString(R.string.NextGramPluginsSize), PluginFormat.size(plugin.size())));
+        if (!plugin.builtIn()) {
+            items.add(UItem.asSettingsCell(ID_ENABLED + 20, LocaleController.getString(R.string.NextGramPluginsSize), PluginFormat.size(plugin.size())));
+        }
         items.add(UItem.asSettingsCell(ID_ENABLED + 21, LocaleController.getString(R.string.NextGramPluginsInstalledOn),
                 PluginFormat.date(plugin.installedAt())));
         items.add(UItem.asSettingsCell(ID_ENABLED + 22, LocaleController.getString(R.string.NextGramPluginsKind),
@@ -128,15 +130,19 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         items.add(UItem.asSettingsCell(ID_ENABLED + 23, "License", plugin.license()));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsSecurity)));
-        items.add(UItem.asSettingsCell(ID_FINGERPRINT, LocaleController.getString(R.string.NextGramPluginsFingerprint),
-                plugin.unsigned() ? LocaleController.getString(R.string.NextGramPluginsUnsigned) : PluginFormat.shortHash(plugin.fingerprint())));
-        if (plugin.signerSubject() != null && !plugin.signerSubject().isEmpty()) {
-            items.add(UItem.asShadow(plugin.signerSubject()));
-        }
-        if (plugin.unsigned()) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsigned)));
+        if (plugin.builtIn()) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsBuiltInInfo)));
         } else {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallTrust)));
+            items.add(UItem.asSettingsCell(ID_FINGERPRINT, LocaleController.getString(R.string.NextGramPluginsFingerprint),
+                    plugin.unsigned() ? LocaleController.getString(R.string.NextGramPluginsUnsigned) : PluginFormat.shortHash(plugin.fingerprint())));
+            if (plugin.signerSubject() != null && !plugin.signerSubject().isEmpty()) {
+                items.add(UItem.asShadow(plugin.signerSubject()));
+            }
+            if (plugin.unsigned()) {
+                items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsigned)));
+            } else {
+                items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallTrust)));
+            }
         }
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsPermissions)));
@@ -159,6 +165,10 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
                         Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
                     }
                 });
+                if (plugin.builtIn()) {
+                    cell.getSwitch().setEnabled(false);
+                    cell.setClickable(false);
+                }
                 items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
             }
         }
@@ -173,7 +183,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsAdvanced)));
         items.add(UItem.asButton(ID_LOGS, R.drawable.msg_info, LocaleController.getString(R.string.NextGramPluginsLogs)));
-        if (!plugin.core()) {
+        if (!plugin.core() && !plugin.builtIn()) {
             items.add(UItem.asSwitchNoIcon(ID_KEEP_DATA, LocaleController.getString(R.string.NextGramPluginsKeepData))
                     .setChecked(keepData));
             items.add(UItem.asButton(ID_UNINSTALL, R.drawable.msg_delete, LocaleController.getString(R.string.NextGramPluginsUninstall)).red());
@@ -243,7 +253,9 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             try {
                 runtime.setEnabled(plugin.id(), !item.checked);
                 listView.adapter.update(true);
-                showRestartDialog();
+                if (!plugin.builtIn()) {
+                    showRestartDialog();
+                }
             } catch (Exception error) {
                 Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
             }

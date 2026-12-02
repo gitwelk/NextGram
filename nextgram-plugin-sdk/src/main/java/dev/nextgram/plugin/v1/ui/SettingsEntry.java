@@ -9,6 +9,7 @@ public final class SettingsEntry {
     private final LocalizedText subtitle;
     private final IconRef icon;
     private final SettingsScreenFactory screenFactory;
+    private final SettingsAction action;
 
     private SettingsEntry(Builder builder) {
         this.id = Objects.requireNonNull(builder.id, "id");
@@ -16,6 +17,7 @@ public final class SettingsEntry {
         this.subtitle = builder.subtitle;
         this.icon = builder.icon;
         this.screenFactory = builder.screenFactory;
+        this.action = builder.action;
     }
 
     public static Builder builder(String id) {
@@ -42,12 +44,17 @@ public final class SettingsEntry {
         return screenFactory;
     }
 
+    public SettingsAction action() {
+        return action;
+    }
+
     public static final class Builder {
         private final String id;
         private LocalizedText title;
         private LocalizedText subtitle;
         private IconRef icon;
         private SettingsScreenFactory screenFactory;
+        private SettingsAction action;
 
         private Builder(String id) {
             this.id = id;
@@ -70,6 +77,11 @@ public final class SettingsEntry {
 
         public Builder screen(SettingsScreenFactory factory) {
             this.screenFactory = factory;
+            return this;
+        }
+
+        public Builder action(SettingsAction action) {
+            this.action = action;
             return this;
         }
 

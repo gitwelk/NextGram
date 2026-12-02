@@ -529,6 +529,15 @@ context.contributions().addSettingsEntry(
 );
 ```
 
+An entry can run an action instead of opening a declarative screen:
+
+```java
+SettingsEntry.builder("open-manager")
+    .title(LocalizedText.of("Plugins"))
+    .action(context -> context.ui().showToast("Plugin manager"))
+    .build()
+```
+
 A settings screen is declarative. Extend `AbstractSettingsScreen` to skip the
 optional `onChanged` callback:
 

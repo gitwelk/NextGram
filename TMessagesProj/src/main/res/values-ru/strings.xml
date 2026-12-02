@@ -321,6 +321,7 @@
     <string name="NextGramPluginsUnsigned">Неподписанная сборка</string>
     <string name="NextGramPluginsSigned">Пакет подписан</string>
     <string name="NextGramPluginsBuiltIn">Системный плагин</string>
+    <string name="NextGramPluginsBuiltInInfo">Встроен в NextGram и загружается системным менеджером плагинов.</string>
     <string name="NextGramPluginsCore">Ядро</string>
     <string name="NextGramPluginsDeveloper">Разработчик</string>
     <string name="NextGramPluginsKindCode">Плагин с кодом</string>

@@ -113,8 +113,10 @@ public class PluginCell extends FrameLayout {
         }
         try {
             PluginRuntime.get().setEnabled(plugin.id(), enabled);
-            Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramPluginsRestartMessage),
-                    Toast.LENGTH_SHORT).show();
+            if (!plugin.builtIn()) {
+                Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramPluginsRestartMessage),
+                        Toast.LENGTH_SHORT).show();
+            }
         } catch (Exception error) {
             Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
             switchView.setOnCheckedChangeListener(null);

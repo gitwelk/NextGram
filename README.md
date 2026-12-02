@@ -26,7 +26,7 @@ NextGram starts from the client you already know and pushes it further:
 
 NextGram is still young. The current build is Telegram for Android 13.4.0 with NextGram branding and its own package name. The customization work and the rest of the roadmap are in progress. This README will grow with the app.
 
-The core plugin system is implemented: signed `.ngp` packages, the Java/Kotlin runtime, atomic install and update, permissions, settings and chat contributions, and the plugin manager UI. Script and theme runtimes remain in progress. Details: [docs/plugins/README.md](docs/plugins/README.md).
+The core plugin system is implemented: signed `.ngp` packages, the Java/Kotlin runtime, atomic install and update, permissions, settings and chat contributions, and the plugin manager UI. Plugin Manager and Community are built-in plugins, so the settings entries come from the plugin runtime rather than hardcoded rows. Script and theme runtimes remain in progress. Details: [docs/plugins/README.md](docs/plugins/README.md).
 
 ## Features
 
@@ -108,7 +108,7 @@ NextGram начинается с клиента, который вы уже зн
 
 NextGram ещё молод. Текущая сборка — это Telegram для Android 13.4.0 с брендингом NextGram и собственным именем пакета. Работа над кастомизацией и остальным роадмапом в процессе. Этот README будет расти вместе с приложением.
 
-Базовый движок плагинов уже реализован: подписанные пакеты `.ngp`, рантайм Java/Kotlin, атомарная установка и обновление, права, вкладки в настройках и меню чатов, а также интерфейс управления плагинами. Рантаймы скриптов и тем пока в работе. Подробности: [docs/plugins/README.md](docs/plugins/README.md).
+Базовый движок плагинов уже реализован: подписанные пакеты `.ngp`, рантайм Java/Kotlin, атомарная установка и обновление, права, вкладки в настройках и меню чатов, а также интерфейс управления плагинами. Plugin Manager и Community — встроенные плагины, поэтому пункты настроек берутся из рантайма плагинов, а не из жёстко заданных строк. Рантаймы скриптов и тем пока в работе. Подробности: [docs/plugins/README.md](docs/plugins/README.md).
 
 ## Возможности
 

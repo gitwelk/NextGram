@@ -6,9 +6,7 @@ import android.content.Context;
 import android.util.Pair;
 import android.view.View;
 
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -18,21 +16,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.nextgram.plugin.host.ContributionRegistry;
-import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginGuard;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.ui.NextGramPluginSettingsActivity;
 import dev.nextgram.plugin.ui.PluginIcons;
-import dev.nextgram.plugin.ui.NextGramPluginsActivity;
+import dev.nextgram.plugin.v1.PluginContext;
+import dev.nextgram.plugin.v1.PluginPreferences;
+import dev.nextgram.plugin.v1.PluginUi;
+import dev.nextgram.plugin.v1.ui.SettingsContext;
 import dev.nextgram.plugin.v1.ui.SettingsEntry;
 
 public class NextGramSettingsActivity extends UniversalFragment {
-    private static final int ID_CHANNEL = 1;
-    private static final int ID_SOURCE = 2;
-    private static final int ID_PLUGINS = 3;
     private static final int ID_PLUGIN_BASE = 1000;
-
-    private static final String CHANNEL = "enextgram";
-    private static final String SOURCE_URL = "https://github.com/gitwelk/NextGram";
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -76,19 +71,6 @@ public class NextGramSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader(getString(R.string.NextGramPluginsInstalled)));
         PluginRuntime runtime = PluginRuntime.peek();
         if (runtime != null) {
-            List<InstalledPlugin> plugins = runtime.installedPlugins();
-            int enabled = 0;
-            for (InstalledPlugin plugin : plugins) {
-                if (plugin.enabled()) {
-                    enabled++;
-                }
-            }
-            items.add(UItem.asButton(
-                    ID_PLUGINS,
-                    R.drawable.settings_nextgram,
-                    getString(R.string.NextGramPluginsTitle),
-                    plugins.size() + " / " + enabled
-            ));
             List<ContributionRegistry.SettingsContribution> entries = runtime.settingsContributions();
             for (int i = 0; i < entries.size(); i++) {
                 SettingsEntry entry = entries.get(i).entry();
@@ -101,34 +83,51 @@ public class NextGramSettingsActivity extends UniversalFragment {
                 item.object = new Pair<>(entries.get(i).pluginId(), entry);
                 items.add(item);
             }
-        } else {
-            items.add(UItem.asButton(ID_PLUGINS, R.drawable.settings_nextgram, getString(R.string.NextGramPluginsTitle)));
         }
         items.add(UItem.asShadow(getString(R.string.NextGramPluginsInfo)));
-
-        items.add(UItem.asHeader(getString(R.string.NextGramCommunity)));
-        items.add(UItem.asButton(ID_CHANNEL, getString(R.string.NextGramChannel), "@" + CHANNEL));
-        items.add(UItem.asButton(ID_SOURCE, getString(R.string.NextGramSourceCode), "GitHub"));
-        items.add(UItem.asShadow(getString(R.string.NextGramAbout)));
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == ID_CHANNEL) {
-            getMessagesController().openByUserName(CHANNEL, this, 1);
-        } else if (item.id == ID_SOURCE) {
-            Browser.openUrl(getContext(), SOURCE_URL);
-        } else if (item.id == ID_PLUGINS) {
-            presentFragment(new NextGramPluginsActivity());
-        } else if (item.id >= ID_PLUGIN_BASE && item.object instanceof Pair) {
+        if (item.id >= ID_PLUGIN_BASE && item.object instanceof Pair) {
             Pair<?, ?> target = (Pair<?, ?>) item.object;
             if (target.first instanceof String && target.second instanceof SettingsEntry) {
-                presentFragment(new NextGramPluginSettingsActivity(
-                        (String) target.first,
-                        (SettingsEntry) target.second
-                ));
+                String pluginId = (String) target.first;
+                SettingsEntry entry = (SettingsEntry) target.second;
+                PluginRuntime runtime = PluginRuntime.peek();
+                PluginContext pluginContext = runtime != null ? runtime.pluginContext(pluginId) : null;
+                if (pluginContext == null) {
+                    return;
+                }
+                if (entry.action() != null) {
+                    SettingsContext settingsContext = settingsContext(pluginContext);
+                    PluginGuard.call(pluginId, "settings action", () -> entry.action().onClick(settingsContext));
+                } else {
+                    presentFragment(new NextGramPluginSettingsActivity(pluginId, entry));
+                }
             }
         }
+    }
+
+    private SettingsContext settingsContext(PluginContext pluginContext) {
+        PluginPreferences preferences = pluginContext.storage().global();
+        PluginUi ui = pluginContext.ui();
+        return new SettingsContext() {
+            @Override
+            public PluginContext plugin() {
+                return pluginContext;
+            }
+
+            @Override
+            public PluginPreferences preferences() {
+                return preferences;
+            }
+
+            @Override
+            public PluginUi ui() {
+                return ui;
+            }
+        };
     }
 
     @Override
