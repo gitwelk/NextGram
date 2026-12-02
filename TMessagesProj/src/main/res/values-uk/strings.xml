@@ -7,6 +7,7 @@
     <string name="LanguageNameInEnglish">Ukrainian</string>
     <string name="LanguageCode">uk</string>
     <string name="ContinueOnThisLanguage">Продовжити українською</string>
+    <string name="TelegramVersion">NextGram для Android %1$s</string>
     <!--signin view-->
     <string name="YourPhone">Ваш номер</string>
     <string name="StartText">Перевірте код країни і введіть\nсвій номер телефону.</string>
