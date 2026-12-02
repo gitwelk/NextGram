@@ -1,0 +1,998 @@
+# SDK and Extension Points
+
+The public SDK is the only supported way for a plugin to touch NextGram. It is
+versioned, typed and deliberately smaller than the app's internal API. If a feature is
+not in the SDK, a plugin cannot use it; adding a new capability is a deliberate API
+change, not a reflection trick.
+
+## 1. Artifact and packages
+
+| Artifact | Contents |
+| --- | --- |
+| `dev.nextgram:plugin-sdk-v1` | Core contracts, data snapshots, permissions, settings spec |
+| `dev.nextgram:plugin-sdk-v1-android` | Android UI host, custom view/screen contracts |
+| `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit rules, snapshot fixtures |
+| `@nextgram/plugin` | TypeScript types and helpers for script plugins |
+| `@nextgram/cli` | TypeScript build and `.ngp` packaging |
+
+The repository modules are `nextgram-plugin-sdk` and `nextgram-plugin-sdk-android`;
+the Maven coordinates above are the published artifacts.
+
+Packages:
+
+```text
+dev.nextgram.plugin.v1              core, platform-neutral
+dev.nextgram.plugin.v1.events       event types
+dev.nextgram.plugin.v1.services     service keys and interfaces
+dev.nextgram.plugin.v1.ui           declarative settings and dialogs
+dev.nextgram.plugin.v1.android      Android views and screens
+dev.nextgram.plugin.v1.test         test host
+```
+
+The SDK is `compileOnly` for plugins. The host provides the classes at runtime. A
+plugin must not bundle `dev.nextgram.plugin.v1.*` classes.
+
+Plugin builds use `compileSdk 36`, `minSdk 23`, Java 17 source and core library
+desugaring, matching the host. The Gradle plugin configures D8 with `--min-api 23`.
+Plugin authors must test on API 23; the SDK does not guarantee APIs that are missing
+from the oldest supported Android version.
+
+The SDK is Java-first. Kotlin plugins use the same interfaces and may bundle their own
+Kotlin runtime. No Kotlin-specific type crosses the API boundary, so two plugins can
+use different Kotlin versions without conflicts.
+
+## 2. Entry point
+
+```java
+package dev.example.hello;
+
+import dev.nextgram.plugin.v1.AbstractNextGramPlugin;
+import dev.nextgram.plugin.v1.PluginContext;
+
+public final class HelloPlugin extends AbstractNextGramPlugin {
+    @Override
+    public void onLoad(PluginContext context) {
+        // register contributions
+    }
+}
+```
+
+Rules:
+
+- public class;
+- public no-arg constructor;
+- implements `NextGramPlugin` or extends `AbstractNextGramPlugin`;
+- referenced by `entrypoints.android` in the manifest;
+- no static initialization that does heavy work or touches Android UI;
+- no Android `Application`, `Activity`, `Service`, `BroadcastReceiver` or
+  `ContentProvider` subclasses.
+
+## 3. Lifecycle
+
+```java
+public interface NextGramPlugin {
+    void onLoad(PluginContext context);
+    void onStart();
+    void onStop();
+    void onUnload();
+    void onAccountStart(int account);
+    void onAccountStop(int account);
+    void onAppEvent(AppEvent event);
+    void onPermissionRevoked(String permission);
+}
+```
+
+Optional callbacks have no-op implementations in `AbstractNextGramPlugin`. Extend it
+instead of implementing every method:
+
+```java
+public abstract class AbstractNextGramPlugin implements NextGramPlugin {
+    @Override public void onStart() {}
+    @Override public void onStop() {}
+    @Override public void onUnload() {}
+    // ...
+}
+```
+
+The SDK avoids interface default methods because plugins compile to a separate DEX.
+On API 23 the platform cannot dispatch a default method inherited from the host
+class loader, so default methods would fail at runtime.
+
+| Callback | Thread | When |
+| --- | --- | --- |
+| `onLoad` | main | Once per process, after verification and class loading |
+| `onStart` | main | App foreground, account state ready |
+| `onStop` | main | App background |
+| `onUnload` | main | Disable or process shutdown, best effort |
+| `onAccountStart` | main | A Telegram account becomes active |
+| `onAccountStop` | main | A Telegram account becomes inactive |
+| `onAppEvent` | main | Coarse app lifecycle events |
+| `onPermissionRevoked` | main | The user revoked a permission; stop using the API |
+
+`onLoad` must complete within 500 ms. Register contributions and return; use
+`PluginScheduler` for anything heavier. `onStart`, `onStop` and `onUnload` have a 100 ms
+budget. The host measures these callbacks and disables a plugin after repeated
+violations. It cannot preempt a running method, so a slow callback delays its caller;
+code plugins are expected to cooperate, while script plugins are interrupted by the
+engine.
+
+## 4. Context
+
+```java
+public interface PluginContext {
+    PluginInfo info();
+    HostInfo host();
+
+    PluginStorage storage();
+    PluginScheduler scheduler();
+    PluginLogger logger();
+    PluginUi ui();
+
+    PluginPermissions permissions();
+    Contributions contributions();
+    Events events();
+    Interceptors interceptors();
+    Services services();
+
+    Accounts accounts();
+    Chats chats();
+    Messages messages();
+    Contacts contacts();
+    Media media();
+    Notifications notifications();
+    TelegramActions telegram();
+
+    <T extends PlatformHost> T require(Class<T> type);
+}
+```
+
+`require(AndroidHost.class)` returns the Android UI host. On a future desktop client,
+`require(DesktopHost.class)` returns the desktop host. Core code does not depend on
+either platform package.
+
+`PluginContext` is valid until `onUnload`. Do not store it in static fields of the
+plugin beyond the plugin's own lifetime; the host may create a new context after a
+restart.
+
+## 5. Data snapshots
+
+Plugins never receive `TLRPC.*`, `MessageObject`, `TLObject`, `BaseFragment`,
+`ChatActivity` or any other upstream class. The host maps data to immutable snapshots.
+This keeps the public API stable when Telegram changes its internals.
+
+```java
+public interface MessageSnapshot {
+    int account();
+    long dialogId();
+    int messageId();
+    long date();
+    long senderId();
+    String senderName();         // nullable, resolved display name
+    boolean outgoing();
+    MessageKind kind();          // TEXT, PHOTO, VIDEO, FILE, VOICE, STICKER, ...
+    String text();               // nullable; requires messages.read
+    String caption();            // nullable
+    List<MessageEntity> entities();
+    MediaSnapshot media();       // metadata only
+    MessageReplySnapshot replyTo();
+    boolean isSecret();          // always false for third-party plugins
+}
+```
+
+Similar snapshots exist for accounts, dialogs, users, chats, notifications and media.
+They are defensive copies. A plugin cannot mutate Telegram state through a snapshot.
+
+Snapshots do not contain phone numbers, access hashes, auth keys, raw file paths or
+secret chat data unless the relevant permission explicitly allows the field.
+
+## 6. Permissions
+
+Permissions are declared in the manifest and granted by the user at install or update.
+They gate host API calls. They are not a sandbox for DEX code; see
+[security.md](security.md).
+
+```java
+public interface PluginPermissions {
+    boolean isGranted(String permission);
+    void require(String permission) throws PermissionDeniedException;
+    Set<String> granted();
+}
+```
+
+Names are stable strings exposed as constants in `Permissions`.
+
+### 6.1 Permission catalogue
+
+| Permission | Risk | Grants |
+| --- | --- | --- |
+| `ui.settings` | low | Add a settings entry/screen |
+| `ui.chat` | medium | Chat toolbar actions, message actions |
+| `ui.chatlist` | medium | Chat list actions and decorations |
+| `ui.profile` | medium | Profile actions |
+| `ui.drawer` | low | Main drawer items |
+| `ui.composer` | medium | Attachment/composer actions |
+| `messages.read` | high | Read message text, entities and metadata |
+| `messages.send` | high | Send text messages through the host API |
+| `messages.modify` | high | Edit, delete and forward messages |
+| `messages.background` | critical | Act on messages without a foreground user action |
+| `chats.read` | medium | Read dialog and chat metadata |
+| `users.read` | medium | Read user profiles |
+| `contacts.read` | high | Read the contact list |
+| `media.read` | high | Read media metadata and download media |
+| `media.write` | medium | Save or share media |
+| `notifications.read` | high | Read notification content |
+| `notifications.manage` | medium | Modify or cancel notifications |
+| `accounts.list` | low | List Telegram accounts |
+| `accounts.switch` | medium | Switch the active account |
+| `telegram.actions` | high | Mark read, mute, archive, pin and similar actions |
+| `network` | medium | Use the host HTTP API; for DEX code this is declarative only |
+| `clipboard.read` | high | Read the clipboard through the host API |
+| `clipboard.write` | low | Write to the clipboard through the host API |
+| `location` | high | Request location through the host API |
+| `background` | medium | Run scheduled work while the app process is alive |
+
+Blocked for third-party plugins in v1:
+
+- `secret_chats`
+- `passcode`
+- `payments`
+- `calls`
+
+These names are not grantable. A package that requests them is rejected. System
+plugins may use internal APIs for these areas.
+
+### 6.2 Grant defaults
+
+- Low-risk UI permissions are pre-selected on the install screen and remain visible.
+- Medium, high and critical permissions are off by default.
+- `messages.background` requires a separate confirmation and is audited.
+- A plugin update that adds permissions requires a new consent. Declining cancels the
+  update.
+- The user can revoke permissions later in the plugin details screen. The plugin remains
+  installed; API calls fail with `PermissionDeniedException`, and the plugin receives
+  `onPermissionRevoked`.
+
+### 6.3 API enforcement
+
+Each access object checks the permission before returning data or performing an action.
+The check is implemented in the host, not in the plugin. Annotations are documentation:
+
+```java
+@RequiresPermission(Permissions.MESSAGES_READ)
+MessageSnapshot getMessage(long dialogId, int messageId);
+```
+
+The host logs permission denials with the plugin ID and the API method. Repeated
+denials are shown in the plugin details.
+
+## 7. Accounts
+
+```java
+public interface Accounts {
+    List<AccountSnapshot> list();   // accounts.list
+    int current();                  // accounts.list
+    void switchTo(int account);     // accounts.switch, user-initiated
+}
+```
+
+- Every event and data call carries an account id.
+- There is no implicit "current account" in the API.
+- Background work must specify its account.
+- Account switching requires a user action; a plugin cannot switch accounts from a
+  background callback without `accounts.switch` and a confirmation.
+
+## 8. Chats and messages
+
+### 8.1 Read
+
+```java
+public interface Chats {
+    @RequiresPermission(Permissions.CHATS_READ)
+    DialogSnapshot getDialog(long dialogId);
+
+    @RequiresPermission(Permissions.CHATS_READ)
+    List<DialogSnapshot> getDialogs(int limit); // max 100 per call
+
+    @RequiresPermission(Permissions.CHATS_READ)
+    ChatSnapshot getChat(long chatId);
+}
+
+public interface Messages {
+    @RequiresPermission(Permissions.MESSAGES_READ)
+    MessageSnapshot getMessage(long dialogId, int messageId);
+
+    @RequiresPermission(Permissions.MESSAGES_READ)
+    List<MessageSnapshot> getMessages(long dialogId, int limit, int offset); // max 100
+
+    @RequiresPermission(Permissions.MESSAGES_READ)
+    List<MessageSnapshot> searchMessages(long dialogId, String query, int limit); // max 50
+}
+```
+
+Rate limits:
+
+- 10 read calls per second per plugin;
+- 100 messages per call;
+- 1000 messages per minute per plugin;
+- bulk export loops are throttled and logged.
+
+Secret chats are filtered out before the API boundary. A plugin cannot request them by
+id, search them, or receive their events.
+
+### 8.2 Send, edit, delete
+
+```java
+public interface Messages {
+    @RequiresPermission(Permissions.MESSAGES_SEND)
+    CompletableFuture<MessageSnapshot> sendText(SendTextRequest request);
+
+    @RequiresPermission(Permissions.MESSAGES_MODIFY)
+    CompletableFuture<MessageSnapshot> editText(EditTextRequest request);
+
+    @RequiresPermission(Permissions.MESSAGES_MODIFY)
+    CompletableFuture<Void> deleteMessages(long dialogId, int... messageIds);
+}
+```
+
+`SendTextRequest`:
+
+```java
+SendTextRequest.builder()
+    .account(0)
+    .dialogId(dialogId)
+    .text("Hello")
+    .replyToMessageId(messageId)   // optional
+    .silent(true)                  // optional
+    .build();
+```
+
+Rules:
+
+- A send initiated by a plugin UI click is user-initiated and runs normally.
+- A send from a background callback requires `messages.background` and shows a host
+  confirmation unless the user enabled background sends for that plugin.
+- The host enforces rate limits: 20 messages/minute and 500/day per plugin by default.
+- The host records an audit entry for every plugin-initiated send, edit and delete.
+- The host rejects sends to secret chats, channels where the account cannot post, and
+  messages that violate Telegram limits.
+- Media sending is not part of API v1. It is planned with an explicit attachment model.
+
+### 8.3 Telegram actions
+
+```java
+public interface TelegramActions {
+    @RequiresPermission(Permissions.TELEGRAM_ACTIONS)
+    CompletableFuture<Void> markAsRead(long dialogId);
+
+    @RequiresPermission(Permissions.TELEGRAM_ACTIONS)
+    CompletableFuture<Void> muteDialog(long dialogId, long untilDate);
+
+    @RequiresPermission(Permissions.TELEGRAM_ACTIONS)
+    CompletableFuture<Void> archiveDialog(long dialogId, boolean archive);
+}
+```
+
+The set is intentionally small. Dangerous actions such as leaving a chat, deleting a
+chat, transferring ownership or changing privacy settings are not exposed in v1.
+
+### 8.4 Contacts, media and notifications
+
+```java
+public interface Contacts {
+    @RequiresPermission(Permissions.USERS_READ)
+    UserSnapshot getUser(long userId);
+
+    @RequiresPermission(Permissions.CONTACTS_READ)
+    List<UserSnapshot> getContacts(int limit); // max 500
+
+    @RequiresPermission(Permissions.USERS_READ)
+    List<UserSnapshot> searchUsers(String query, int limit); // max 50
+}
+```
+
+- Media in v1 is metadata on `MessageSnapshot.media()`. A download/save API is phase 2;
+  `media.read` is reserved for it.
+- Notifications in v1 are available through the notification interceptor, not a bulk
+  read API. `notifications.read` gates the notification content passed to the
+  interceptor.
+- Secret chat contacts and media are filtered out like messages.
+
+## 9. Events
+
+```java
+public interface Events {
+    <T extends Event> Subscription subscribe(Class<T> type, EventListener<T> listener);
+    <T extends Event> Subscription subscribe(
+        Class<T> type, EventPriority priority, EventListener<T> listener);
+}
+
+public interface EventListener<T> {
+    void onEvent(T event);
+}
+
+public interface Subscription extends AutoCloseable {
+    @Override void close();
+}
+```
+
+Events are read-only. They run on the plugin's serial background executor, so a slow
+listener does not block the UI or another plugin. Use `PluginScheduler.runOnMain` for UI.
+Subscriptions are removed automatically on unload. Events that carry message content
+require the matching read permission; without it, the event is not delivered.
+
+Initial events:
+
+| Event | Fields |
+| --- | --- |
+| `AppLifecycleEvent` | `START`, `RESUME`, `PAUSE`, `STOP` |
+| `AccountEvent` | account, `STARTED`, `STOPPED` |
+| `ChatOpenedEvent` | account, dialog snapshot |
+| `ChatClosedEvent` | account, dialog id |
+| `MessageEvent` | account, `RECEIVED`, `SENT`, `EDITED`, `DELETED`, message snapshot |
+| `MessageSendFailedEvent` | account, dialog id, error code |
+| `ThemeChangedEvent` | theme id, dark/light |
+| `PluginStateEvent` | plugin id, enabled/disabled (plugin manager only) |
+
+Delivery order is priority (`HIGH`, `NORMAL`, `LOW`), then registration order. An
+exception in a listener is logged and does not stop other listeners.
+
+Events are not a firehose of every Telegram update. Adding a new event is an API
+change with a privacy review. Plugins that need raw update streams cannot get them in
+v1; this is deliberate for account safety and API stability.
+
+## 10. Interceptors
+
+Interceptors change an operation. They run synchronously on the operation thread and
+must return within 50 ms.
+
+```java
+public interface Interceptors {
+    Registration addOutgoingMessageInterceptor(OutgoingMessageInterceptor interceptor);
+    Registration addNotificationInterceptor(NotificationInterceptor interceptor); // phase 2
+}
+
+public interface OutgoingMessageInterceptor {
+    Result intercept(OutgoingMessageContext context);
+}
+
+public final class OutgoingMessageContext {
+    int account();
+    long dialogId();
+    String text();
+    List<MessageEntity> entities();
+    void setText(String text);
+    void setEntities(List<MessageEntity> entities);
+    void cancel();
+}
+```
+
+Rules:
+
+- `messages.send` is required to modify or cancel an outgoing message.
+- Interceptors run in priority order; each sees the previous interceptor's changes.
+- The 50 ms budget is measured, not preemptive. A slow interceptor delays that send;
+  repeated violations disable it.
+- Cancelling stops the send and shows the host's normal "message not sent" state.
+- Secret chats never reach an interceptor.
+- A plugin cannot send a new message from an interceptor; it can only modify or cancel
+  the message the user is already sending.
+- Interceptors are audited and can be disabled by the user in the plugin details.
+
+## 11. Contributions
+
+Contributions are declarative. The host owns rendering, theming, accessibility and
+layout.
+
+```java
+public interface Contributions {
+    Registration addSettingsEntry(SettingsEntry entry);
+    Registration addMessageAction(MessageAction action);
+    Registration addChatToolbarAction(ChatToolbarAction action);
+
+    // phase 2, experimental
+    Registration addChatListAction(ChatListAction action);
+    Registration addProfileAction(ProfileAction action);
+    Registration addDrawerItem(DrawerItem item);
+    Registration addComposerAction(ComposerAction action);
+    Registration addMessageDecorator(MessageDecorator decorator);
+    Registration addDialogDecorator(DialogDecorator decorator);
+}
+```
+
+### 11.1 Common descriptors
+
+```java
+LocalizedText.of("Translate")
+LocalizedText.key("translate.title", "Translate")
+IconRef.host("msg_info")
+IconRef.asset("assets/translate.webp")
+```
+
+- `LocalizedText` resolves from `i18n/<locale>.json`, then the fallback, then English.
+  The file is a flat JSON object of string keys to strings, up to 128 KB.
+- `IconRef.host` uses a host icon name. The set is documented and stable.
+- `IconRef.asset` must be a PNG or WebP under `assets/`; the host tints it to the
+  current theme.
+- `Registration.close()` removes the contribution immediately.
+- IDs are stable within a plugin. Duplicate IDs are rejected.
+
+### 11.2 Settings
+
+```java
+context.contributions().addSettingsEntry(
+    SettingsEntry.builder("general")
+        .title(LocalizedText.of("Hello settings"))
+        .subtitle(LocalizedText.of("Greeting options"))
+        .icon(IconRef.host("settings"))
+        .screen(HelloSettings::new)
+        .build()
+);
+```
+
+A settings screen is declarative. Extend `AbstractSettingsScreen` to skip the
+optional `onChanged` callback:
+
+```java
+import dev.nextgram.plugin.v1.ui.AbstractSettingsScreen;
+import dev.nextgram.plugin.v1.ui.SettingsContext;
+import dev.nextgram.plugin.v1.ui.SettingsSpec;
+
+public final class HelloSettings extends AbstractSettingsScreen {
+    @Override
+    public CharSequence title() {
+        return "Hello";
+    }
+
+    @Override
+    public SettingsSpec build(SettingsContext context) {
+        return SettingsSpec.builder()
+            .section("general", "General")
+            .switchRow("enabled", "Enabled", true)
+            .textRow("name", "Your name", "World", false)
+            .selectorRow("language", "Language", "English", List.of("English", "Русский"))
+            .buttonRow("preview", "Preview", ctx -> ctx.ui().showToast("Hello"))
+            .infoRow("Changes apply immediately.")
+            .build();
+    }
+
+    @Override
+    public void onChanged(String key) {
+        // optional side effects
+    }
+}
+```
+
+Supported rows in v1:
+
+- section header;
+- switch;
+- text input (opens a host input dialog);
+- number input;
+- single-choice selector (opens a host bottom sheet);
+- button;
+- info text;
+- divider;
+- custom row via `AndroidHost` if the screen is opened as a full plugin screen, not in
+  the declarative list.
+
+The host stores values in the plugin's `PluginPreferences`, keyed by the row key. A
+plugin can read the same key through `PluginStorage`. This keeps the settings API small
+and gives the host control over validation, theming and localization.
+
+Custom screens use the Android host:
+
+```java
+public final class AdvancedScreen implements AndroidPluginScreen {
+    @Override
+    public CharSequence title() {
+        return "Advanced";
+    }
+
+    @Override
+    public View createView(AndroidScreenContext context) {
+        LinearLayout layout = new LinearLayout(context.getContext());
+        // build framework views; host handles toolbar, insets and back
+        return layout;
+    }
+}
+```
+
+`AndroidHost.openScreen(new AdvancedScreen())` opens it. The host owns the activity,
+toolbar, insets, lifecycle and back handling. The plugin returns only the content view.
+It must not assume that its view survives a configuration change; state must be saved
+in plugin storage or the view's saved state.
+
+### 11.3 Message actions
+
+```java
+context.contributions().addMessageAction(
+    MessageAction.builder("translate")
+        .title(LocalizedText.of("Translate"))
+        .icon(IconRef.host("msg_info"))
+        .permission(Permissions.MESSAGES_READ)
+        .visible(context -> context.message().text() != null)
+        .handler((context, message) -> {
+            context.ui().showDialog(
+                DialogSpec.builder()
+                    .title("Translation")
+                    .message("...")
+                    .positive("Copy", () -> context.ui().copyToClipboard("..."))
+                    .build()
+            );
+        })
+        .build()
+);
+```
+
+- Actions appear in the existing "More" menu, not as new top-level buttons.
+- `visible` runs when the menu is built. It must be fast and must not throw.
+- The handler runs on the main thread and must return quickly. Use the scheduler for
+  network work.
+- An action that opens a screen uses `AndroidHost.openScreen`.
+- A plugin cannot reorder or remove core actions.
+
+### 11.4 Chat toolbar actions
+
+```java
+context.contributions().addChatToolbarAction(
+    ChatToolbarAction.builder("stats")
+        .title(LocalizedText.of("Chat stats"))
+        .icon(IconRef.host("stats"))
+        .permission(Permissions.CHATS_READ)
+        .handler((context, dialog) -> { /* open screen */ })
+        .build()
+);
+```
+
+They appear in the chat overflow menu in v1. A pinned toolbar slot is a later feature;
+it needs a conflict policy when several plugins want the same slot.
+
+### 11.5 Phase 2 contributions
+
+- `ChatListAction` and `DialogDecorator` add long-press actions and badges/subtitles.
+- `ProfileAction` adds overflow actions on profiles.
+- `DrawerItem` adds an entry to the main drawer.
+- `ComposerAction` adds an item to the attachment panel.
+- `MessageDecorator` adds a badge, footer text or accent; the host draws it, so plugin
+  code never runs during scroll or draw.
+
+These are in the design but not in the first implementation. Their APIs will be
+finalized against real use cases before shipping.
+
+## 12. Services
+
+```java
+public interface Services {
+    <T> Registration register(ServiceKey<T> key, T provider);
+    <T> T get(ServiceKey<T> key); // active provider or default
+    <T> List<T> all(ServiceKey<T> key);
+    <T> void select(ServiceKey<T> key, String providerId); // user action
+}
+```
+
+Initial public service keys:
+
+| Key | Interface | Default |
+| --- | --- | --- |
+| `core.translation` | `TranslationService` | Host's translation pipeline |
+
+```java
+public interface TranslationService {
+    CompletableFuture<TranslationResult> translate(TranslationRequest request);
+}
+```
+
+Rules:
+
+- A service key is defined by the SDK, not by a plugin.
+- The host and built-in plugins register defaults.
+- Only one provider is active per key. If several are installed, the user picks one in
+  plugin settings.
+- A failing provider falls back to the default and is marked unhealthy.
+- Plugin-to-plugin interfaces are not public in v1 because separate class loaders would
+  create incompatible types. Plugin communication uses host-defined services only.
+
+## 13. Storage
+
+```java
+public interface PluginStorage {
+    PluginPreferences global();
+    PluginPreferences account(int account);
+    File filesDir();
+    File cacheDir();
+    File accountFilesDir(int account);
+}
+
+public interface PluginPreferences {
+    boolean getBoolean(String key, boolean fallback);
+    int getInt(String key, int fallback);
+    long getLong(String key, long fallback);
+    String getString(String key, String fallback);
+    Set<String> getStringSet(String key, Set<String> fallback);
+    void put(String key, Object value);
+    void remove(String key);
+    void clear();
+    Map<String, ?> getAll();
+    void apply();
+    void commit();
+}
+```
+
+- Storage is private to the plugin and namespaced by the host.
+- Global and per-account values are separate.
+- `commit()` is synchronous and must not be called on the main thread for large writes.
+- Files live under the app's no-backup directory. They are not included in Android
+  auto-backup. The plugin manager offers explicit export/import.
+- A future `SecretStorage` will use the Android Keystore. In v1, plugins that store API
+  keys must warn the user that the preference file is private but not encrypted.
+
+## 14. Scheduling and logging
+
+```java
+public interface PluginScheduler {
+    void runOnMain(Runnable task);
+    void runOnBackground(Runnable task);
+    Cancellable schedule(Runnable task, long delayMs);
+    Cancellable schedulePeriodic(Runnable task, long initialDelayMs, long periodMs);
+    void cancelAll();
+}
+```
+
+- Each plugin has a serial background executor.
+- Periodic tasks have a 15-minute minimum period and run only while the app process is
+  alive in v1.
+- Tasks are cancelled on disable/unload.
+- A task that throws is logged; it does not kill the executor.
+- A task queue is bounded; overflow is logged and rejected.
+
+```java
+public interface PluginLogger {
+    void debug(String message, Object... args);
+    void info(String message, Object... args);
+    void warn(String message, Object... args);
+    void error(String message, Throwable error);
+}
+```
+
+Logs use the tag `ngp/<plugin-id>`. The host keeps a ring buffer per plugin, visible in
+the plugin details screen. Logs are never uploaded automatically. The user can export
+them when reporting a bug. Plugins must not log message contents, phone numbers or
+tokens.
+
+## 15. Platform-neutral UI
+
+```java
+public interface PluginUi {
+    void showToast(CharSequence text);
+    void showBulletin(CharSequence text);
+    void showDialog(DialogSpec spec);
+    CompletableFuture<Boolean> showConfirm(DialogSpec spec);
+    void copyToClipboard(CharSequence text); // clipboard.write
+}
+```
+
+This covers small interactions that do not need a custom view. Anything larger uses
+`AndroidHost.openScreen` on Android. UI calls must run on the main thread. The host
+applies the current theme and accessibility rules.
+
+## 16. UI host (Android)
+
+```java
+public interface AndroidHost extends PlatformHost {
+    Context themedContext();
+    void openScreen(AndroidPluginScreen screen);
+    void showDialog(DialogSpec spec, AndroidViewFactory content);
+    void showBottomSheet(BottomSheetSpec spec);
+    void copyToClipboard(CharSequence text);
+    void shareText(CharSequence text);
+}
+```
+
+- `themedContext()` returns a context with the current Telegram theme and density. It
+  is valid only while the app is in the foreground; do not cache it.
+- `openScreen` hosts the view inside a `BaseFragment` owned by the kernel. The plugin
+  does not control the action bar, insets, transitions or back stack.
+- `showDialog` and `showBottomSheet` use host-styled components. Custom content is a
+  `View` built with framework widgets.
+- The Android host exposes a small set of host-styled components (header, settings
+  cell, switch row, button, avatar, badge) so custom screens match Telegram without
+  copying internal classes. The set is additive and documented with the SDK.
+- The host owns accessibility. Plugins must set content descriptions on custom views.
+- The host may recreate views after configuration changes. Plugin state belongs in
+  storage or the view's saved state.
+
+`AndroidPluginScreen`:
+
+```java
+public interface AndroidPluginScreen {
+    CharSequence title();
+    View createView(AndroidScreenContext context);
+    default void onResume() {}
+    default void onPause() {}
+    default boolean onBackPressed() { return false; }
+    default void onDestroy() {}
+}
+```
+
+`AndroidScreenContext` provides `Context`, `PluginContext`, `finish()`,
+`setTitle(CharSequence)`, `invalidateToolbar()` and `ui()`.
+
+No plugin may call `Activity.setContentView`, register its own activity, or add a view
+to the Telegram window outside the provided host.
+
+## 17. Script SDK
+
+Script plugins use a subset of the same model. The JavaScript types mirror the core
+snapshots and contributions, but there is no custom view API and no raw Android access.
+
+```ts
+import { definePlugin } from "@nextgram/plugin";
+
+export default definePlugin({
+  onLoad(ctx) {
+    ctx.ui.addSettingsScreen({
+      id: "general",
+      title: "Quick Translate",
+      rows: [
+        { type: "switch", key: "enabled", title: "Enabled", default: true },
+        { type: "text", key: "target", title: "Target language", default: "en" },
+      ],
+    });
+
+    ctx.messages.addAction({
+      id: "translate",
+      title: "Translate",
+      async onSelect(message) {
+        if (!message.text) return;
+        const result = await ctx.http.post("https://example.dev/translate", {
+          text: message.text,
+          target: ctx.settings.get("target", "en"),
+        });
+        ctx.ui.showDialog({ title: "Translation", message: result.text });
+      },
+    });
+  },
+});
+```
+
+Script capabilities:
+
+- `ctx.settings` and `ctx.storage`;
+- `ctx.ui` (settings, dialogs, toasts, bulletins);
+- `ctx.messages` (read, send, edit, delete with the same permissions);
+- `ctx.chats`, `ctx.contacts`, `ctx.notifications`;
+- `ctx.events`;
+- `ctx.http` (permission `network`);
+- `ctx.log`.
+
+Rules:
+
+- All bridge values are JSON-serializable. No functions, views, files or Android
+  objects cross the bridge.
+- Async host calls return Promises. The host queue is bounded.
+- The script cannot create a thread, timer or network socket directly. Timers are host
+  APIs and are cancelled on unload.
+- The script cannot use `eval` to escape the sandbox; QuickJS has no host bindings
+  outside the bridge.
+- A script callback that exceeds the time limit is interrupted and the plugin is
+  disabled.
+- `onLoad` may return a Promise; the host waits up to 500 ms before treating the plugin
+  as failed.
+- Interceptors are not exposed to scripts in v1; scripts use events and message
+  actions. A synchronous script interceptor would need a stricter engine budget first.
+- Scripts require a restart to enable/update in v1, like code plugins.
+
+The TypeScript package ships a `.d.ts` file with the exact v1 subset. The CLI compiles
+with esbuild to a single IIFE, checks the manifest, and signs the package.
+
+## 18. Threading rules
+
+| Surface | Thread |
+| --- | --- |
+| Lifecycle callbacks | main |
+| UI contribution visibility and click handlers | main |
+| Settings build/onChanged | main |
+| Events | plugin serial background executor |
+| Interceptors | operation thread (often main) |
+| Storage API | any thread; `commit()` not on main for large writes |
+| `PluginScheduler.runOnMain` | main |
+| `PluginScheduler.runOnBackground` | plugin serial background executor |
+
+The host throws `WrongThreadException` when a UI method is called off the main thread.
+It does not silently marshal, because silent marshalling hides performance problems.
+
+## 19. Versioning and compatibility
+
+- The API major version is part of the package: `dev.nextgram.plugin.v1`.
+- v1 is frozen after the first public release. Breaking changes require `v2`.
+- Additive changes are allowed:
+  - new interfaces;
+  - new event types;
+  - new permissions (older hosts reject them, so `minHost` is required);
+  - new optional fields in specs;
+  - new default methods only when they cannot conflict with existing implementations.
+- Removing or changing a method, field or constant is a breaking change.
+- Deprecated API stays for at least two host minor releases.
+- The SDK uses `@Stable`, `@Experimental` and `@Internal` annotations.
+  `@Experimental` may change in a minor release; `@Internal` is not for plugins.
+- CI runs binary compatibility checks and builds the sample plugins against the oldest
+  supported SDK.
+
+Manifest compatibility:
+
+- `api` must equal a supported major.
+- `minHost` and `maxHost` must include the current host version.
+- A plugin built for API 1 runs on every host that supports API 1, regardless of the
+  Telegram upstream version, as long as `minHost` matches.
+
+### License
+
+The app and the SDK are GPL-3.0. The SDK is published with a plugin-linking exception so
+that a plugin which only links against the public SDK can choose another license,
+including a closed-source license. The exact exception wording must be reviewed by
+counsel before the first public SDK release. Plugins that copy or modify GPL-covered
+app code remain subject to the GPL.
+
+## 20. SDK test kit
+
+`dev.nextgram:plugin-sdk-v1-test` provides:
+
+- `FakePluginContext` with in-memory storage, a manual scheduler, fake accounts, fake
+  chats/messages and a recording UI;
+- `FakeAndroidHost` that records screens, dialogs and toasts;
+- JUnit 5 extensions for lifecycle and permission tests;
+- manifest fixtures for verifier tests;
+- a `PluginContractTest` that checks the entry point, no-arg constructor and lifecycle.
+
+Plugin authors should test:
+
+- load/unload with no accounts;
+- permission denied paths;
+- empty and large data;
+- main-thread budget;
+- configuration change and screen recreation;
+- update with new permissions.
+
+## 21. Minimal plugin example
+
+```java
+package dev.example.hello;
+
+import dev.nextgram.plugin.v1.AbstractNextGramPlugin;
+import dev.nextgram.plugin.v1.PluginContext;
+import dev.nextgram.plugin.v1.Permissions;
+import dev.nextgram.plugin.v1.ui.IconRef;
+import dev.nextgram.plugin.v1.ui.LocalizedText;
+import dev.nextgram.plugin.v1.ui.MessageAction;
+import dev.nextgram.plugin.v1.ui.SettingsEntry;
+
+public final class HelloPlugin extends AbstractNextGramPlugin {
+    @Override
+    public void onLoad(PluginContext context) {
+        context.contributions().addSettingsEntry(
+            SettingsEntry.builder("hello")
+                .title(LocalizedText.of("Hello NextGram"))
+                .subtitle(LocalizedText.of("A minimal plugin"))
+                .icon(IconRef.host("settings"))
+                .screen(HelloSettings::new)
+                .build()
+        );
+
+        context.contributions().addMessageAction(
+            MessageAction.builder("hello-message")
+                .title(LocalizedText.of("Say hello"))
+                .icon(IconRef.host("msg_info"))
+                .permission(Permissions.MESSAGES_READ)
+                .handler((action, message) -> {
+                    String name = message.senderName();
+                    action.ui().showToast("Hello, " + name);
+                })
+                .build()
+        );
+    }
+}
+```
+
+The corresponding package contains `plugin.json`, `android/dex/classes.dex`,
+`assets/icon.png` and the signature files. The full example manifest is in
+[examples/hello-plugin/plugin.json](examples/hello-plugin/plugin.json).

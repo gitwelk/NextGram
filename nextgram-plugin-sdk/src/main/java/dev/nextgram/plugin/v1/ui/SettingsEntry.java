@@ -1,0 +1,80 @@
+package dev.nextgram.plugin.v1.ui;
+
+import java.util.Objects;
+
+public final class SettingsEntry {
+
+    private final String id;
+    private final LocalizedText title;
+    private final LocalizedText subtitle;
+    private final IconRef icon;
+    private final SettingsScreenFactory screenFactory;
+
+    private SettingsEntry(Builder builder) {
+        this.id = Objects.requireNonNull(builder.id, "id");
+        this.title = Objects.requireNonNull(builder.title, "title");
+        this.subtitle = builder.subtitle;
+        this.icon = builder.icon;
+        this.screenFactory = builder.screenFactory;
+    }
+
+    public static Builder builder(String id) {
+        return new Builder(id);
+    }
+
+    public String id() {
+        return id;
+    }
+
+    public LocalizedText title() {
+        return title;
+    }
+
+    public LocalizedText subtitle() {
+        return subtitle;
+    }
+
+    public IconRef icon() {
+        return icon;
+    }
+
+    public SettingsScreenFactory screenFactory() {
+        return screenFactory;
+    }
+
+    public static final class Builder {
+        private final String id;
+        private LocalizedText title;
+        private LocalizedText subtitle;
+        private IconRef icon;
+        private SettingsScreenFactory screenFactory;
+
+        private Builder(String id) {
+            this.id = id;
+        }
+
+        public Builder title(LocalizedText title) {
+            this.title = title;
+            return this;
+        }
+
+        public Builder subtitle(LocalizedText subtitle) {
+            this.subtitle = subtitle;
+            return this;
+        }
+
+        public Builder icon(IconRef icon) {
+            this.icon = icon;
+            return this;
+        }
+
+        public Builder screen(SettingsScreenFactory factory) {
+            this.screenFactory = factory;
+            return this;
+        }
+
+        public SettingsEntry build() {
+            return new SettingsEntry(this);
+        }
+    }
+}

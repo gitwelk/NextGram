@@ -1,0 +1,111 @@
+package dev.nextgram.plugin.v1;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+public final class Permissions {
+
+    public static final String UI_SETTINGS = "ui.settings";
+    public static final String UI_CHAT = "ui.chat";
+    public static final String UI_CHATLIST = "ui.chatlist";
+    public static final String UI_PROFILE = "ui.profile";
+    public static final String UI_DRAWER = "ui.drawer";
+    public static final String UI_COMPOSER = "ui.composer";
+    public static final String MESSAGES_READ = "messages.read";
+    public static final String MESSAGES_SEND = "messages.send";
+    public static final String MESSAGES_MODIFY = "messages.modify";
+    public static final String MESSAGES_BACKGROUND = "messages.background";
+    public static final String CHATS_READ = "chats.read";
+    public static final String USERS_READ = "users.read";
+    public static final String CONTACTS_READ = "contacts.read";
+    public static final String MEDIA_READ = "media.read";
+    public static final String MEDIA_WRITE = "media.write";
+    public static final String NOTIFICATIONS_READ = "notifications.read";
+    public static final String NOTIFICATIONS_MANAGE = "notifications.manage";
+    public static final String ACCOUNTS_LIST = "accounts.list";
+    public static final String ACCOUNTS_SWITCH = "accounts.switch";
+    public static final String TELEGRAM_ACTIONS = "telegram.actions";
+    public static final String NETWORK = "network";
+    public static final String CLIPBOARD_READ = "clipboard.read";
+    public static final String CLIPBOARD_WRITE = "clipboard.write";
+    public static final String LOCATION = "location";
+    public static final String BACKGROUND = "background";
+
+    public enum Risk {
+        LOW,
+        MEDIUM,
+        HIGH,
+        CRITICAL
+    }
+
+    private static final Map<String, Risk> RISKS;
+    private static final Set<String> BLOCKED;
+
+    static {
+        Map<String, Risk> risks = new LinkedHashMap<>();
+        risks.put(UI_SETTINGS, Risk.LOW);
+        risks.put(UI_CHAT, Risk.MEDIUM);
+        risks.put(UI_CHATLIST, Risk.MEDIUM);
+        risks.put(UI_PROFILE, Risk.MEDIUM);
+        risks.put(UI_DRAWER, Risk.LOW);
+        risks.put(UI_COMPOSER, Risk.MEDIUM);
+        risks.put(MESSAGES_READ, Risk.HIGH);
+        risks.put(MESSAGES_SEND, Risk.HIGH);
+        risks.put(MESSAGES_MODIFY, Risk.HIGH);
+        risks.put(MESSAGES_BACKGROUND, Risk.CRITICAL);
+        risks.put(CHATS_READ, Risk.MEDIUM);
+        risks.put(USERS_READ, Risk.MEDIUM);
+        risks.put(CONTACTS_READ, Risk.HIGH);
+        risks.put(MEDIA_READ, Risk.HIGH);
+        risks.put(MEDIA_WRITE, Risk.MEDIUM);
+        risks.put(NOTIFICATIONS_READ, Risk.HIGH);
+        risks.put(NOTIFICATIONS_MANAGE, Risk.MEDIUM);
+        risks.put(ACCOUNTS_LIST, Risk.LOW);
+        risks.put(ACCOUNTS_SWITCH, Risk.MEDIUM);
+        risks.put(TELEGRAM_ACTIONS, Risk.HIGH);
+        risks.put(NETWORK, Risk.MEDIUM);
+        risks.put(CLIPBOARD_READ, Risk.HIGH);
+        risks.put(CLIPBOARD_WRITE, Risk.LOW);
+        risks.put(LOCATION, Risk.HIGH);
+        risks.put(BACKGROUND, Risk.MEDIUM);
+        RISKS = Collections.unmodifiableMap(risks);
+
+        Set<String> blocked = new LinkedHashSet<>();
+        blocked.add("secret_chats");
+        blocked.add("passcode");
+        blocked.add("payments");
+        blocked.add("calls");
+        BLOCKED = Collections.unmodifiableSet(blocked);
+    }
+
+    private Permissions() {
+    }
+
+    public static boolean isKnown(String permission) {
+        return RISKS.containsKey(permission);
+    }
+
+    public static boolean isBlocked(String permission) {
+        return BLOCKED.contains(permission);
+    }
+
+    public static Risk risk(String permission) {
+        return RISKS.get(permission);
+    }
+
+    public static Set<String> all() {
+        return RISKS.keySet();
+    }
+
+    public static Set<String> blocked() {
+        return BLOCKED;
+    }
+
+    public static boolean isDefaultGranted(String permission) {
+        Risk risk = RISKS.get(permission);
+        return risk == Risk.LOW;
+    }
+}

@@ -8,6 +8,7 @@ plugins {
 }
 
 include ':TMessagesProj'
+include ':nextgram-plugin-sdk'
 include ':TMessagesProj_App'
 include ':TMessagesProj_AppHuawei'
 include ':TMessagesProj_AppHockeyApp'

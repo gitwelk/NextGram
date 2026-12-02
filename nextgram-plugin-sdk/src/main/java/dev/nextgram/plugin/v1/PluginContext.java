@@ -1,0 +1,29 @@
+package dev.nextgram.plugin.v1;
+
+
+public interface PluginContext {
+
+    PluginInfo info();
+
+    HostInfo host();
+
+    PluginStorage storage();
+
+    PluginScheduler scheduler();
+
+    PluginLogger logger();
+
+    PluginUi ui();
+
+    PluginPermissions permissions();
+
+    Contributions contributions();
+
+    Events events();
+
+    Interceptors interceptors();
+
+    Services services();
+
+    <T extends PlatformHost> T require(Class<T> type);
+}

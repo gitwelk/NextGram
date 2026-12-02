@@ -1,0 +1,42 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.example.hello",
+  "name": "Hello NextGram",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "code",
+  "api": 1,
+  "minHost": ">=13.4.0",
+  "platforms": [
+    "android"
+  ],
+  "entrypoints": {
+    "android": "dev.example.hello.HelloPlugin"
+  },
+  "description": "A minimal plugin that adds a settings screen and a message action.",
+  "author": {
+    "name": "Example Author",
+    "telegram": "@example"
+  },
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/icon.png",
+  "screenshots": [
+    "assets/screenshots/settings.png"
+  ],
+  "permissions": [
+    "ui.settings",
+    "ui.chat",
+    "messages.read"
+  ],
+  "dependencies": [],
+  "update": {
+    "url": "https://example.dev/nextgram/hello/update.json"
+  },
+  "localization": {
+    "ru": {
+      "name": "Hello NextGram",
+      "description": "Минимальный плагин с экраном настроек и действием в меню сообщения."
+    }
+  }
+}

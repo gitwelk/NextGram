@@ -1,0 +1,21 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.example.quicktranslate",
+  "name": "Quick Translate",
+  "version": "0.3.0",
+  "versionCode": 3,
+  "kind": "script",
+  "api": 1,
+  "minHost": ">=13.4.0",
+  "platforms": ["*"],
+  "script": "script/main.js",
+  "description": "Adds a translate action for selected messages.",
+  "author": {
+    "name": "Example Author",
+    "telegram": "@example"
+  },
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "permissions": ["ui.chat", "messages.read", "network"]
+}

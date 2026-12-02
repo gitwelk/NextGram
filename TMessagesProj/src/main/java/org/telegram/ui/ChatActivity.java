@@ -829,6 +829,8 @@ public class ChatActivity extends BaseFragment implements
     private MessageObject selectedObjectToEditCaption;
     private MessageObject selectedObject;
     private MessageObject.GroupedMessages selectedObjectGroup;
+    private final android.util.SparseArray<dev.nextgram.plugin.ui.PluginChatSeams.MessageTarget> pluginMessageTargets = new android.util.SparseArray<>();
+    private final android.util.SparseArray<dev.nextgram.plugin.ui.PluginChatSeams.ToolbarTarget> pluginToolbarTargets = new android.util.SparseArray<>();
     private boolean forbidForwardingWithDismiss;
     public MessagePreviewParams messagePreviewParams;
     public MessageSuggestionParams messageSuggestionParams;
@@ -4571,6 +4573,10 @@ public class ChatActivity extends BaseFragment implements
         if (currentChat != null && forumTopic != null && chatMode == 0) {
             closeTopicItem = headerItem.lazilyAddSubItem(topic_close, R.drawable.msg_topic_close, LocaleController.getString(R.string.CloseTopic));
             closeTopicItem.setVisibility(currentChat != null && ChatObject.canManageTopic(currentAccount, currentChat, forumTopic) && forumTopic != null && !forumTopic.closed ? View.VISIBLE : View.GONE);
+        }
+        if (headerItem != null && chatMode == MODE_DEFAULT && !isSecretChat()) {
+            pluginToolbarTargets.clear();
+            dev.nextgram.plugin.ui.PluginChatSeams.appendToolbarActions(this, headerItem, pluginToolbarTargets);
         }
         menu.setVisibility(inMenuMode ? View.GONE : View.VISIBLE);
 
@@ -35951,6 +35957,9 @@ public class ChatActivity extends BaseFragment implements
                 }, getResourceProvider(), AlertsCreator.SUGGEST_DATE_PICKER_MODE_EDIT).show(), AmountUtils.Amount.of(suggestedPost != null ? suggestedPost.price : null), !ChatObject.canManageMonoForum(currentAccount, getDialogId()));
                 break;
             }
+            default:
+                dev.nextgram.plugin.ui.PluginChatSeams.invokeMessageAction(this, option, pluginMessageTargets);
+                break;
         }
         selectedObject = null;
         selectedObjectGroup = null;
@@ -47148,6 +47157,7 @@ public class ChatActivity extends BaseFragment implements
     ) {
         final MessageObject message = selectedObject;
         final MessageObject.GroupedMessages groupedMessages = selectedObjectGroup;
+        pluginMessageTargets.clear();
         final int type = getMessageType(message);
         final boolean isEphemeral = message.isEphemeral();
         final boolean isEphemeralFromBot = isEphemeral && !message.isOut();
@@ -47810,6 +47820,9 @@ public class ChatActivity extends BaseFragment implements
             options.add(OPTION_WELCOME_REVERT);
             icons.add(R.drawable.outline_revert_24);
         }
+
+        dev.nextgram.plugin.ui.PluginChatSeams.appendMessageActions(
+                this, selectedObject, pluginMessageTargets, items, icons, options);
     }
 
     private boolean showWelcomeMessageRevertOption(MessageObject messageObject) {

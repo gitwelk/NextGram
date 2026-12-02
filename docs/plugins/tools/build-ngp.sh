@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo "usage: $0 <example-dir> <output.ngp> [--unsigned]" >&2
+    echo "signed builds use NGP_KEYSTORE, NGP_KEY_ALIAS, NGP_STORE_PASS and NGP_KEY_PASS" >&2
+    exit 2
+}
+
+if [ "$#" -lt 2 ]; then
+    usage
+fi
+
+SOURCE_DIR="$(cd "$1" && pwd)"
+OUTPUT="$2"
+UNSIGNED=0
+if [ "${3:-}" = "--unsigned" ]; then
+    UNSIGNED=1
+fi
+
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+BUILD_TOOLS="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+D8="$BUILD_TOOLS/d8"
+SDK_CLASSES="$ROOT/nextgram-plugin-sdk/build/classes/java/main"
+
+if [ ! -x "$D8" ]; then
+    echo "d8 was not found under $SDK_DIR/build-tools" >&2
+    exit 1
+fi
+if [ ! -d "$SDK_CLASSES" ]; then
+    echo "plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk:compileJava" >&2
+    exit 1
+fi
+
+WORK="$SOURCE_DIR/build/ngp"
+rm -rf "$WORK"
+mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/package/android/dex"
+cp "$SOURCE_DIR/plugin.json" "$WORK/package/"
+cp -R "$SOURCE_DIR/assets" "$WORK/package/"
+for extra in LICENSE CHANGELOG.md README.md; do
+    if [ -f "$SOURCE_DIR/$extra" ]; then
+        cp "$SOURCE_DIR/$extra" "$WORK/package/"
+    fi
+done
+
+mapfile -t JAVA_FILES < <(find "$SOURCE_DIR/src" -name '*.java' -type f | sort)
+if [ "${#JAVA_FILES[@]}" -eq 0 ]; then
+    echo "no Java sources found under $SOURCE_DIR/src" >&2
+    exit 1
+fi
+
+javac --release 17 -cp "$SDK_CLASSES" -d "$WORK/classes" "${JAVA_FILES[@]}"
+jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
+
+ANDROID_JAR="$SDK_DIR/platforms/android-36/android.jar"
+jar --create --file "$WORK/sdk.jar" -C "$SDK_CLASSES" .
+D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar" --lib "$WORK/sdk.jar")
+if [ -f "$ANDROID_JAR" ]; then
+    D8_ARGS+=(--lib "$ANDROID_JAR")
+fi
+"$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
+cp "$WORK/dex/classes.dex" "$WORK/package/android/dex/classes.dex"
+
+python3 - "$WORK/package" "$WORK/unsigned.ngp" <<'PY'
+import sys
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root = Path(sys.argv[1])
+out = Path(sys.argv[2])
+with ZipFile(out, "w", ZIP_DEFLATED) as archive:
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            archive.write(path, path.relative_to(root).as_posix())
+PY
+
+mkdir -p "$(dirname "$OUTPUT")"
+if [ "$UNSIGNED" -eq 1 ]; then
+    cp "$WORK/unsigned.ngp" "$OUTPUT"
+    echo "built unsigned package: $OUTPUT"
+    exit 0
+fi
+
+KEYSTORE="${NGP_KEYSTORE:-}"
+ALIAS="${NGP_KEY_ALIAS:-ngp-dev}"
+STORE_PASS="${NGP_STORE_PASS:-android}"
+KEY_PASS="${NGP_KEY_PASS:-$STORE_PASS}"
+if [ -z "$KEYSTORE" ]; then
+    KEYSTORE="$SOURCE_DIR/build/ngp-dev.keystore"
+    if [ ! -f "$KEYSTORE" ]; then
+        keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=NextGram Plugin Development" >/dev/null 2>&1
+    fi
+    echo "using a temporary development key: $KEYSTORE" >&2
+fi
+
+cp "$WORK/unsigned.ngp" "$OUTPUT"
+jarsigner -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+    -sigfile NGP -digestalg SHA-256 -sigalg SHA256withRSA "$OUTPUT" "$ALIAS" >/dev/null
+jarsigner -verify -strict -keystore "$KEYSTORE" -storepass "$STORE_PASS" "$OUTPUT" >/dev/null 2>&1 || true
+echo "built signed package: $OUTPUT"

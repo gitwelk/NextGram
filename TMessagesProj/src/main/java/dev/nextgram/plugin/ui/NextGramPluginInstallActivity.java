@@ -1,0 +1,364 @@
+package dev.nextgram.plugin.ui;
+
+import android.content.Context;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalFragment;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginManifest;
+import dev.nextgram.plugin.host.PluginRuntime;
+import dev.nextgram.plugin.host.VerifiedPackage;
+import dev.nextgram.plugin.v1.Permissions;
+import dev.nextgram.plugin.v1.PluginKind;
+
+public class NextGramPluginInstallActivity extends UniversalFragment {
+
+    private static final int ID_INSTALL = 1;
+    private static final int ID_RETRY = 2;
+    private static final int ID_META_BASE = 1000;
+
+    private final File file;
+    private final Set<String> grants = new LinkedHashSet<>();
+    private VerifiedPackage verified;
+    private InstalledPlugin existing;
+    private Exception error;
+    private boolean loading = true;
+    private boolean installing;
+    private View headerRow;
+
+    public NextGramPluginInstallActivity(File file) {
+        this.file = file;
+    }
+
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    public View createView(Context context) {
+        setHasOwnBackground(true);
+        fragmentView = super.createView(context);
+        listView.setSections();
+        listView.setSectionsDrawBackground(true);
+        loadPreview();
+        return fragmentView;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected CharSequence getTitle() {
+        return LocaleController.getString(existing != null
+                ? R.string.NextGramPluginUpdateTitle
+                : R.string.NextGramPluginInstallTitle);
+    }
+
+    private void loadPreview() {
+        if (file == null) {
+            error = new IllegalArgumentException("No package selected");
+            loading = false;
+            refresh();
+            return;
+        }
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null) {
+            error = new IllegalStateException("Plugin runtime is not available");
+            loading = false;
+            refresh();
+            return;
+        }
+        new Thread(() -> {
+            VerifiedPackage preview = null;
+            Exception failure = null;
+            try {
+                preview = runtime.preview(file);
+            } catch (Exception e) {
+                failure = e;
+            }
+            final VerifiedPackage result = preview;
+            final Exception failureResult = failure;
+            AndroidUtilities.runOnUIThread(() -> {
+                verified = result;
+                error = failureResult;
+                loading = false;
+                if (verified != null) {
+                    PluginManifest manifest = verified.manifest();
+                    existing = runtime.registry().get(manifest.id());
+                    applyDefaultGrants(manifest);
+                    headerRow = buildHeader();
+                }
+                if (simpleActionBar != null) {
+                    simpleActionBar.setTitle(getTitle());
+                }
+                refresh();
+            });
+        }, "ngp-preview").start();
+    }
+
+    private void applyDefaultGrants(PluginManifest manifest) {
+        grants.clear();
+        for (String permission : manifest.permissions()) {
+            if (existing != null && existing.granted().contains(permission)) {
+                grants.add(permission);
+            } else if (Permissions.isDefaultGranted(permission)) {
+                grants.add(permission);
+            }
+        }
+    }
+
+    private View buildHeader() {
+        FrameLayout row = new FrameLayout(getContext());
+        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+        FrameLayout card = new FrameLayout(getContext());
+        ThemeBind.fillBackground(
+                card,
+                Theme.createRoundRectDrawable(AndroidUtilities.dp(18), Theme.getColor(Theme.key_windowBackgroundWhite)),
+                ThemeBind.of(Theme.key_windowBackgroundWhite)
+        );
+        row.addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        PluginHeaderView header = new PluginHeaderView(getContext(), true);
+        PluginManifest manifest = verified.manifest();
+        String subtitle = LocaleController.formatString(R.string.NextGramPluginsVersion, manifest.version());
+        if (!manifest.authorName().isEmpty()) {
+            subtitle += " · " + manifest.authorName();
+        }
+        header.setPreview(manifest.id(), manifest.name(), subtitle, verified.icon());
+        card.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        return row;
+    }
+
+    private void refresh() {
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(false);
+        }
+    }
+
+    @Override
+    protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        if (loading) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallLoading)));
+            return;
+        }
+        if (error != null) {
+            items.add(UItem.asShadow(errorMessage(error)));
+            items.add(UItem.asButton(ID_RETRY, LocaleController.getString(R.string.NextGramPluginsInstallFromFile)));
+            return;
+        }
+        if (verified == null) {
+            return;
+        }
+        PluginManifest manifest = verified.manifest();
+        if (headerRow != null) {
+            items.add(UItem.asCustomShadow(headerRow, LayoutHelper.WRAP_CONTENT));
+        }
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallPackage)));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 1, LocaleController.getString(R.string.NextGramPluginInstallVersion), manifest.version()));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 2, LocaleController.getString(R.string.NextGramPluginInstallAuthor), manifest.authorName()));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 3, LocaleController.getString(R.string.NextGramPluginsKind),
+                kindName(manifest.kind())));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 4, LocaleController.getString(R.string.NextGramPluginInstallApi), String.valueOf(manifest.api())));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 5, LocaleController.getString(R.string.NextGramPluginInstallSize), formatSize(verified.size())));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 6, LocaleController.getString(R.string.NextGramPluginInstallHash), shortHash(verified.sha256())));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 7, LocaleController.getString(R.string.NextGramPluginsFingerprint),
+                verified.unsigned()
+                        ? LocaleController.getString(R.string.NextGramPluginsUnsigned)
+                        : shortHash(verified.fingerprint())));
+        if (existing != null) {
+            items.add(UItem.asSettingsCell(ID_META_BASE + 8, LocaleController.getString(R.string.NextGramPluginInstallUpdatedFrom),
+                    existing.version() + " (" + existing.versionCode() + ")"));
+        }
+        items.add(UItem.asShadow(manifest.description()));
+
+        List<String> permissions = manifest.permissions();
+        boolean permissionsMissing = false;
+        if (!permissions.isEmpty()) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallPermissions)));
+            for (String permission : permissions) {
+                PluginPermissionCell cell = new PluginPermissionCell(getContext());
+                cell.set(permission, grants.contains(permission), false, (view, checked) -> {
+                    if (checked) {
+                        grants.add(permission);
+                    } else {
+                        grants.remove(permission);
+                    }
+                    refresh();
+                });
+                items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
+            }
+            for (String permission : permissions) {
+                if (!grants.contains(permission)) {
+                    permissionsMissing = true;
+                    break;
+                }
+            }
+        }
+
+        if (manifest.kind() != PluginKind.CODE) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallReview)));
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsupported)));
+            return;
+        }
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallTrustTitle)));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallTrust)));
+        if (verified.unsigned()) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsigned)));
+        }
+
+        if (installing) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallLoading)));
+            return;
+        }
+        if (permissionsMissing) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallPermissionsRequired)));
+        }
+        UItem installItem = UItem.asButton(
+                ID_INSTALL,
+                existing != null ? R.drawable.msg_check_s : R.drawable.msg_add,
+                LocaleController.getString(existing != null ? R.string.NextGramPluginUpdateButton : R.string.NextGramPluginInstallButton)
+        );
+        installItem.setEnabled(!permissionsMissing);
+        if (!permissionsMissing) {
+            installItem.accent();
+        }
+        items.add(installItem);
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        if (file != null && file.getName().startsWith("nextgram-")) {
+            file.delete();
+        }
+    }
+
+    @Override
+    protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == ID_RETRY) {
+            finishFragment();
+            return;
+        }
+        if (item.id == ID_INSTALL && verified != null && !installing) {
+            install();
+        }
+    }
+
+    @Override
+    protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        return false;
+    }
+
+    private void install() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null) {
+            return;
+        }
+        installing = true;
+        refresh();
+        final VerifiedPackage packageToInstall = verified;
+        final Set<String> granted = new LinkedHashSet<>(grants);
+        final boolean update = existing != null;
+        new Thread(() -> {
+            Exception failure = null;
+            try {
+                runtime.install(packageToInstall, granted, "file");
+            } catch (Exception e) {
+                failure = e;
+            }
+            final Exception result = failure;
+            AndroidUtilities.runOnUIThread(() -> {
+                installing = false;
+                if (result != null) {
+                    refresh();
+                    showError(result);
+                    return;
+                }
+                Toast.makeText(getContext(),
+                        LocaleController.getString(update ? R.string.NextGramPluginInstallDoneUpdate : R.string.NextGramPluginInstallDone),
+                        Toast.LENGTH_LONG).show();
+                if (file != null) {
+                    file.delete();
+                }
+                finishFragment();
+            });
+        }, "ngp-install").start();
+    }
+
+    private void showError(Exception exception) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(LocaleController.getString(R.string.NextGramPluginInstallFailed));
+        builder.setMessage(errorMessage(exception));
+        builder.setPositiveButton(LocaleController.getString(R.string.NextGramPluginsCancel), null);
+        showDialog(builder.create());
+    }
+
+    private static String errorMessage(Exception exception) {
+        if (exception instanceof dev.nextgram.plugin.host.PluginFormatException) {
+            dev.nextgram.plugin.host.PluginFormatException formatException =
+                    (dev.nextgram.plugin.host.PluginFormatException) exception;
+            return formatException.code() + ": " + exception.getMessage();
+        }
+        return exception.getMessage() != null ? exception.getMessage() : exception.getClass().getSimpleName();
+    }
+
+    private String kindName(PluginKind kind) {
+        if (kind == PluginKind.SCRIPT) {
+            return LocaleController.getString(R.string.NextGramPluginsKindScript);
+        }
+        if (kind == PluginKind.THEME) {
+            return LocaleController.getString(R.string.NextGramPluginsKindTheme);
+        }
+        return LocaleController.getString(R.string.NextGramPluginsKindCode);
+    }
+
+    private static String formatSize(long bytes) {
+        if (bytes >= 1024L * 1024L) {
+            return String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f));
+        }
+        if (bytes >= 1024L) {
+            return String.format(Locale.US, "%.1f KB", bytes / 1024f);
+        }
+        return bytes + " B";
+    }
+
+    private static String shortHash(String hash) {
+        if (hash == null || hash.length() <= 16) {
+            return hash != null ? hash : "";
+        }
+        return hash.substring(0, 16) + "…";
+    }
+}

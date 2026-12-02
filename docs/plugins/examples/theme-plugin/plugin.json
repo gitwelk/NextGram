@@ -1,0 +1,21 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.example.midnight",
+  "name": "Midnight",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "theme",
+  "api": 1,
+  "minHost": ">=13.4.0",
+  "platforms": ["*"],
+  "theme": "theme/theme.json",
+  "description": "A dark theme with a blue accent and a custom wallpaper.",
+  "author": {
+    "name": "Example Author",
+    "telegram": "@example"
+  },
+  "license": "CC-BY-4.0",
+  "icon": "assets/icon.png",
+  "permissions": []
+}

@@ -1589,6 +1589,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 return false;
             }
         }
+        if (dev.nextgram.plugin.ui.PluginPackageOpener.handle(this, intent)) {
+            return true;
+        }
         boolean pushOpened = false;
         long push_user_id = 0;
         long push_chat_id = 0;
@@ -6916,6 +6919,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onPause() {
+        dev.nextgram.plugin.host.PluginRuntime runtime = dev.nextgram.plugin.host.PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.onAppEvent(dev.nextgram.plugin.v1.AppEvent.Type.PAUSE);
+        }
         super.onPause();
         isResumed = false;
         WidgetMedia.onAppPaused(true);
@@ -7233,6 +7240,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onResume() {
+        dev.nextgram.plugin.host.PluginRuntime runtime = dev.nextgram.plugin.host.PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.onAppEvent(dev.nextgram.plugin.v1.AppEvent.Type.RESUME);
+        }
         super.onResume();
         WidgetMedia.onAppPaused(false);
         isResumed = true;

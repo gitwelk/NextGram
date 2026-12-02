@@ -4287,6 +4287,13 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(message.messageOwner);
         }
         if (f != null && f.exists()) {
+            String displayName = message.getDocumentName();
+            String packageName = displayName != null && !displayName.isEmpty() ? displayName : f.getName();
+            if (!message.isSecret() && parentFragment != null
+                    && dev.nextgram.plugin.ui.PluginPackageOpener.isNgpName(packageName)) {
+                parentFragment.presentFragment(new dev.nextgram.plugin.ui.NextGramPluginInstallActivity(f));
+                return;
+            }
             if (parentFragment != null && f.getName().toLowerCase().endsWith("attheme")) {
                 Theme.ThemeInfo themeInfo = Theme.applyThemeFile(f, message.getDocumentName(), null, true);
                 if (themeInfo != null) {
@@ -4362,6 +4369,12 @@ public class AndroidUtilities {
 
     public static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
         if (f != null && f.exists()) {
+            String detectedName = fileName != null ? fileName : f.getName();
+            if (!restrict && activity instanceof org.telegram.ui.LaunchActivity
+                    && dev.nextgram.plugin.ui.PluginPackageOpener.isNgpName(detectedName)
+                    && dev.nextgram.plugin.ui.PluginPackageOpener.open((org.telegram.ui.LaunchActivity) activity, f)) {
+                return true;
+            }
             String realMimeType = null;
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -4412,6 +4425,9 @@ public class AndroidUtilities {
     }
 
     public static boolean openForView(MessageObject message, Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
+        if (message.isSecret() && dev.nextgram.plugin.ui.PluginPackageOpener.isNgpName(message.getFileName())) {
+            return false;
+        }
         File f = null;
         if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
             f = new File(message.messageOwner.attachPath);

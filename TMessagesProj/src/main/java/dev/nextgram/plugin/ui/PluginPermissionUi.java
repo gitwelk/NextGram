@@ -1,0 +1,86 @@
+package dev.nextgram.plugin.ui;
+
+import org.telegram.messenger.R;
+
+import dev.nextgram.plugin.v1.Permissions;
+
+public final class PluginPermissionUi {
+
+    private PluginPermissionUi() {
+    }
+
+    public static int titleRes(String permission) {
+        switch (permission) {
+            case Permissions.UI_SETTINGS: return R.string.NextGramPluginPermissionUiSettings;
+            case Permissions.UI_CHAT: return R.string.NextGramPluginPermissionUiChat;
+            case Permissions.UI_CHATLIST: return R.string.NextGramPluginPermissionUiChatlist;
+            case Permissions.UI_PROFILE: return R.string.NextGramPluginPermissionUiProfile;
+            case Permissions.UI_DRAWER: return R.string.NextGramPluginPermissionUiDrawer;
+            case Permissions.UI_COMPOSER: return R.string.NextGramPluginPermissionUiComposer;
+            case Permissions.MESSAGES_READ: return R.string.NextGramPluginPermissionMessagesRead;
+            case Permissions.MESSAGES_SEND: return R.string.NextGramPluginPermissionMessagesSend;
+            case Permissions.MESSAGES_MODIFY: return R.string.NextGramPluginPermissionMessagesModify;
+            case Permissions.MESSAGES_BACKGROUND: return R.string.NextGramPluginPermissionMessagesBackground;
+            case Permissions.CHATS_READ: return R.string.NextGramPluginPermissionChatsRead;
+            case Permissions.USERS_READ: return R.string.NextGramPluginPermissionUsersRead;
+            case Permissions.CONTACTS_READ: return R.string.NextGramPluginPermissionContactsRead;
+            case Permissions.MEDIA_READ: return R.string.NextGramPluginPermissionMediaRead;
+            case Permissions.MEDIA_WRITE: return R.string.NextGramPluginPermissionMediaWrite;
+            case Permissions.NOTIFICATIONS_READ: return R.string.NextGramPluginPermissionNotificationsRead;
+            case Permissions.NOTIFICATIONS_MANAGE: return R.string.NextGramPluginPermissionNotificationsManage;
+            case Permissions.ACCOUNTS_LIST: return R.string.NextGramPluginPermissionAccountsList;
+            case Permissions.ACCOUNTS_SWITCH: return R.string.NextGramPluginPermissionAccountsSwitch;
+            case Permissions.TELEGRAM_ACTIONS: return R.string.NextGramPluginPermissionTelegramActions;
+            case Permissions.NETWORK: return R.string.NextGramPluginPermissionNetwork;
+            case Permissions.CLIPBOARD_READ: return R.string.NextGramPluginPermissionClipboardRead;
+            case Permissions.CLIPBOARD_WRITE: return R.string.NextGramPluginPermissionClipboardWrite;
+            case Permissions.LOCATION: return R.string.NextGramPluginPermissionLocation;
+            case Permissions.BACKGROUND: return R.string.NextGramPluginPermissionBackground;
+            default: return R.string.NextGramPluginsPermissions;
+        }
+    }
+
+    public static int descriptionRes(String permission) {
+        switch (permission) {
+            case Permissions.UI_SETTINGS: return R.string.NextGramPluginPermissionUiSettingsDesc;
+            case Permissions.UI_CHAT: return R.string.NextGramPluginPermissionUiChatDesc;
+            case Permissions.UI_CHATLIST: return R.string.NextGramPluginPermissionUiChatlistDesc;
+            case Permissions.UI_PROFILE: return R.string.NextGramPluginPermissionUiProfileDesc;
+            case Permissions.UI_DRAWER: return R.string.NextGramPluginPermissionUiDrawerDesc;
+            case Permissions.UI_COMPOSER: return R.string.NextGramPluginPermissionUiComposerDesc;
+            case Permissions.MESSAGES_READ: return R.string.NextGramPluginPermissionMessagesReadDesc;
+            case Permissions.MESSAGES_SEND: return R.string.NextGramPluginPermissionMessagesSendDesc;
+            case Permissions.MESSAGES_MODIFY: return R.string.NextGramPluginPermissionMessagesModifyDesc;
+            case Permissions.MESSAGES_BACKGROUND: return R.string.NextGramPluginPermissionMessagesBackgroundDesc;
+            case Permissions.CHATS_READ: return R.string.NextGramPluginPermissionChatsReadDesc;
+            case Permissions.USERS_READ: return R.string.NextGramPluginPermissionUsersReadDesc;
+            case Permissions.CONTACTS_READ: return R.string.NextGramPluginPermissionContactsReadDesc;
+            case Permissions.MEDIA_READ: return R.string.NextGramPluginPermissionMediaReadDesc;
+            case Permissions.MEDIA_WRITE: return R.string.NextGramPluginPermissionMediaWriteDesc;
+            case Permissions.NOTIFICATIONS_READ: return R.string.NextGramPluginPermissionNotificationsReadDesc;
+            case Permissions.NOTIFICATIONS_MANAGE: return R.string.NextGramPluginPermissionNotificationsManageDesc;
+            case Permissions.ACCOUNTS_LIST: return R.string.NextGramPluginPermissionAccountsListDesc;
+            case Permissions.ACCOUNTS_SWITCH: return R.string.NextGramPluginPermissionAccountsSwitchDesc;
+            case Permissions.TELEGRAM_ACTIONS: return R.string.NextGramPluginPermissionTelegramActionsDesc;
+            case Permissions.NETWORK: return R.string.NextGramPluginPermissionNetworkDesc;
+            case Permissions.CLIPBOARD_READ: return R.string.NextGramPluginPermissionClipboardReadDesc;
+            case Permissions.CLIPBOARD_WRITE: return R.string.NextGramPluginPermissionClipboardWriteDesc;
+            case Permissions.LOCATION: return R.string.NextGramPluginPermissionLocationDesc;
+            case Permissions.BACKGROUND: return R.string.NextGramPluginPermissionBackgroundDesc;
+            default: return 0;
+        }
+    }
+
+    public static int riskRes(String permission) {
+        Permissions.Risk risk = Permissions.risk(permission);
+        if (risk == null) {
+            return R.string.NextGramPluginPermissionLow;
+        }
+        switch (risk) {
+            case MEDIUM: return R.string.NextGramPluginPermissionMedium;
+            case HIGH: return R.string.NextGramPluginPermissionHigh;
+            case CRITICAL: return R.string.NextGramPluginPermissionCritical;
+            default: return R.string.NextGramPluginPermissionLow;
+        }
+    }
+}

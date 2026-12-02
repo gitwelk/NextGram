@@ -1,0 +1,15 @@
+package dev.nextgram.plugin.v1;
+
+public final class PermissionDeniedException extends RuntimeException {
+
+    private final String permission;
+
+    public PermissionDeniedException(String permission) {
+        super("Permission denied: " + permission);
+        this.permission = permission;
+    }
+
+    public String permission() {
+        return permission;
+    }
+}

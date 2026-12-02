@@ -370,6 +370,12 @@ public class ApplicationLoader extends Application {
         //if (BuildConfig.DEBUG_PRIVATE_VERSION) {
         //    Choreographer60FpsContent.getInstance().addFrameCallback(debugEverySecondChecks, 1);
         //}
+
+        try {
+            dev.nextgram.plugin.host.PluginRuntime.install(applicationContext);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     private final Runnable debugEverySecondChecks = () -> AndroidUtilities.runOnUIThread(() -> {
