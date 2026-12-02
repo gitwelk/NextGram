@@ -159,6 +159,11 @@ android {
 
         multiDexEnabled true
 
+        def appId = getProps("apiId")
+        def appHash = getProps("apiHash")
+        buildConfigField "int", "APP_ID", appId ? appId : "0"
+        buildConfigField "String", "APP_HASH", "\"${appHash ?: ''}\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'
