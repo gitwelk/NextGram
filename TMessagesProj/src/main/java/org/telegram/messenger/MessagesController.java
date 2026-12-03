@@ -123,6 +123,8 @@ import org.telegram.ui.community.CommunityChatType;
 import org.telegram.ui.community.CommunityUtils;
 import org.telegram.utils.twidget.WidgetMedia;
 
+import dev.nextgram.plugin.host.PluginMessageEvents;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -7382,6 +7384,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (welcomeMessages) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_WELCOME_MESSAGES, topicId);
             } else {
+                PluginMessageEvents.deleted(currentAccount, dialogId, messages);
                 if (channelId == 0) {
                     for (int a = 0; a < messages.size(); a++) {
                         Integer id = messages.get(a);
@@ -15684,6 +15687,7 @@ public class MessagesController extends BaseController implements NotificationCe
     protected void deleteMessagesByPush(long dialogId, ArrayList<Integer> ids, long channelId) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             AndroidUtilities.runOnUIThread(() -> {
+                PluginMessageEvents.deleted(currentAccount, dialogId, ids);
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);
                 if (channelId == 0) {
                     for (int b = 0, size2 = ids.size(); b < size2; b++) {
@@ -19089,6 +19093,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     ArrayList<MessageObject> arrayList = editingMessagesFinal.valueAt(b);
                     for (int a = 0, size2 = arrayList.size(); a < size2; a++) {
                         MessageObject messageObject = arrayList.get(a);
+                        PluginMessageEvents.edited(currentAccount, messageObject);
                         if (dialogId > 0) {
                             if (unreadReactions == null) {
                                 unreadReactions = new SparseBooleanArray();
@@ -19401,6 +19406,7 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                 long key = deletedMessages.keyAt(a);
                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
+                PluginMessageEvents.deleted(currentAccount, key, arrayList);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);
                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, arrayList, dialogIds);
@@ -20107,6 +20113,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 // updateMessageID may have already assigned this ID to a local service message.
                 // Refresh its action before normal new-message deduplication skips the existing ID.
                 getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, dialogId, gramMessages);
+            }
+        }
+        if (!scheduled && !quickReplies && !welcomeMessages && !isEncryptedChat) {
+            for (int a = 0; a < messages.size(); a++) {
+                PluginMessageEvents.received(currentAccount, messages.get(a));
             }
         }
         getNotificationCenter().postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messages, scheduled, mode);

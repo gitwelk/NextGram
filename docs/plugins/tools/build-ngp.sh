@@ -24,43 +24,80 @@ BUILD_TOOLS="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sor
 D8="$BUILD_TOOLS/d8"
 SDK_CLASSES="$ROOT/nextgram-plugin-sdk/build/classes/java/main"
 
-if [ ! -x "$D8" ]; then
-    echo "d8 was not found under $SDK_DIR/build-tools" >&2
-    exit 1
-fi
-if [ ! -d "$SDK_CLASSES" ]; then
-    echo "plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk:compileJava" >&2
-    exit 1
-fi
-
 WORK="$SOURCE_DIR/build/ngp"
 rm -rf "$WORK"
-mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/package/android/dex"
+mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/package"
 cp "$SOURCE_DIR/plugin.json" "$WORK/package/"
-cp -R "$SOURCE_DIR/assets" "$WORK/package/"
+if [ -d "$SOURCE_DIR/assets" ]; then
+    cp -R "$SOURCE_DIR/assets" "$WORK/package/"
+fi
 for extra in LICENSE CHANGELOG.md README.md; do
     if [ -f "$SOURCE_DIR/$extra" ]; then
         cp "$SOURCE_DIR/$extra" "$WORK/package/"
     fi
 done
 
-mapfile -t JAVA_FILES < <(find "$SOURCE_DIR/src" -name '*.java' -type f | sort)
-if [ "${#JAVA_FILES[@]}" -eq 0 ]; then
-    echo "no Java sources found under $SOURCE_DIR/src" >&2
-    exit 1
-fi
+KIND="$(
+    python3 - "$SOURCE_DIR/plugin.json" <<'PY'
+import json
+import sys
+from pathlib import Path
 
-javac --release 17 -cp "$SDK_CLASSES" -d "$WORK/classes" "${JAVA_FILES[@]}"
-jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
+manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+print(manifest.get("kind", ""))
+PY
+)"
 
-ANDROID_JAR="$SDK_DIR/platforms/android-36/android.jar"
-jar --create --file "$WORK/sdk.jar" -C "$SDK_CLASSES" .
-D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar" --lib "$WORK/sdk.jar")
-if [ -f "$ANDROID_JAR" ]; then
-    D8_ARGS+=(--lib "$ANDROID_JAR")
-fi
-"$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
-cp "$WORK/dex/classes.dex" "$WORK/package/android/dex/classes.dex"
+case "$KIND" in
+    code)
+        if [ ! -x "$D8" ]; then
+            echo "d8 was not found under $SDK_DIR/build-tools" >&2
+            exit 1
+        fi
+        if [ ! -d "$SDK_CLASSES" ]; then
+            echo "plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk:compileJava" >&2
+            exit 1
+        fi
+        mapfile -t JAVA_FILES < <(find "$SOURCE_DIR/src" -name '*.java' -type f | sort)
+        if [ "${#JAVA_FILES[@]}" -eq 0 ]; then
+            echo "no Java sources found under $SOURCE_DIR/src" >&2
+            exit 1
+        fi
+
+        javac --release 17 -cp "$SDK_CLASSES" -d "$WORK/classes" "${JAVA_FILES[@]}"
+        jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
+
+        ANDROID_JAR="$SDK_DIR/platforms/android-36/android.jar"
+        jar --create --file "$WORK/sdk.jar" -C "$SDK_CLASSES" .
+        D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar" --lib "$WORK/sdk.jar")
+        if [ -f "$ANDROID_JAR" ]; then
+            D8_ARGS+=(--lib "$ANDROID_JAR")
+        fi
+        "$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
+        mkdir -p "$WORK/package/android/dex"
+        cp "$WORK/dex/classes.dex" "$WORK/package/android/dex/classes.dex"
+        ;;
+    theme)
+        if [ ! -f "$SOURCE_DIR/theme/theme.json" ]; then
+            echo "theme/theme.json is missing" >&2
+            exit 1
+        fi
+        mkdir -p "$WORK/package/theme"
+        cp -R "$SOURCE_DIR/theme/." "$WORK/package/theme/"
+        ;;
+    script)
+        if [ ! -f "$SOURCE_DIR/script/main.js" ]; then
+            echo "script/main.js is missing" >&2
+            exit 1
+        fi
+        mkdir -p "$WORK/package/script"
+        cp "$SOURCE_DIR/script/main.js" "$WORK/package/script/main.js"
+        ;;
+    *)
+        echo "unsupported plugin kind: $KIND" >&2
+        exit 1
+        ;;
+esac
 
 python3 - "$WORK/package" "$WORK/unsigned.ngp" <<'PY'
 import sys

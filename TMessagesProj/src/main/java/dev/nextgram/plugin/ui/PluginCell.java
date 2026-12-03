@@ -19,6 +19,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Switch;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
 
 public class PluginCell extends FrameLayout {
@@ -87,12 +88,21 @@ public class PluginCell extends FrameLayout {
         this.onChanged = onChanged;
         avatar.setPlugin(plugin.id(), plugin.name(), plugin.iconPath());
         titleView.setText(plugin.name());
+        PluginRuntime runtime = PluginRuntime.peek();
+        PluginRevocationStatus revocation = runtime != null
+                ? runtime.revocationStatus(plugin.id())
+                : null;
+        boolean criticalRevocation = revocation != null && revocation.critical();
         String subtitle = LocaleController.formatString(R.string.NextGramPluginsVersion, plugin.version());
         if (!TextUtils.isEmpty(plugin.author())) {
             subtitle += " · " + plugin.author();
         }
         if (plugin.builtIn()) {
             subtitle = LocaleController.getString(R.string.NextGramPluginsBuiltIn);
+            ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText2);
+        } else if (criticalRevocation) {
+            subtitle += " · " + LocaleController.getString(R.string.NextGramPluginRevokedShort);
+            ThemeBind.textColor(subtitleView, Theme.key_text_RedRegular);
         } else if (plugin.pendingRestart()) {
             subtitle += " · " + LocaleController.getString(R.string.NextGramPluginsPendingRestart);
             ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteBlueText4);
@@ -102,7 +112,7 @@ public class PluginCell extends FrameLayout {
         subtitleView.setText(subtitle);
         switchView.setOnCheckedChangeListener(null);
         switchView.setChecked(plugin.enabled(), false);
-        switchView.setEnabled(!plugin.core());
+        switchView.setEnabled(!plugin.core() && !criticalRevocation);
         switchView.setOnCheckedChangeListener((view, isChecked) -> toggle(isChecked));
         invalidate();
     }

@@ -4,6 +4,13 @@ Themes are the safest kind of plugin: they contain data, not code. A theme can c
 colors, fonts, wallpapers and in-app icons. It cannot execute code, load native
 libraries or access messages.
 
+Status: **color themes delivered**. The package format and verifier accept
+`kind: "theme"`, `PluginThemeRuntime` applies a single active color theme through the
+existing theme engine, and preview/apply/revert plus a Themes section in the plugin
+manager are implemented. Wallpapers, fonts and in-app icons are parsed and validated
+but not rendered yet. `.attheme` import remains the upstream flow, not a `.ngp` theme.
+This document is the design; sections that are still targets are marked below.
+
 ## 1. Package
 
 A theme plugin is a normal `.ngp` package with:
@@ -179,14 +186,15 @@ launcher icon; launcher icons are a core feature with separate Android constrain
 
 ## 3. Application
 
-- Installing a theme opens a preview. The preview shows the wallpaper, bubbles,
-  settings, chat list and a dialog.
+- Installing a theme opens a preview. The current preview shows the chat list, action
+  bar, incoming/outgoing bubbles, a dialog and buttons. Wallpaper, settings and font
+  previews are still targets.
 - "Apply" applies immediately. "Cancel" keeps the previous theme.
 - The theme manager keeps the previous theme and offers "Revert".
 - Themes are mutually exclusive in v1: one active theme plugin at a time. A future
   version can combine a base theme with a font pack or icon pack.
-- The built-in `.attheme` import remains. It is migrated to the built-in theme manager
-  plugin and is not a `.ngp` theme.
+- Disabling, uninstalling or losing the active theme plugin reverts to the previous
+  theme. Safe mode never applies a theme and reverts an active plugin theme at boot.
 - Theme changes fire `ThemeChangedEvent` for plugins that need to redraw custom content.
 
 ## 4. Validation

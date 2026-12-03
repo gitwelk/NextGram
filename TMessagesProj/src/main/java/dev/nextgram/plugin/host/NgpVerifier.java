@@ -22,7 +22,11 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
+
+import dev.nextgram.plugin.theme.PluginTheme;
+import dev.nextgram.plugin.theme.PluginThemeParser;
 
 public final class NgpVerifier {
 
@@ -35,6 +39,7 @@ public final class NgpVerifier {
     public static final long MAX_ICON_SIZE = 2L * 1024 * 1024;
     public static final int MAX_ICON_DIMENSION = 1024;
     public static final long MAX_README_SIZE = 128L * 1024;
+    public static final long MAX_SCRIPT_SIZE = 4L * 1024 * 1024;
     public static final long MAX_COMPRESSION_RATIO = 200L;
 
     private static final Set<String> ALLOWED_ROOT;
@@ -91,6 +96,9 @@ public final class NgpVerifier {
         if (manifest.kind() == dev.nextgram.plugin.v1.PluginKind.CODE) {
             validateDex(file, entries);
         }
+        if (manifest.kind() == dev.nextgram.plugin.v1.PluginKind.THEME) {
+            validateTheme(file, names, manifest);
+        }
         byte[] icon = readEntry(file, manifest.icon(), MAX_ICON_SIZE);
         validateImage(icon);
         byte[] readme = names.contains("README.md") ? readEntry(file, "README.md", MAX_README_SIZE) : null;
@@ -141,6 +149,9 @@ public final class NgpVerifier {
                 if (size > MAX_ENTRY_SIZE) {
                     throw new PluginFormatException("E_TOO_LARGE", "Entry exceeds 64 MB: " + name);
                 }
+                if (name.equals("script/main.js") && size > MAX_SCRIPT_SIZE) {
+                    throw new PluginFormatException("E_TOO_LARGE", "script/main.js exceeds 4 MB");
+                }
                 totalUncompressed += size;
                 if (totalUncompressed > MAX_UNCOMPRESSED_SIZE) {
                     throw new PluginFormatException("E_TOO_LARGE", "Uncompressed package exceeds 192 MB");
@@ -162,9 +173,12 @@ public final class NgpVerifier {
                     }
                 } else {
                     validateContent(name);
+                    validateArchiveMagic(zip, entry, name);
                 }
                 result.put(name, entry);
             }
+        } catch (ZipException error) {
+            throw new PluginFormatException("E_NOT_ZIP", "Malformed ZIP archive", error);
         }
         if (count == 0) {
             throw new PluginFormatException("E_NOT_ZIP", "Package is empty");
@@ -205,7 +219,7 @@ public final class NgpVerifier {
         }
         for (String extension : PROHIBITED_EXTENSIONS) {
             if (lower.endsWith(extension)) {
-                if (lower.equals("android/dex/classes.dex")) {
+                if (lower.equals("android/dex/classes.dex") || lower.equals("script/main.js")) {
                     continue;
                 }
                 throw new PluginFormatException("E_PAYLOAD", "Prohibited file type: " + name);
@@ -223,6 +237,54 @@ public final class NgpVerifier {
         if (lower.startsWith("script/") && !lower.equals("script/main.js")) {
             throw new PluginFormatException("E_SCRIPT", "Unexpected script entry: " + name);
         }
+    }
+
+    private static void validateArchiveMagic(ZipFile zip, ZipEntry entry, String name)
+            throws PluginFormatException, IOException {
+        if (entry.getSize() < 4) {
+            return;
+        }
+        byte[] prefix = new byte[8];
+        int read = 0;
+        try (InputStream input = zip.getInputStream(entry)) {
+            while (read < prefix.length) {
+                int count = input.read(prefix, read, prefix.length - read);
+                if (count == -1) {
+                    break;
+                }
+                read += count;
+            }
+        }
+        if (isArchive(prefix, read)) {
+            throw new PluginFormatException("E_PAYLOAD", "Nested archives are not allowed: " + name);
+        }
+    }
+
+    private static boolean isArchive(byte[] prefix, int length) {
+        if (length >= 4 && prefix[0] == 'P' && prefix[1] == 'K'
+                && (prefix[2] == 3 || prefix[2] == 5 || prefix[2] == 7)
+                && (prefix[3] == 4 || prefix[3] == 6 || prefix[3] == 8)) {
+            return true;
+        }
+        if (length >= 2 && (prefix[0] & 0xff) == 0x1f && (prefix[1] & 0xff) == 0x8b) {
+            return true;
+        }
+        if (length >= 6
+                && prefix[0] == 0x37 && prefix[1] == 0x7a && (prefix[2] & 0xff) == 0xbc
+                && (prefix[3] & 0xff) == 0xaf && prefix[4] == 0x27 && prefix[5] == 0x1c) {
+            return true;
+        }
+        if (length >= 7
+                && prefix[0] == 0x52 && prefix[1] == 0x61 && prefix[2] == 0x72
+                && prefix[3] == 0x21 && prefix[4] == 0x1a && prefix[5] == 0x07) {
+            return true;
+        }
+        if (length >= 6
+                && (prefix[0] & 0xff) == 0xfd && prefix[1] == 0x37 && prefix[2] == 0x7a
+                && prefix[3] == 0x58 && prefix[4] == 0x5a && prefix[5] == 0x00) {
+            return true;
+        }
+        return length >= 3 && prefix[0] == 0x42 && prefix[1] == 0x5a && prefix[2] == 0x68;
     }
 
     private void validateDex(File file, Map<String, ZipEntry> entries) throws PluginFormatException, IOException {
@@ -243,11 +305,34 @@ public final class NgpVerifier {
         }
     }
 
+    private static void validateTheme(File file, Set<String> names, PluginManifest manifest)
+            throws PluginFormatException, IOException {
+        if (names.contains("android/dex/classes.dex") || names.contains("script/main.js")) {
+            throw new PluginFormatException("E_THEME", "Theme packages cannot contain code");
+        }
+        if (!names.contains("theme/theme.json")) {
+            throw new PluginFormatException("E_PAYLOAD", "Theme payload is missing");
+        }
+        String json = new String(
+                readEntry(file, "theme/theme.json", PluginThemeParser.MAX_SIZE),
+                StandardCharsets.UTF_8
+        );
+        PluginTheme theme = PluginThemeParser.parse(json, manifest.id(), manifest.name(), "");
+        for (String asset : theme.assetPaths()) {
+            if (!names.contains(asset)) {
+                throw new PluginFormatException("E_PAYLOAD", "Missing theme asset: " + asset);
+            }
+        }
+    }
+
     private static void validateImage(byte[] bytes) throws PluginFormatException {
         if (bytes.length < 12) {
             throw new PluginFormatException("E_PAYLOAD", "Icon is not a valid image");
         }
         if ((bytes[0] & 0xff) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G') {
+            if (bytes.length < 24) {
+                throw new PluginFormatException("E_PAYLOAD", "Icon is not a valid PNG image");
+            }
             int width = readInt(bytes, 16);
             int height = readInt(bytes, 20);
             if (width <= 0 || height <= 0 || width > MAX_ICON_DIMENSION || height > MAX_ICON_DIMENSION) {

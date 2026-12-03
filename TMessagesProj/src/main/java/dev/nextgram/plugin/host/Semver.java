@@ -204,7 +204,7 @@ public final class Semver implements Comparable<Semver> {
             boolean yNumeric = y.matches("\\d+");
             int result;
             if (xNumeric && yNumeric) {
-                result = Long.compare(Long.parseLong(x), Long.parseLong(y));
+                result = compareNumeric(x, y);
             } else if (xNumeric) {
                 result = -1;
             } else if (yNumeric) {
@@ -217,6 +217,21 @@ public final class Semver implements Comparable<Semver> {
             }
         }
         return 0;
+    }
+
+    private static int compareNumeric(String left, String right) {
+        String a = stripLeadingZeros(left);
+        String b = stripLeadingZeros(right);
+        int length = Integer.compare(a.length(), b.length());
+        return length != 0 ? length : a.compareTo(b);
+    }
+
+    private static String stripLeadingZeros(String value) {
+        int index = 0;
+        while (index < value.length() - 1 && value.charAt(index) == '0') {
+            index++;
+        }
+        return value.substring(index);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.nextgram.plugin.ui;
 
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
@@ -31,15 +32,20 @@ public final class PluginPackageOpener {
     }
 
     public static boolean matches(Intent intent) {
-        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) {
+        if (intent == null) {
             return false;
         }
-        String type = intent.getType();
-        if (MIME.equals(type) || MIME_ALIAS.equals(type)) {
-            return true;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            Uri uri = intent.getData();
+            return uri != null && (isPluginMime(intent.getType()) || isNgpName(uri.getLastPathSegment()));
         }
-        Uri uri = intent.getData();
-        return isNgpName(uri.getLastPathSegment());
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri uri = streamUri(intent);
+            return uri != null && (isPluginMime(intent.getType())
+                    || isPluginMime(clipMimeType(intent))
+                    || isNgpName(uri.getLastPathSegment()));
+        }
+        return false;
     }
 
     public static boolean open(LaunchActivity activity, File file) {
@@ -51,19 +57,78 @@ public final class PluginPackageOpener {
     }
 
     public static boolean handle(LaunchActivity activity, Intent intent) {
-        if (activity == null || intent == null || !matches(intent)) {
+        if (activity == null || intent == null) {
             return false;
         }
-        Uri uri = intent.getData();
-        if (uri == null) {
+        Uri uri;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            uri = intent.getData();
+            if (uri == null || !isPluginPackage(activity, uri, intent.getType())) {
+                return false;
+            }
+        } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            uri = streamUri(intent);
+            String type = isPluginMime(intent.getType()) ? intent.getType() : clipMimeType(intent);
+            if (uri == null || !isPluginPackage(activity, uri, type)) {
+                return false;
+            }
+        } else {
             return false;
         }
+        return openUri(activity, uri);
+    }
+
+    private static boolean isPluginPackage(LaunchActivity activity, Uri uri, String declaredMime) {
+        if (isPluginMime(declaredMime)) {
+            return true;
+        }
+        if (isNgpName(uri.getLastPathSegment())) {
+            return true;
+        }
+        ContentResolver resolver = activity.getContentResolver();
+        if (isPluginMime(resolver.getType(uri))) {
+            return true;
+        }
+        return isNgpName(displayName(resolver, uri));
+    }
+
+    private static boolean openUri(LaunchActivity activity, Uri uri) {
         if ("file".equals(uri.getScheme())) {
             String path = uri.getPath();
-            return path != null && open(activity, new File(path));
+            if (path == null) {
+                return false;
+            }
+            File file = new File(path);
+            if (isNgpName(file.getName())) {
+                return open(activity, file);
+            }
         }
         copyAndOpen(activity, uri);
         return true;
+    }
+
+    private static Uri streamUri(Intent intent) {
+        Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (stream != null) {
+            return stream;
+        }
+        ClipData clip = intent.getClipData();
+        if (clip != null && clip.getItemCount() > 0) {
+            return clip.getItemAt(0).getUri();
+        }
+        return null;
+    }
+
+    private static String clipMimeType(Intent intent) {
+        ClipData clip = intent.getClipData();
+        if (clip == null || clip.getDescription().getMimeTypeCount() == 0) {
+            return null;
+        }
+        return clip.getDescription().getMimeType(0);
+    }
+
+    private static boolean isPluginMime(String type) {
+        return MIME.equals(type) || MIME_ALIAS.equals(type);
     }
 
     private static void copyAndOpen(LaunchActivity activity, Uri uri) {

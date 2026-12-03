@@ -91,7 +91,8 @@ compressed file is small.
 ### 1.3 Prohibited content
 
 - Native libraries: any `*.so`, `*.dylib`, `*.dll`, or `lib/` entry.
-- Nested `.ngp`, `.apk`, `.jar`, `.dex` outside the declared payload.
+- Nested `.ngp`, `.apk`, `.jar`, `.dex` outside the declared payload, and any entry
+  whose content starts with a ZIP, GZIP, 7z, RAR, XZ or BZIP2 signature.
 - Executable scripts (`.sh`, `.bat`, `.cmd`, `.ps1`).
 - XML vector drawables, SVG, HTML and JavaScript outside `script/main.js`.
 - Any file under `META-INF/` other than the three signature files.
@@ -148,7 +149,7 @@ Kind-specific fields:
 | `dependencies` | array | Plugin dependencies with semver ranges |
 | `conflicts` | array | Plugin IDs that cannot be enabled together |
 | `provides` | array | Service keys for documentation and dependency checks |
-| `update` | object | `{"url": "https://..."}` update endpoint |
+| `update` | object | Reserved. The repository index is the update source; a per-plugin endpoint is not used in v1 |
 | `localization` | object | Locale overrides for `name` and `description` |
 | `experimental` | boolean | Show an "experimental" badge |
 | `deprecated` | boolean | Show a deprecation warning |
@@ -180,9 +181,6 @@ Kind-specific fields:
   "screenshots": ["assets/screenshots/settings.webp"],
   "permissions": ["ui.settings", "ui.chat", "messages.read"],
   "dependencies": [],
-  "update": {
-    "url": "https://example.dev/nextgram/hello/update.json"
-  },
   "localization": {
     "ru": {
       "name": "Hello NextGram",
@@ -311,8 +309,8 @@ If any step fails, the staging file is deleted and nothing is registered.
   plugin first; its data is wiped unless it was exported.
 - `versionCode` must be strictly greater than the installed version. Downgrades are
   rejected outside developer mode.
-- The previous version is kept for manual rollback. Automatic rollback is a later
-  feature.
+- A failed update leaves the previous version installed, enabled and loadable. A
+  successful update replaces the previous payload; manual downgrade is not offered.
 - New permissions require a new consent. If the user declines, the update is canceled.
 - A package with the same `versionCode` but different content is rejected.
 
@@ -395,15 +393,19 @@ The theme payload is specified in [themes.md](themes.md).
    installer. If the file is not downloaded yet, the app downloads it first.
 2. **File manager** — `ACTION_VIEW` with a `content://` or `file://` URI, matched by
    MIME or `.ngp` path.
-3. **Share sheet** — `ACTION_SEND` from another app.
+3. **Share sheet** — `ACTION_SEND` with a stream or `ClipData` that is clearly a
+   plugin package. Implemented.
 4. **Plugin manager → Install from file** — a SAF picker that accepts any file and
    sniffs the ZIP and manifest. This is the fallback when another app sends
    `application/octet-stream` and the share sheet does not match.
-5. **Catalog** — an in-app download from a signed index.
-6. **Update check** — a package downloaded from a plugin's update URL.
+5. **GitHub repository** — the Repository screen downloads a package from a signed
+   index. Not implemented yet.
+6. **Update check** — a package downloaded from the repository index. Not implemented
+   yet.
 
 Every source goes through the same verifier and consent screen. There is no
-"install silently" path except a developer-mode adb command.
+"install silently" path except a developer-mode adb command. Chat documents, file
+managers, the share sheet and the file picker are implemented today.
 
 ### 5.2 Chat document integration
 
@@ -494,75 +496,39 @@ reason to execute the changed code.
 - Manual check in the plugin manager.
 - Optional automatic check, off by default. When enabled, it runs at most once per day
   over HTTPS, with no identifiers beyond the request itself.
-- The update endpoint returns JSON:
-
-```json
-{
-  "format": "ngp-update",
-  "formatVersion": 1,
-  "id": "dev.example.hello",
-  "version": "1.1.0",
-  "versionCode": 2,
-  "api": 1,
-  "minHost": ">=13.4.0",
-  "downloadUrl": "https://example.dev/nextgram/hello-1.1.0.ngp",
-  "sha256": "hex...",
-  "changelog": "Added a compact mode.",
-  "publishedAt": "2026-12-02T12:00:00Z"
-}
-```
-
-- The host checks `id`, `versionCode` and `api`, downloads the package, verifies its
-  SHA-256 and signature, then shows the normal consent screen.
+- Updates are resolved from the signed repository index. The index entry for the
+  installed plugin ID supplies the next `versionCode`, `downloadUrl`, `sha256` and
+  package signature fingerprint.
+- The host checks `id`, `versionCode`, `api`, `minHost`, `sha256` and the package
+  signature, then shows the normal consent screen with a permission diff.
 - The update is never installed silently.
-- If the check fails, the plugin stays on the current version and the error is shown in
-  the plugin details.
+- If the package or index check fails, the plugin stays on the current version and the
+  error is shown in the plugin details.
+- A per-plugin update endpoint is not required in v1. The repository index is the
+  update source; see [distribution.md](distribution.md).
 
-## 6. Catalog
+## 6. Catalog and repository
 
-The catalog is an optional signed index. It is a convenience, not a requirement: chat
-distribution works without it.
+Distribution uses a GitHub repository with a signed catalog index. GitHub is a
+transport, not a trust anchor. The full layout, index schema, moderation flow and
+update flow are in [distribution.md](distribution.md).
 
-```json
-{
-  "format": "ngp-index",
-  "formatVersion": 1,
-  "generatedAt": "2026-12-02T00:00:00Z",
-  "plugins": [
-    {
-      "id": "dev.example.hello",
-      "name": "Hello NextGram",
-      "summary": "A minimal example plugin.",
-      "iconUrl": "https://plugins.nextgram.dev/icons/hello.webp",
-      "author": {"name": "Example Author"},
-      "verified": true,
-      "latest": {
-        "version": "1.1.0",
-        "versionCode": 2,
-        "api": 1,
-        "minHost": ">=13.4.0",
-        "downloadUrl": "https://plugins.nextgram.dev/files/hello-1.1.0.ngp",
-        "sha256": "hex...",
-        "size": 48213,
-        "signatureFingerprint": "hex..."
-      },
-      "versions": []
-    }
-  ]
-}
-```
+Package-level invariants:
 
 - `index.json` is accompanied by `index.sig`, an ECDSA P-256 signature over the exact
   bytes of `index.json`.
-- The official catalog public key is pinned in the app. Community indexes use
-  trust-on-first-use and show their key fingerprint.
+- The official repository key is pinned in the app. Custom repositories use
+  trust-on-first-use and show the key fingerprint.
 - Only the official index can mark a plugin `verified`. The badge means "reviewed by
   the NextGram maintainers", not "safe".
-- The app refreshes the catalog on user action or on an opt-in schedule. It does not
-  send analytics.
-- A download URL must be HTTPS and its SHA-256 must match the index entry. The package
-  signature is checked as usual; the index cannot grant trust to a package signed by a
-  different key than the one listed.
+- The app refreshes the index on user action or on an opt-in schedule. It sends no
+  analytics and no account identifier.
+- Download URLs must be HTTPS and immutable, either a GitHub Release asset or a
+  commit-pinned raw path. The SHA-256 in the index must match the downloaded bytes.
+- The package signature is checked as usual. The index cannot grant trust to a package
+  signed by a different key than the installed one.
+- A missing or invalid index signature fails closed: no package from that index is
+  offered.
 
 ## 7. Versioning and evolution
 

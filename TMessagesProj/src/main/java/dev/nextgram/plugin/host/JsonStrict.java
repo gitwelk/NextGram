@@ -11,14 +11,18 @@ import java.io.StringReader;
 import java.util.HashSet;
 import java.util.Set;
 
-final class JsonStrict {
+public final class JsonStrict {
 
     private static final int MAX_DEPTH = 32;
+    private static final int MAX_STRING_LENGTH = 64 * 1024;
+    private static final int MAX_NUMBER_LENGTH = 128;
+    private static final int MAX_ARRAY_SIZE = 10000;
+    private static final int MAX_OBJECT_FIELDS = 10000;
 
     private JsonStrict() {
     }
 
-    static JsonElement parse(String json) throws PluginFormatException {
+    public static JsonElement parse(String json) throws PluginFormatException {
         try (JsonReader reader = new JsonReader(new StringReader(json))) {
             reader.setLenient(false);
             JsonElement element = read(reader, 0);
@@ -48,6 +52,9 @@ final class JsonStrict {
                     if (!names.add(name)) {
                         throw new PluginFormatException("E_MANIFEST", "Duplicate JSON key: " + name);
                     }
+                    if (names.size() > MAX_OBJECT_FIELDS) {
+                        throw new PluginFormatException("E_MANIFEST", "JSON object has too many fields");
+                    }
                     object.add(name, read(reader, depth + 1));
                 }
                 reader.endObject();
@@ -57,15 +64,28 @@ final class JsonStrict {
                 reader.beginArray();
                 JsonArray array = new JsonArray();
                 while (reader.hasNext()) {
+                    if (array.size() >= MAX_ARRAY_SIZE) {
+                        throw new PluginFormatException("E_MANIFEST", "JSON array has too many items");
+                    }
                     array.add(read(reader, depth + 1));
                 }
                 reader.endArray();
                 return array;
             }
-            case STRING:
-                return new JsonPrimitive(reader.nextString());
-            case NUMBER:
-                return new JsonPrimitive(new java.math.BigDecimal(reader.nextString()));
+            case STRING: {
+                String value = reader.nextString();
+                if (value.length() > MAX_STRING_LENGTH) {
+                    throw new PluginFormatException("E_MANIFEST", "JSON string is too long");
+                }
+                return new JsonPrimitive(value);
+            }
+            case NUMBER: {
+                String value = reader.nextString();
+                if (value.length() > MAX_NUMBER_LENGTH) {
+                    throw new PluginFormatException("E_MANIFEST", "JSON number is too long");
+                }
+                return new JsonPrimitive(new java.math.BigDecimal(value));
+            }
             case BOOLEAN:
                 return new JsonPrimitive(reader.nextBoolean());
             case NULL:

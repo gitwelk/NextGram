@@ -15,25 +15,31 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import dev.nextgram.plugin.v1.Permissions;
 
 public class PluginInstallerTest {
 
+    private static final byte[] DEX = "dex\n035\0".getBytes(StandardCharsets.US_ASCII);
+
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
+    private File pluginsRoot;
     private PluginInstaller installer;
     private PluginRegistry registry;
 
     @Before
     public void setUp() throws Exception {
-        File plugins = temporaryFolder.newFolder("plugins");
+        pluginsRoot = temporaryFolder.newFolder("plugins");
         File data = temporaryFolder.newFolder("data");
-        registry = new PluginRegistry(new File(plugins, "index.json"));
-        installer = new PluginInstaller(plugins, data, registry);
+        registry = new PluginRegistry(new File(pluginsRoot, "index.json"));
+        installer = new PluginInstaller(pluginsRoot, data, registry);
     }
 
     @Test
@@ -64,6 +70,23 @@ public class PluginInstallerTest {
         installer.uninstall("dev.example.hello", true);
         assertFalse(new File(installed.payloadPath()).exists());
         assertTrue(dataDir.exists());
+    }
+
+    @Test
+    public void rejectsPackageChangedAfterPreview() throws Exception {
+        File packageFile = copyResource("/ngp/hello.ngp");
+        VerifiedPackage verified = installer.preview(
+                packageFile, new NgpVerifier.VerifyOptions(false, "13.4.0"));
+        try (FileOutputStream output = new FileOutputStream(packageFile)) {
+            output.write(DEX);
+        }
+        try {
+            installer.install(verified, new InstallRequest(grants(), "test", false));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_SIGNATURE", exception.code());
+        }
+        assertFalse(registry.contains("dev.example.hello"));
     }
 
     @Test
@@ -176,6 +199,53 @@ public class PluginInstallerTest {
         assertFalse(enabled.pendingRestart());
     }
 
+    @Test
+    public void rejectsScriptPackagesAsUnsupported() throws Exception {
+        File packageFile = writePackage("dev.example.script", 1, "1.0.0", "script");
+        VerifiedPackage verified = installer.preview(
+                packageFile,
+                new NgpVerifier.VerifyOptions(true, "13.4.0")
+        );
+        try {
+            installer.install(verified, new InstallRequest(new LinkedHashSet<>(), "test", true));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_UNSUPPORTED", exception.code());
+        }
+        assertFalse(registry.contains("dev.example.script"));
+    }
+
+    @Test
+    public void failedUpdateKeepsPreviousVersionInstalledAndEnabled() throws Exception {
+        File first = writePackage("dev.example.update", 1, "1.0.0", "code");
+        installer.install(
+                installer.preview(first, new NgpVerifier.VerifyOptions(true, "13.4.0")),
+                new InstallRequest(new LinkedHashSet<>(), "test", true)
+        );
+        File second = writePackage("dev.example.update", 2, "1.1.0", "code");
+
+        File index = new File(pluginsRoot, "index.json");
+        index.delete();
+        index.mkdirs();
+        new File(index, "block").createNewFile();
+
+        try {
+            installer.install(
+                    installer.preview(second, new NgpVerifier.VerifyOptions(true, "13.4.0")),
+                    new InstallRequest(new LinkedHashSet<>(), "test", true)
+            );
+            fail("Expected IOException");
+        } catch (java.io.IOException expected) {
+        }
+
+        InstalledPlugin installed = registry.get("dev.example.update");
+        assertNotNull(installed);
+        assertEquals(1, installed.versionCode());
+        assertTrue(installed.enabled());
+        assertTrue(new File(installed.payloadPath(), "android/dex/classes.dex").exists());
+        assertFalse(new File(pluginsRoot, "dev.example.update/2").exists());
+    }
+
     private InstalledPlugin registerBuiltIn(String id, boolean core) {
         InstalledPlugin plugin = new InstalledPlugin();
         plugin.id = id;
@@ -204,6 +274,54 @@ public class PluginInstallerTest {
         grants.add(Permissions.UI_CHAT);
         grants.add(Permissions.MESSAGES_READ);
         return grants;
+    }
+
+    private File writePackage(String id, int versionCode, String version, String kind) throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), id + "-" + versionCode + ".ngp");
+        String manifest = "{"
+                + "\"format\":\"ngp\","
+                + "\"formatVersion\":1,"
+                + "\"id\":\"" + id + "\","
+                + "\"name\":\"Test\","
+                + "\"version\":\"" + version + "\","
+                + "\"versionCode\":" + versionCode + ","
+                + "\"kind\":\"" + kind + "\","
+                + "\"api\":1,"
+                + "\"platforms\":[\"android\"],"
+                + (kind.equals("code") ? "\"entrypoints\":{\"android\":\"" + id + ".Plugin\"}," : "")
+                + (kind.equals("script") ? "\"script\":\"script/main.js\"," : "")
+                + "\"description\":\"Test plugin\","
+                + "\"author\":{\"name\":\"Example\"},"
+                + "\"license\":\"MIT\","
+                + "\"icon\":\"assets/icon.png\","
+                + "\"permissions\":[]"
+                + "}";
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            entry(output, "plugin.json", manifest.getBytes(StandardCharsets.UTF_8));
+            if (kind.equals("code")) {
+                entry(output, "android/dex/classes.dex", DEX);
+            }
+            if (kind.equals("script")) {
+                entry(output, "script/main.js", "console.log('hello');".getBytes(StandardCharsets.UTF_8));
+            }
+            entry(output, "assets/icon.png", pngIcon());
+        }
+        return packageFile;
+    }
+
+    private static void entry(ZipOutputStream output, String name, byte[] content) throws Exception {
+        output.putNextEntry(new ZipEntry(name));
+        output.write(content);
+        output.closeEntry();
+    }
+
+    private static byte[] pngIcon() {
+        return new byte[]{
+                (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a,
+                0, 0, 0, 13, 'I', 'H', 'D', 'R',
+                0, 0, 0, 1,
+                0, 0, 0, 1
+        };
     }
 
     private File copyResource(String name) throws Exception {

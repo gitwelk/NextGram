@@ -14,6 +14,7 @@ import dev.nextgram.plugin.v1.PluginLogger;
 public final class PluginLoggerImpl implements PluginLogger {
 
     private static final int MAX_LINES = 300;
+    static final int MAX_MESSAGE_LENGTH = 8192;
 
     private final String pluginId;
     private final String tag;
@@ -42,9 +43,10 @@ public final class PluginLoggerImpl implements PluginLogger {
 
     @Override
     public void error(String message, Throwable error) {
-        log(Log.ERROR, message + (error != null ? ": " + error : ""));
+        String safe = truncate(message);
+        log(Log.ERROR, safe + (error != null ? ": " + error : ""));
         if (error != null) {
-            Log.e(tag, message, error);
+            Log.e(tag, safe, error);
         }
     }
 
@@ -55,14 +57,24 @@ public final class PluginLoggerImpl implements PluginLogger {
     }
 
     private void log(int priority, String message) {
-        Log.println(priority, tag, message);
-        String line = timeFormat.format(new Date()) + "  " + message;
+        String safe = truncate(message);
+        Log.println(priority, tag, safe);
         synchronized (lines) {
-            lines.addLast(line);
+            lines.addLast(timeFormat.format(new Date()) + "  " + safe);
             while (lines.size() > MAX_LINES) {
                 lines.removeFirst();
             }
         }
+    }
+
+    static String truncate(String message) {
+        if (message == null) {
+            return "";
+        }
+        if (message.length() <= MAX_MESSAGE_LENGTH) {
+            return message;
+        }
+        return message.substring(0, MAX_MESSAGE_LENGTH) + "...";
     }
 
     private static String format(String message, Object... args) {

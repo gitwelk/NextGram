@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import dev.nextgram.plugin.repository.RepositoryEndpoints;
 import dev.nextgram.plugin.v1.AppEvent;
 import dev.nextgram.plugin.v1.Event;
 import dev.nextgram.plugin.v1.NextGramPlugin;
@@ -28,6 +29,7 @@ import dev.nextgram.plugin.v1.PluginKind;
 import dev.nextgram.plugin.v1.events.AccountEvent;
 import dev.nextgram.plugin.v1.events.AppLifecycleEvent;
 import dev.nextgram.plugin.v1.events.PluginStateEvent;
+import dev.nextgram.plugin.theme.PluginThemeRuntime;
 
 public final class PluginRuntime {
 
@@ -37,7 +39,7 @@ public final class PluginRuntime {
     private static final String KEY_EXTERNAL_CODE = "external_code_enabled";
     private static final String KEY_BOOT_IN_PROGRESS = "boot_in_progress";
     private static final String KEY_BOOT_FAILURES = "boot_failures";
-    private static final long TOTAL_LOAD_BUDGET_MS = 1500;
+    private static final String KEY_REPOSITORY_URL = "repository_base_url";
 
     private static volatile PluginRuntime instance;
 
@@ -46,19 +48,25 @@ public final class PluginRuntime {
     private final File pluginsRoot;
     private final PluginRegistry registry;
     private final PluginInstaller installer;
+    private final PluginRevocationStore revocationStore;
+    private final PluginThemeRuntime themeRuntime;
     private final ContributionRegistry contributionRegistry = new ContributionRegistry();
     private final EventBus eventBus = new EventBus();
     private final ServiceRegistry serviceRegistry = new ServiceRegistry();
     private final PluginInterceptorChain interceptors = new PluginInterceptorChain();
     private final Map<String, LoadedPlugin> loaded = new LinkedHashMap<>();
+    private final Object loadedLock = new Object();
     private final Map<String, List<String>> permissionDenials = new LinkedHashMap<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final LifecycleGate lifecycleGate = new LifecycleGate();
     private volatile boolean safeMode;
     private volatile boolean bootFinished;
+    private volatile boolean firstFrameHandled;
 
     private PluginRuntime(Context context) {
         this.appContext = context.getApplicationContext();
         this.prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        RepositoryEndpoints.setBaseUrl(repositoryBaseUrl());
         this.pluginsRoot = new File(appContext.getNoBackupFilesDir(), "plugins");
         File dataRoot = new File(pluginsRoot, "data");
         if (!pluginsRoot.exists()) {
@@ -69,7 +77,9 @@ public final class PluginRuntime {
         }
         this.registry = new PluginRegistry(new File(pluginsRoot, "index.json"));
         this.installer = new PluginInstaller(pluginsRoot, dataRoot, registry);
+        this.revocationStore = new PluginRevocationStore(new File(pluginsRoot, "revocations.json"));
         this.safeMode = prefs.getBoolean(KEY_SAFE_MODE, false);
+        this.themeRuntime = new PluginThemeRuntime(this, appContext);
         ensureBuiltIns();
     }
 
@@ -138,33 +148,45 @@ public final class PluginRuntime {
 
     private void boot() {
         boolean interrupted = prefs.getBoolean(KEY_BOOT_IN_PROGRESS, false);
-        int failures = interrupted ? prefs.getInt(KEY_BOOT_FAILURES, 0) + 1 : 0;
-        if (failures >= 2) {
+        int failures = BootAttempts.failuresAfterBoot(
+                interrupted, prefs.getInt(KEY_BOOT_FAILURES, 0), isExternalCodeEnabled());
+        if (BootAttempts.shouldEnterSafeMode(failures)) {
             safeMode = true;
             prefs.edit().putBoolean(KEY_SAFE_MODE, true).apply();
         }
         prefs.edit()
                 .putInt(KEY_BOOT_FAILURES, failures)
-                .putBoolean(KEY_BOOT_IN_PROGRESS, false)
+                .putBoolean(KEY_BOOT_IN_PROGRESS, true)
                 .apply();
         mainHandler.post(this::loadAndStart);
     }
 
     private void loadAndStart() {
-        prefs.edit().putBoolean(KEY_BOOT_IN_PROGRESS, true).apply();
-        try {
-            loadAll();
-        } finally {
-            prefs.edit()
-                    .putBoolean(KEY_BOOT_IN_PROGRESS, false)
-                    .putInt(KEY_BOOT_FAILURES, 0)
-                    .apply();
-        }
+        loadAll();
         bootFinished = true;
         dispatchAppEvent(AppEvent.Type.START);
+        if (lifecycleGate.enterStarted()) {
+            notifyPluginStart();
+        }
+        PluginAccountEvents.publishActiveAccounts(this);
+        if (safeMode) {
+            themeRuntime.onSafeModeEnabled();
+        }
+    }
+
+    public void onFirstFrame() {
+        if (firstFrameHandled) {
+            return;
+        }
+        firstFrameHandled = true;
+        prefs.edit()
+                .putBoolean(KEY_BOOT_IN_PROGRESS, false)
+                .putInt(KEY_BOOT_FAILURES, 0)
+                .apply();
     }
 
     private void loadAll() {
+        enforceCriticalRevocations();
         List<InstalledPlugin> plugins = new ArrayList<>(registry.list());
         plugins.sort((left, right) -> {
             if (left.builtIn() != right.builtIn()) {
@@ -179,10 +201,14 @@ public final class PluginRuntime {
         });
         long start = SystemClock.elapsedRealtime();
         for (InstalledPlugin plugin : plugins) {
-            if (!plugin.enabled()) {
+            if (!plugin.enabled() || isCriticalRevoked(plugin)) {
                 continue;
             }
-            if (!plugin.builtIn() && SystemClock.elapsedRealtime() - start > TOTAL_LOAD_BUDGET_MS) {
+            if (!plugin.builtIn() && plugin.kind() == PluginKind.SCRIPT) {
+                disableUnsupported(plugin);
+                continue;
+            }
+            if (!plugin.builtIn() && StartupBudget.isExceeded(start, SystemClock.elapsedRealtime())) {
                 Log.w("ngp", "Startup plugin budget exceeded; remaining plugins are deferred");
                 break;
             }
@@ -201,6 +227,81 @@ public final class PluginRuntime {
         }
     }
 
+    private void enforceCriticalRevocations() {
+        for (InstalledPlugin plugin : registry.list()) {
+            PluginRevocationStatus status = revocationStore.status(plugin);
+            if (status == null || !status.critical()) {
+                continue;
+            }
+            if (plugin.enabled()) {
+                try {
+                    installer.setEnabled(plugin.id(), false);
+                } catch (Exception error) {
+                    Log.e("ngp/" + plugin.id(), "Cannot persist the revocation state", error);
+                }
+            }
+            themeRuntime.onPluginDisabled(plugin.id());
+            Log.w("ngp/" + plugin.id(), "Disabled by revocation: " + status.revocation().reason());
+        }
+    }
+
+    private void disableUnsupported(InstalledPlugin plugin) {
+        try {
+            installer.setEnabled(plugin.id(), false);
+            Log.w("ngp/" + plugin.id(), "Script plugins are not supported by this release");
+        } catch (Exception error) {
+            Log.e("ngp/" + plugin.id(), "Cannot disable an unsupported script plugin", error);
+        }
+    }
+
+    private boolean isCriticalRevoked(InstalledPlugin plugin) {
+        PluginRevocationStatus status = revocationStore.status(plugin);
+        return status != null && status.critical();
+    }
+
+    public PluginRevocationStatus revocationStatus(String pluginId) {
+        return revocationStore.status(registry.get(pluginId));
+    }
+
+    public void applyRevocations(PluginRevocationFeed feed) {
+        if (feed == null) {
+            return;
+        }
+        if (!revocationStore.apply(feed)) {
+            Log.e("ngp/revocations", "Cannot persist the revocation feed");
+        }
+        for (InstalledPlugin plugin : registry.list()) {
+            PluginRevocationStatus status = revocationStore.status(plugin);
+            if (status == null || !status.critical()) {
+                continue;
+            }
+            if (isLoaded(plugin.id())) {
+                unload(plugin.id());
+            }
+            if (plugin.enabled()) {
+                try {
+                    installer.setEnabled(plugin.id(), false);
+                } catch (Exception error) {
+                    Log.e("ngp/" + plugin.id(), "Cannot persist the revocation state", error);
+                }
+            }
+            themeRuntime.onPluginDisabled(plugin.id());
+            Log.w("ngp/" + plugin.id(), "Disabled by revocation: " + status.revocation().reason());
+        }
+    }
+
+    public boolean overrideRevocation(String pluginId) {
+        InstalledPlugin plugin = registry.get(pluginId);
+        if (plugin == null) {
+            return false;
+        }
+        boolean overridden = revocationStore.override(plugin);
+        if (overridden) {
+            Log.w("ngp/" + pluginId, "Revocation warning overridden by the user");
+        }
+        return overridden;
+    }
+
     private void loadPlugin(InstalledPlugin descriptor) throws Exception {
         if (descriptor.builtIn()) {
             loadBuiltInPlugin(descriptor);
@@ -210,6 +311,12 @@ public final class PluginRuntime {
             throw new PluginFormatException("E_PAYLOAD", "Plugin payload is missing");
         }
         File payload = new File(descriptor.payloadPath());
+        File expectedRoot = new File(pluginsRoot, descriptor.id());
+        String expectedPath = expectedRoot.getCanonicalPath();
+        String payloadPath = payload.getCanonicalPath();
+        if (!payloadPath.equals(expectedPath) && !payloadPath.startsWith(expectedPath + File.separator)) {
+            throw new PluginFormatException("E_PAYLOAD", "Plugin payload is outside its directory");
+        }
         File dex = new File(payload, "android/dex/classes.dex");
         if (!dex.isFile()) {
             throw new PluginFormatException("E_DEX", "classes.dex is missing");
@@ -271,8 +378,10 @@ public final class PluginRuntime {
             registry.save();
         } catch (IOException ignored) {
         }
-        loaded.put(descriptor.id(), new LoadedPlugin(
-                descriptor, plugin, loader, context, scheduler, logger));
+        synchronized (loadedLock) {
+            loaded.put(descriptor.id(), new LoadedPlugin(
+                    descriptor, plugin, loader, context, scheduler, logger));
+        }
         logger.info("Plugin %s v%s loaded in %d ms", descriptor.name(), descriptor.version(), descriptor.loadTimeMs);
     }
 
@@ -293,8 +402,35 @@ public final class PluginRuntime {
         }
     }
 
+    private boolean isLoaded(String pluginId) {
+        synchronized (loadedLock) {
+            return loaded.containsKey(pluginId);
+        }
+    }
+
+    private LoadedPlugin getLoaded(String pluginId) {
+        synchronized (loadedLock) {
+            return loaded.get(pluginId);
+        }
+    }
+
+    private List<LoadedPlugin> loadedSnapshot() {
+        synchronized (loadedLock) {
+            return new ArrayList<>(loaded.values());
+        }
+    }
+
+    private List<String> loadedIds() {
+        synchronized (loadedLock) {
+            return new ArrayList<>(loaded.keySet());
+        }
+    }
+
     private void unload(String pluginId) {
-        LoadedPlugin loadedPlugin = loaded.remove(pluginId);
+        LoadedPlugin loadedPlugin;
+        synchronized (loadedLock) {
+            loadedPlugin = loaded.remove(pluginId);
+        }
         if (loadedPlugin == null) {
             contributionRegistry.removeAll(pluginId);
             eventBus.removeAll(pluginId);
@@ -311,34 +447,51 @@ public final class PluginRuntime {
     }
 
     public void shutdown() {
-        for (String id : new ArrayList<>(loaded.keySet())) {
+        for (String id : loadedIds()) {
             unload(id);
         }
         mainHandler.removeCallbacksAndMessages(null);
     }
 
     public void onAppEvent(AppEvent.Type type) {
+        if (type == AppEvent.Type.STOP) {
+            if (lifecycleGate.enterStopped()) {
+                dispatchAppEvent(type);
+                notifyPluginStop();
+            }
+            return;
+        }
         dispatchAppEvent(type);
+        if (type == AppEvent.Type.RESUME && lifecycleGate.enterStarted()) {
+            notifyPluginStart();
+        }
     }
 
     private void dispatchAppEvent(AppEvent.Type type) {
         long now = System.currentTimeMillis();
         publish(new AppLifecycleEvent(type, now));
         AppEvent event = new AppEvent(type, now);
-        for (LoadedPlugin plugin : new ArrayList<>(loaded.values())) {
+        for (LoadedPlugin plugin : loadedSnapshot()) {
             plugin.context.onAppEvent(event);
-            if (type == AppEvent.Type.START) {
-                PluginGuard.call(plugin.descriptor.id(), "onStart", () -> plugin.plugin.onStart());
-            } else if (type == AppEvent.Type.STOP) {
-                PluginGuard.call(plugin.descriptor.id(), "onStop", () -> plugin.plugin.onStop());
-            }
+        }
+    }
+
+    private void notifyPluginStart() {
+        for (LoadedPlugin plugin : loadedSnapshot()) {
+            PluginGuard.call(plugin.descriptor.id(), "onStart", () -> plugin.plugin.onStart());
+        }
+    }
+
+    private void notifyPluginStop() {
+        for (LoadedPlugin plugin : loadedSnapshot()) {
+            PluginGuard.call(plugin.descriptor.id(), "onStop", () -> plugin.plugin.onStop());
         }
     }
 
     public void onAccountEvent(int account, boolean started) {
         publish(new AccountEvent(account, started ? AccountEvent.Type.STARTED : AccountEvent.Type.STOPPED,
                 System.currentTimeMillis()));
-        for (LoadedPlugin plugin : new ArrayList<>(loaded.values())) {
+        for (LoadedPlugin plugin : loadedSnapshot()) {
             if (started) {
                 PluginGuard.call(plugin.descriptor.id(), "onAccountStart",
                         () -> plugin.plugin.onAccountStart(account));
@@ -354,7 +507,7 @@ public final class PluginRuntime {
     }
 
     public void onPermissionRevoked(String pluginId, String permission) {
-        LoadedPlugin loadedPlugin = loaded.get(pluginId);
+        LoadedPlugin loadedPlugin = getLoaded(pluginId);
         if (loadedPlugin != null) {
             loadedPlugin.context.onPermissionRevoked(permission);
         }
@@ -409,10 +562,58 @@ public final class PluginRuntime {
         if (existing != null && existing.builtIn()) {
             throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be replaced");
         }
-        if (loaded.containsKey(pluginId)) {
+        boolean wasCritical = existing != null && isCriticalRevoked(existing);
+        boolean wasLoaded = isLoaded(pluginId);
+        if (wasLoaded) {
             unload(pluginId);
         }
-        return installer.install(verified, new InstallRequest(grants, source, isDeveloperMode()));
+        InstalledPlugin installed;
+        try {
+            installed = installer.install(
+                    verified,
+                    new InstallRequest(grants, source, isDeveloperMode())
+            );
+        } catch (PluginFormatException | IOException | RuntimeException error) {
+            reloadAfterFailedInstall(existing, wasLoaded);
+            throw error;
+        }
+        PluginRevocationStatus status = revocationStore.status(installed);
+        if (status != null && status.critical()) {
+            installed = setRevokedState(installed, false);
+            Log.w("ngp/" + pluginId, "Installed version is revoked: " + status.revocation().reason());
+        } else if (wasCritical) {
+            installed = setRevokedState(installed, true);
+            Log.w("ngp/" + pluginId, "Revocation cleared by the updated version");
+        }
+        return installed;
+    }
+
+    private void reloadAfterFailedInstall(InstalledPlugin previous, boolean wasLoaded) {
+        if (!wasLoaded || previous == null || !previous.enabled() || previous.builtIn()) {
+            return;
+        }
+        InstalledPlugin current = registry.get(previous.id());
+        if (current == null || !current.enabled() || isLoaded(current.id())) {
+            return;
+        }
+        try {
+            loadPlugin(current);
+        } catch (Throwable error) {
+            if (error instanceof OutOfMemoryError) {
+                throw (OutOfMemoryError) error;
+            }
+            reportLoadFailure(current, error);
+            unload(current.id());
+        }
+    }
+
+    private InstalledPlugin setRevokedState(InstalledPlugin plugin, boolean enabled) {
+        try {
+            return installer.setEnabled(plugin.id(), enabled);
+        } catch (Exception error) {
+            Log.e("ngp/" + plugin.id(), "Cannot persist the revocation state", error);
+            return registry.get(plugin.id());
+        }
     }
 
     public void setEnabled(String pluginId, boolean enabled) throws PluginFormatException, IOException {
@@ -420,9 +621,18 @@ public final class PluginRuntime {
         if (plugin != null && plugin.core() && !enabled) {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be disabled");
         }
+        if (enabled && plugin != null && isCriticalRevoked(plugin)) {
+            throw new PluginFormatException("E_REVOKED", "This plugin version was revoked by the catalog");
+        }
+        if (enabled && plugin != null && plugin.kind() == PluginKind.SCRIPT) {
+            throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
+        }
+        if (!enabled) {
+            themeRuntime.onPluginDisabled(pluginId);
+        }
         unloadIfDisabling(pluginId, enabled);
         installer.setEnabled(pluginId, enabled);
-        if (enabled && plugin != null && plugin.builtIn() && !loaded.containsKey(pluginId)) {
+        if (enabled && plugin != null && plugin.builtIn() && !isLoaded(pluginId)) {
             InstalledPlugin current = registry.get(pluginId);
             try {
                 loadPlugin(current);
@@ -455,6 +665,7 @@ public final class PluginRuntime {
         if (plugin != null && plugin.builtIn()) {
             throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be uninstalled");
         }
+        themeRuntime.onPluginUninstalled(pluginId);
         unload(pluginId);
         installer.uninstall(pluginId, keepData);
         publish(new PluginStateEvent(pluginId, false, System.currentTimeMillis()));
@@ -497,12 +708,12 @@ public final class PluginRuntime {
     }
 
     public PluginContext pluginContext(String pluginId) {
-        LoadedPlugin plugin = loaded.get(pluginId);
+        LoadedPlugin plugin = getLoaded(pluginId);
         return plugin != null ? plugin.context : null;
     }
 
     public List<String> logs(String pluginId) {
-        LoadedPlugin plugin = loaded.get(pluginId);
+        LoadedPlugin plugin = getLoaded(pluginId);
         return plugin != null ? plugin.logger.lines() : Collections.emptyList();
     }
 
@@ -514,20 +725,50 @@ public final class PluginRuntime {
         safeMode = enabled;
         prefs.edit().putBoolean(KEY_SAFE_MODE, enabled).apply();
         if (enabled) {
-            for (String id : new ArrayList<>(loaded.keySet())) {
+            for (String id : loadedIds()) {
                 InstalledPlugin plugin = registry.get(id);
                 if (plugin != null && !plugin.builtIn()) {
                     unload(id);
                 }
             }
+            themeRuntime.onSafeModeEnabled();
         }
     }
 
     public boolean isDeveloperMode() {
-        return prefs.getBoolean(KEY_DEVELOPER, false);
+        return BuildVars.DEBUG_VERSION && prefs.getBoolean(KEY_DEVELOPER, false);
+    }
+
+    public String repositoryBaseUrl() {
+        if (!BuildVars.DEBUG_VERSION) {
+            return RepositoryEndpoints.defaultBaseUrl();
+        }
+        String stored = prefs.getString(KEY_REPOSITORY_URL, null);
+        return stored == null || stored.trim().isEmpty()
+                ? RepositoryEndpoints.defaultBaseUrl()
+                : RepositoryEndpoints.normalize(stored);
+    }
+
+    public void setRepositoryBaseUrl(String url) {
+        if (!BuildVars.DEBUG_VERSION) {
+            return;
+        }
+        String stored = url == null || url.trim().isEmpty() ? null : RepositoryEndpoints.normalize(url);
+        prefs.edit().putString(KEY_REPOSITORY_URL, stored).apply();
+        RepositoryEndpoints.setBaseUrl(stored);
+        File cacheDir = new File(appContext.getCacheDir(), "nextgram-repository");
+        File[] cached = cacheDir.listFiles();
+        if (cached != null) {
+            for (File file : cached) {
+                file.delete();
+            }
+        }
     }
 
     public void setDeveloperMode(boolean enabled) {
+        if (!BuildVars.DEBUG_VERSION) {
+            return;
+        }
         prefs.edit().putBoolean(KEY_DEVELOPER, enabled).apply();
     }
 
@@ -538,7 +779,7 @@ public final class PluginRuntime {
     public void setExternalCodeEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_EXTERNAL_CODE, enabled).apply();
         if (!enabled) {
-            for (String id : new ArrayList<>(loaded.keySet())) {
+            for (String id : loadedIds()) {
                 InstalledPlugin plugin = registry.get(id);
                 if (plugin != null && !plugin.builtIn()) {
                     unload(id);
@@ -561,6 +802,10 @@ public final class PluginRuntime {
 
     public PluginRegistry registry() {
         return registry;
+    }
+
+    public PluginThemeRuntime themeRuntime() {
+        return themeRuntime;
     }
 
     public ContributionRegistry contributionRegistry() {

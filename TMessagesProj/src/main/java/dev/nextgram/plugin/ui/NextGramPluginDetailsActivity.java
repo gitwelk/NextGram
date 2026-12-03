@@ -25,7 +25,13 @@ import java.util.Set;
 
 import dev.nextgram.plugin.host.ContributionRegistry;
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
+import dev.nextgram.plugin.theme.MappedTheme;
+import dev.nextgram.plugin.theme.PluginTheme;
+import dev.nextgram.plugin.theme.PluginThemeRuntime;
+import dev.nextgram.plugin.theme.ThemeMapper;
+import dev.nextgram.plugin.v1.PluginKind;
 
 public class NextGramPluginDetailsActivity extends UniversalFragment {
 
@@ -34,10 +40,15 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     private static final int ID_LOGS = 3;
     private static final int ID_UNINSTALL = 4;
     private static final int ID_KEEP_DATA = 5;
+    private static final int ID_UPDATE = 6;
+    private static final int ID_OVERRIDE_REVOCATION = 7;
+    private static final int ID_THEME_PREVIEW = 8;
+    private static final int ID_THEME_APPLY = 9;
 
     private final String pluginId;
     private InstalledPlugin plugin;
     private boolean keepData;
+    private boolean downloadingUpdate;
 
     public NextGramPluginDetailsActivity(String pluginId) {
         this.pluginId = pluginId;
@@ -83,6 +94,15 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     }
 
     @Override
+    public void onFragmentDestroy() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.themeRuntime().stopPreview();
+        }
+        super.onFragmentDestroy();
+    }
+
+    @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         PluginRuntime runtime = PluginRuntime.peek();
         if (runtime == null) {
@@ -98,13 +118,65 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         FrameLayout headerRow = buildHeader(plugin);
         items.add(UItem.asCustomShadow(headerRow, LayoutHelper.WRAP_CONTENT));
 
+        PluginRevocationStatus revocation = runtime.revocationStatus(plugin.id());
+        if (revocation != null) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginRevokedTitle)));
+            if (revocation.critical()) {
+                items.add(UItem.asShadow(LocaleController.formatString(
+                        R.string.NextGramPluginRevokedCritical,
+                        revocation.revocation().reason()
+                )));
+            } else {
+                items.add(UItem.asShadow(LocaleController.formatString(
+                        R.string.NextGramPluginRevokedWarning,
+                        revocation.revocation().reason()
+                )));
+                if (revocation.canOverride()) {
+                    items.add(UItem.asButton(
+                            ID_OVERRIDE_REVOCATION,
+                            R.drawable.msg_warning,
+                            LocaleController.getString(R.string.NextGramPluginRevokedOverride)
+                    ));
+                } else if (revocation.overridden()) {
+                    items.add(UItem.asShadow(LocaleController.getString(
+                            R.string.NextGramPluginRevokedOverridden
+                    )));
+                }
+            }
+        }
+
+        PluginUpdates.AvailableUpdate update = PluginUpdates.get(getContext()).updateFor(plugin.id());
+        if (update != null) {
+            if (downloadingUpdate) {
+                items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryDownloading)));
+            } else {
+                items.add(UItem.asButton(
+                        ID_UPDATE,
+                        R.drawable.msg_download,
+                        LocaleController.formatString(
+                                R.string.NextGramPluginUpdateTo,
+                                update.availableVersion()
+                        )
+                ).accent());
+            }
+        }
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsStatus)));
         if (plugin.core()) {
             items.add(UItem.asSettingsCell(ID_ENABLED, LocaleController.getString(R.string.NextGramPluginsEnabled),
                     LocaleController.getString(R.string.NextGramPluginsCore)));
         } else {
-            items.add(UItem.asSwitchNoIcon(ID_ENABLED, LocaleController.getString(R.string.NextGramPluginsEnabled))
-                    .setChecked(plugin.enabled()));
+            UItem enabled = UItem.asSwitchNoIcon(
+                    ID_ENABLED,
+                    LocaleController.getString(R.string.NextGramPluginsEnabled)
+            ).setChecked(plugin.enabled() && (revocation == null || !revocation.critical()));
+            if ((revocation != null && revocation.critical()) || plugin.kind() == PluginKind.SCRIPT) {
+                enabled.setEnabled(false);
+            }
+            items.add(enabled);
+        }
+        if (plugin.kind() == PluginKind.SCRIPT) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsupported)));
         }
         if (plugin.pendingRestart()) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsPendingRestart)));
@@ -128,6 +200,10 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         items.add(UItem.asSettingsCell(ID_ENABLED + 22, LocaleController.getString(R.string.NextGramPluginsKind),
                 kindName(plugin)));
         items.add(UItem.asSettingsCell(ID_ENABLED + 23, "License", plugin.license()));
+
+        if (plugin.kind() == PluginKind.THEME) {
+            fillTheme(items, runtime, plugin);
+        }
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsSecurity)));
         if (plugin.builtIn()) {
@@ -210,6 +286,109 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         return row;
     }
 
+    private void fillTheme(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
+        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
+        PluginTheme theme = themeRuntime.installedTheme(plugin.id());
+        boolean active = themeRuntime.isActive(plugin.id());
+        boolean previewing = plugin.id().equals(themeRuntime.previewPluginId());
+        boolean safeMode = runtime.isSafeMode();
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemeMetadata)));
+        if (theme == null) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeApplyFailed)));
+            return;
+        }
+        items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 10, LocaleController.getString(R.string.NextGramThemeBase),
+                theme.base().value()));
+        items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 11, LocaleController.getString(R.string.NextGramThemeColors),
+                LocaleController.formatString(R.string.NextGramThemeColorsCount, theme.colors().size())));
+        items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 12, LocaleController.getString(R.string.NextGramThemeActive),
+                LocaleController.getString(active ? R.string.NextGramThemeActive : R.string.NextGramThemeInactive)));
+        if (plugin.source() != null && !plugin.source().isEmpty()) {
+            items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 13,
+                    LocaleController.getString(R.string.NextGramPluginsSource), plugin.source()));
+        }
+
+        MappedTheme mapped = ThemeMapper.map(theme);
+        items.add(UItem.asCustom(new ThemePreviewView(getContext(), mapped), LayoutHelper.WRAP_CONTENT));
+        if (!mapped.warnings().isEmpty()) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemeWarnings)));
+            int count = Math.min(mapped.warnings().size(), 6);
+            for (int i = 0; i < count; i++) {
+                items.add(UItem.asShadow(mapped.warnings().get(i)));
+            }
+        }
+        if (safeMode) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeSafeMode)));
+        }
+        if (!active) {
+            UItem preview = UItem.asButton(
+                    ID_THEME_PREVIEW,
+                    R.drawable.msg_theme,
+                    LocaleController.getString(previewing
+                            ? R.string.NextGramThemeStopPreview
+                            : R.string.NextGramThemePreview)
+            );
+            preview.setEnabled(!safeMode);
+            items.add(preview);
+        }
+        UItem apply = UItem.asButton(
+                ID_THEME_APPLY,
+                active ? R.drawable.msg_reset : R.drawable.msg_palette,
+                LocaleController.getString(active ? R.string.NextGramThemeRevert : R.string.NextGramThemeApply)
+        );
+        apply.setEnabled(active || !safeMode);
+        items.add(apply);
+    }
+
+    private void toggleThemePreview() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null || plugin == null) {
+            return;
+        }
+        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
+        if (plugin.id().equals(themeRuntime.previewPluginId())) {
+            themeRuntime.stopPreview();
+            listView.adapter.update(true);
+            return;
+        }
+        PluginTheme theme = themeRuntime.installedTheme(plugin.id());
+        if (theme == null) {
+            Toast.makeText(getContext(), R.string.NextGramThemeApplyFailed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            themeRuntime.startPreview(theme);
+            listView.adapter.update(true);
+        } catch (Exception error) {
+            Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void applyTheme() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null || plugin == null) {
+            return;
+        }
+        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
+        if (themeRuntime.isActive(plugin.id())) {
+            themeRuntime.revert();
+            listView.adapter.update(true);
+            return;
+        }
+        themeRuntime.apply(plugin.id(), (success, error) -> {
+            if (getContext() == null) {
+                return;
+            }
+            if (!success) {
+                Toast.makeText(getContext(),
+                        error != null ? error : LocaleController.getString(R.string.NextGramThemeApplyFailed),
+                        Toast.LENGTH_LONG).show();
+            }
+            listView.adapter.update(true);
+        });
+    }
+
     private static int countSettings(PluginRuntime runtime, String pluginId) {
         int count = 0;
         for (ContributionRegistry.SettingsContribution contribution : runtime.settingsContributions()) {
@@ -246,8 +425,25 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         if (runtime == null || plugin == null) {
             return;
         }
+        if (item.id == ID_THEME_PREVIEW) {
+            toggleThemePreview();
+            return;
+        }
+        if (item.id == ID_THEME_APPLY) {
+            applyTheme();
+            return;
+        }
         if (item.id == ID_ENABLED) {
             if (plugin.core()) {
+                return;
+            }            PluginRevocationStatus revocation = runtime.revocationStatus(plugin.id());
+            if (revocation != null && revocation.critical()) {
+                Toast.makeText(
+                        getContext(),
+                        LocaleController.getString(R.string.NextGramPluginRevokedNoEnable),
+                        Toast.LENGTH_LONG
+                ).show();
+                listView.adapter.update(true);
                 return;
             }
             try {
@@ -281,6 +477,73 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         if (item.id == ID_UNINSTALL) {
             confirmUninstall();
         }
+        if (item.id == ID_UPDATE) {
+            startUpdate();
+            return;
+        }
+        if (item.id == ID_OVERRIDE_REVOCATION) {
+            confirmRevocationOverride();
+        }
+    }
+
+    private void startUpdate() {
+        PluginUpdates.AvailableUpdate update = PluginUpdates.get(getContext()).updateFor(pluginId);
+        if (update == null || downloadingUpdate) {
+            return;
+        }
+        downloadingUpdate = true;
+        listView.adapter.update(false);
+        PluginUpdates.get(getContext()).download(update.entry(), (file, error) -> {
+            downloadingUpdate = false;
+            if (getContext() == null) {
+                if (file != null) {
+                    file.delete();
+                }
+                return;
+            }
+            if (error != null) {
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(false);
+                }
+                Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
+                return;
+            }
+            presentFragment(new NextGramPluginInstallActivity(file));
+        });
+    }
+
+    private void confirmRevocationOverride() {
+        PluginRevocationStatus status = PluginRuntime.peek() != null
+                ? PluginRuntime.peek().revocationStatus(pluginId)
+                : null;
+        if (status == null || !status.canOverride()) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(LocaleController.getString(R.string.NextGramPluginRevokedConfirmTitle));
+        builder.setMessage(LocaleController.formatString(
+                R.string.NextGramPluginRevokedConfirmMessage,
+                status.revocation().reason()
+        ));
+        builder.setPositiveButton(
+                LocaleController.getString(R.string.NextGramPluginRevokedConfirm),
+                (dialog, which) -> overrideRevocation()
+        );
+        builder.setNegativeButton(LocaleController.getString(R.string.NextGramPluginsCancel), null);
+        showDialog(builder.create());
+    }
+
+    private void overrideRevocation() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null || !runtime.overrideRevocation(pluginId)) {
+            return;
+        }
+        Toast.makeText(
+                getContext(),
+                LocaleController.getString(R.string.NextGramPluginRevokedOverriddenToast),
+                Toast.LENGTH_LONG
+        ).show();
+        listView.adapter.update(true);
     }
 
     @Override

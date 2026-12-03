@@ -28,6 +28,10 @@ public final class PluginManifest {
     private static final Pattern LOCALE = Pattern.compile("^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$");
     private static final Pattern SEMVER = Pattern.compile(
             "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$");
+    static boolean isValidId(String id) {
+        return id != null && ID.matcher(id).matches();
+    }
+
     private static final Set<String> RESERVED_CLASS_PREFIXES = new LinkedHashSet<>();
 
     static {
@@ -92,7 +96,7 @@ public final class PluginManifest {
 
         name = limitedString(json, "name", 1, 64);
         version = string(json, "version");
-        if (!SEMVER.matcher(version).matches()) {
+        if (version.length() > 128 || !SEMVER.matcher(version).matches()) {
             throw error("Invalid version");
         }
         versionCode = integer(json, "versionCode");
@@ -179,6 +183,15 @@ public final class PluginManifest {
             themePath = pathFrom(json, "theme", entries);
             if (!themePath.equals("theme/theme.json")) {
                 throw new PluginFormatException("E_PAYLOAD", "Theme must be theme/theme.json");
+            }
+        }
+
+        if (kind == PluginKind.THEME) {
+            if (!permissions.isEmpty()) {
+                throw new PluginFormatException("E_PERMISSION", "Theme plugins cannot request permissions");
+            }
+            if (json.has("entrypoints") || json.has("script")) {
+                throw new PluginFormatException("E_THEME", "Theme plugins cannot declare code entry points");
             }
         }
 
@@ -269,7 +282,7 @@ public final class PluginManifest {
 
     private static String optionalHttps(JsonObject object, String name) throws PluginFormatException {
         String value = optionalString(object, name);
-        if (value != null && !value.startsWith("https://")) {
+        if (value != null && (value.length() > 2048 || !value.startsWith("https://"))) {
             throw error("Field " + name + " must be an HTTPS URL");
         }
         return value;

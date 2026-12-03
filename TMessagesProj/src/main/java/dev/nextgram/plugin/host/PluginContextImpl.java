@@ -6,7 +6,9 @@ import android.content.pm.PackageManager;
 import java.util.List;
 
 
+import dev.nextgram.plugin.v1.Accounts;
 import dev.nextgram.plugin.v1.AppEvent;
+import dev.nextgram.plugin.v1.Chats;
 import dev.nextgram.plugin.v1.Contributions;
 import dev.nextgram.plugin.v1.Event;
 import dev.nextgram.plugin.v1.EventListener;
@@ -14,6 +16,7 @@ import dev.nextgram.plugin.v1.EventPriority;
 import dev.nextgram.plugin.v1.Events;
 import dev.nextgram.plugin.v1.HostInfo;
 import dev.nextgram.plugin.v1.Interceptors;
+import dev.nextgram.plugin.v1.Messages;
 import dev.nextgram.plugin.v1.NextGramPlugin;
 import dev.nextgram.plugin.v1.OutgoingMessageInterceptor;
 import dev.nextgram.plugin.v1.Permissions;
@@ -45,6 +48,9 @@ final class PluginContextImpl implements PluginContext {
     private final PluginStorage storage;
     private final PluginLogger logger;
     private final PluginPermissions permissions;
+    private final Accounts accounts;
+    private final Chats chats;
+    private final Messages messages;
     private final PluginUi ui;
     private final PluginInfo info;
     private final HostInfo hostInfo;
@@ -66,7 +72,10 @@ final class PluginContextImpl implements PluginContext {
         this.storage = new PluginStorageImpl(appContext, descriptor.id());
         this.logger = logger;
         this.permissions = new PluginPermissionsImpl(runtime, descriptor.id(), descriptor.granted());
-        this.ui = new PluginUiImpl(appContext);
+        this.accounts = new PluginAccountsImpl(permissions);
+        this.chats = new PluginChatsImpl(permissions);
+        this.messages = new PluginMessagesImpl(permissions);
+        this.ui = new PluginUiImpl(appContext, permissions);
         this.info = PluginInfo.builder(
                 descriptor.id(), descriptor.name(), descriptor.version(), descriptor.versionCode(),
                 descriptor.kind() != null ? descriptor.kind() : PluginKind.CODE)
@@ -147,6 +156,21 @@ final class PluginContextImpl implements PluginContext {
     @Override
     public PluginPermissions permissions() {
         return permissions;
+    }
+
+    @Override
+    public Accounts accounts() {
+        return accounts;
+    }
+
+    @Override
+    public Chats chats() {
+        return chats;
+    }
+
+    @Override
+    public Messages messages() {
+        return messages;
     }
 
     @Override

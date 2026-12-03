@@ -26,7 +26,7 @@ NextGram starts from the client you already know and pushes it further:
 
 NextGram is still young. The current build is Telegram for Android 13.4.0 with NextGram branding and its own package name. The customization work and the rest of the roadmap are in progress. This README will grow with the app.
 
-The core plugin system is implemented: signed `.ngp` packages, the Java/Kotlin runtime, atomic install and update, permissions, settings and chat contributions, and the plugin manager UI. Plugin Manager and Community are built-in plugins, so the settings entries come from the plugin runtime rather than hardcoded rows. Script and theme runtimes remain in progress. Details: [docs/plugins/README.md](docs/plugins/README.md).
+The code-plugin path is implemented and release-hardened: signed `.ngp` packages, the Java/Kotlin runtime, atomic install and update, permissions, declarative settings, message and chat toolbar actions, and the plugin manager UI. Plugin Manager and Community are built-in plugins, so the settings entries come from the plugin runtime rather than hardcoded rows. The signed GitHub plugin repository, install flow, update checks and revocations are implemented; the catalog is scaffolded in `../nextgram-plugins`. Color themes with preview, apply and revert are implemented. Script packages are rejected as unsupported, so they never appear enabled but inert. Theme wallpapers, fonts, icons, the script runtime, custom repositories, the remaining host API, Android/test SDK modules, Gradle and TypeScript tooling, and the broad instrumentation suite are not shipped; a focused on-device package test is included. Debug and R8 release builds pass. Details: [docs/plugins/README.md](docs/plugins/README.md).
 
 ## Features
 

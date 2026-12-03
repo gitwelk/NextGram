@@ -3,6 +3,10 @@
 # Plugin SDK: external DEX plugins link against these classes at runtime, names must not change.
 -keep class dev.nextgram.plugin.v1.** { *; }
 -keep class dev.nextgram.builtin.** { *; }
+# Gson-backed plugin state: field names and no-arg constructors survive R8.
+-keep class dev.nextgram.plugin.host.InstalledPlugin { *; }
+-keep class dev.nextgram.plugin.host.PluginRegistry$* { *; }
+-keep class dev.nextgram.plugin.host.PluginRevocationStore$* { *; }
 -keepnames @com.google.android.gms.common.annotation.KeepName class *
 -keepclassmembernames class * {
     @com.google.android.gms.common.annotation.KeepName *;

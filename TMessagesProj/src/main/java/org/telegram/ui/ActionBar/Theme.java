@@ -5530,10 +5530,18 @@ public class Theme {
         } catch (Exception e) {
             FileLog.e(e);
         }
+        notifyThemeApplied(themeInfo, save);
         BlurSettingsBottomSheet.onThemeApplyed();
         if (previousTheme == null && save && !switchingNightTheme) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }
+    }
+
+    private static void notifyThemeApplied(ThemeInfo themeInfo, boolean save) {
+        if (themeInfo == null || currentTheme != themeInfo) {
+            return;
+        }
+        dev.nextgram.plugin.host.PluginThemeEvents.onThemeApplied(themeInfo.getKey(), themeInfo.isDark(), save);
     }
 
     private static void applyThemeInBackground(ThemeInfo themeInfo, boolean save, boolean removeWallpaperOverride, final boolean nightTheme, Runnable onDone) {
@@ -5642,6 +5650,7 @@ public class Theme {
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
+                    notifyThemeApplied(themeInfo, save);
                     if (previousTheme == null && save && !switchingNightTheme) {
                         MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
                     }
@@ -5695,6 +5704,7 @@ public class Theme {
         } catch (Exception e) {
             FileLog.e(e);
         }
+        notifyThemeApplied(themeInfo, save);
         if (previousTheme == null && save && !switchingNightTheme) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }

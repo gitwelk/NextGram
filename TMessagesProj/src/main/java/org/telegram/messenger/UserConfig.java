@@ -266,6 +266,9 @@ public class UserConfig extends BaseController {
             clientUserId = user.id;
             checkPremiumSelf(oldUser, user);
         }
+        if (user != null) {
+            dev.nextgram.plugin.host.PluginAccountEvents.accountActivated(currentAccount);
+        }
     }
 
     private void checkPremiumSelf(TLRPC.User oldUser, TLRPC.User newUser) {
@@ -377,6 +380,9 @@ public class UserConfig extends BaseController {
                 clientUserId = currentUser.id;
             }
             configLoaded = true;
+        }
+        if (isClientActivated()) {
+            dev.nextgram.plugin.host.PluginAccountEvents.accountActivated(currentAccount);
         }
     }
 
@@ -507,6 +513,7 @@ public class UserConfig extends BaseController {
             SharedConfig.clearConfig();
         }
         saveConfig(true);
+        dev.nextgram.plugin.host.PluginAccountEvents.accountDeactivated(currentAccount);
     }
 
     public boolean isPinnedDialogsLoaded(int folderId) {

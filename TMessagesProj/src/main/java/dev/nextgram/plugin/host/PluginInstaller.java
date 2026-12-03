@@ -14,6 +14,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import dev.nextgram.plugin.v1.Permissions;
+import dev.nextgram.plugin.v1.PluginKind;
+import dev.nextgram.plugin.theme.PluginTheme;
+import dev.nextgram.plugin.theme.PluginThemeReader;
+import dev.nextgram.plugin.theme.ThemeAssetPath;
 
 public final class PluginInstaller {
 
@@ -40,6 +44,9 @@ public final class PluginInstaller {
     public InstalledPlugin install(VerifiedPackage verified, InstallRequest request)
             throws PluginFormatException, IOException {
         PluginManifest manifest = verified.manifest();
+        if (manifest.kind() == PluginKind.SCRIPT) {
+            throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
+        }
         if (verified.unsigned() && !request.developerMode()) {
             throw new PluginFormatException("E_UNSIGNED", "Unsigned packages are disabled outside developer mode");
         }
@@ -71,8 +78,14 @@ public final class PluginInstaller {
         }
         File payload = new File(staging, "payload");
         try {
-            copyFile(verified.file(), new File(staging, "package.ngp"));
-            extract(verified.file(), payload);
+            File stagedPackage = new File(staging, "package.ngp");
+            copyFile(verified.file(), stagedPackage);
+            if (stagedPackage.length() != verified.size()
+                    || !NgpVerifier.sha256(stagedPackage).equals(verified.sha256())) {
+                throw new PluginFormatException(
+                        "E_SIGNATURE", "Package changed after verification");
+            }
+            extract(stagedPackage, payload);
             verifyExtracted(manifest, payload);
             setReadOnly(payload);
 
@@ -107,7 +120,7 @@ public final class PluginInstaller {
             plugin.builtIn = false;
             plugin.developer = request.developerMode();
             plugin.core = false;
-            plugin.pendingRestart = manifest.kind() != dev.nextgram.plugin.v1.PluginKind.THEME;
+            plugin.pendingRestart = manifest.kind() != PluginKind.THEME;
             plugin.packagePath = new File(finalDir, "package.ngp").getAbsolutePath();
             plugin.payloadPath = new File(finalDir, "payload").getAbsolutePath();
             plugin.entryPoint = manifest.entryPoint();
@@ -122,7 +135,19 @@ public final class PluginInstaller {
             plugin.conflicts = new ArrayList<>(manifest.conflicts());
 
             registry.put(plugin);
-            registry.save();
+            try {
+                registry.save();
+            } catch (IOException error) {
+                if (existing != null) {
+                    registry.put(existing);
+                } else {
+                    registry.remove(manifest.id());
+                }
+                if (existing == null || existing.versionCode() != manifest.versionCode()) {
+                    deleteRecursively(finalDir);
+                }
+                throw error;
+            }
             removeOldVersions(finalDir);
             return plugin;
         } catch (PluginFormatException | IOException e) {
@@ -249,10 +274,22 @@ public final class PluginInstaller {
     }
 
     private void verifyExtracted(PluginManifest manifest, File payload) throws PluginFormatException {
-        if (manifest.kind() == dev.nextgram.plugin.v1.PluginKind.CODE) {
+        if (manifest.kind() == PluginKind.CODE) {
             File dex = new File(payload, "android/dex/classes.dex");
             if (!dex.isFile() || dex.length() > NgpVerifier.MAX_DEX_SIZE) {
                 throw new PluginFormatException("E_DEX", "Extracted code payload is invalid");
+            }
+        }
+        if (manifest.kind() == PluginKind.THEME) {
+            try {
+                PluginTheme theme = PluginThemeReader.fromPayload(payload, manifest.id(), manifest.name());
+                for (String asset : theme.assetPaths()) {
+                    if (!ThemeAssetPath.resolve(payload, asset).isFile()) {
+                        throw new PluginFormatException("E_PAYLOAD", "Missing theme asset: " + asset);
+                    }
+                }
+            } catch (java.io.IOException error) {
+                throw new PluginFormatException("E_PAYLOAD", "Cannot read the theme payload", error);
             }
         }
         if (!new File(payload, manifest.icon()).isFile()) {
@@ -287,9 +324,13 @@ public final class PluginInstaller {
         if (plugin.core() && !enabled) {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be disabled");
         }
+        if (enabled && plugin.kind() == PluginKind.SCRIPT) {
+            throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
+        }
         plugin.enabled = enabled;
         plugin.pendingRestart = !plugin.builtIn()
-                && plugin.kind() != dev.nextgram.plugin.v1.PluginKind.THEME;
+                && plugin.kind() != PluginKind.THEME
+                && plugin.kind() != PluginKind.SCRIPT;
         if (enabled) {
             plugin.crashCount = 0;
             plugin.lastError = null;

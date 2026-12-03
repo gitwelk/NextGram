@@ -107,6 +107,8 @@ import org.telegram.ui.Stories.MessageMediaStoryFull;
 import org.telegram.ui.TwoStepVerificationActivity;
 import org.telegram.ui.TwoStepVerificationSetupActivity;
 
+import dev.nextgram.plugin.host.PluginMessageEvents;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -939,6 +941,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     obj.messageOwner.errorAllowedPriceStars = 0;
                     obj.messageOwner.errorNewPriceStars = 0;
                     getNotificationCenter().postNotificationName(NotificationCenter.messageSendError, obj.getId());
+                    PluginMessageEvents.sendFailed(currentAccount, obj, 0);
                     processSentMessage(obj.getId());
                     removeFromUploadingMessages(obj.getId(), scheduled);
                 }
@@ -949,6 +952,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 obj.messageOwner.errorAllowedPriceStars = 0;
                 obj.messageOwner.errorNewPriceStars = 0;
                 getNotificationCenter().postNotificationName(NotificationCenter.messageSendError, obj.getId());
+                PluginMessageEvents.sendFailed(currentAccount, obj, 0);
                 processSentMessage(obj.getId());
                 removeFromUploadingMessages(obj.getId(), scheduled);
             }
@@ -4539,6 +4543,34 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             replyToMsg = replyQuote.message;
         }
 
+        boolean pluginTextMessage = message != null
+                && caption == null
+                && retryMessageObject == null
+                && sendMessageChatArguments.welcomeMessageChatId == 0
+                && !DialogObject.isEncryptedDialog(peer)
+                && photo == null
+                && document == null
+                && location == null
+                && user == null
+                && game == null
+                && poll == null
+                && pollSendParams == null
+                && todo == null
+                && invoice == null
+                && mediaWebPage == null
+                && richMessage == null;
+        if (pluginTextMessage) {
+            dev.nextgram.plugin.ui.PluginOutgoingMessages.Result pluginResult =
+                    dev.nextgram.plugin.ui.PluginOutgoingMessages.apply(currentAccount, peer, message, entities);
+            if (pluginResult != null) {
+                if (pluginResult.cancelled()) {
+                    return;
+                }
+                message = pluginResult.text();
+                entities = pluginResult.entities();
+            }
+        }
+
         String originalPath = null;
         if (params != null && params.containsKey("originalPath")) {
             originalPath = params.get("originalPath");
@@ -7978,6 +8010,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
                             newMsgObj.errorAllowedPriceStars = 0;
                             newMsgObj.errorNewPriceStars = 0;
+                            if (!currentSchedule) {
+                                PluginMessageEvents.sent(currentAccount, msgObj);
+                            }
                             getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, currentSchedule);
                             getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, grouped_id, existFlags, currentSchedule);
                             getMessagesStorage().getStorageQueue().postRunnable(() -> {
@@ -8032,6 +8067,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             getMessagesStorage().updateMessageCustomParams(MessageObject.getDialogId(newMsgObj), newMsgObj);
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.messageSendError, newMsgObj.id);
+                        PluginMessageEvents.sendFailed(currentAccount, msgObj, error != null ? error.code : 0);
                         processSentMessage(newMsgObj.id);
                         removeFromSendingMessages(newMsgObj.id, scheduled);
                     }
@@ -8526,6 +8562,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     });
                                 });
                             } else {
+                                if (!scheduled && !msgObj.isEditing()) {
+                                    PluginMessageEvents.sent(currentAccount, msgObj);
+                                }
                                 getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                 getNotificationCenter().postNotificationName(NotificationCenter.messageReceivedByServer2, oldId, newMsgObj.id, newMsgObj, newMsgObj.dialog_id, 0L, existFlags, scheduled);
                                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
@@ -8570,6 +8609,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             getMessagesStorage().updateMessageCustomParams(MessageObject.getDialogId(newMsgObj), newMsgObj);
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.messageSendError, newMsgObj.id);
+                        PluginMessageEvents.sendFailed(currentAccount, msgObj, error != null ? error.code : 0);
                         processSentMessage(newMsgObj.id);
                         removeFromSendingMessages(newMsgObj.id, scheduled);
                     }

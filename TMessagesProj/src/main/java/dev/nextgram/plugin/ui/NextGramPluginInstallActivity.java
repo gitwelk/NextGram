@@ -26,8 +26,13 @@ import java.util.Set;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginManifest;
+import dev.nextgram.plugin.host.PluginPermissionDiff;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.VerifiedPackage;
+import dev.nextgram.plugin.theme.MappedTheme;
+import dev.nextgram.plugin.theme.PluginTheme;
+import dev.nextgram.plugin.theme.PluginThemeRuntime;
+import dev.nextgram.plugin.theme.ThemeMapper;
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginKind;
 
@@ -35,12 +40,16 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
 
     private static final int ID_INSTALL = 1;
     private static final int ID_RETRY = 2;
+    private static final int ID_THEME_PREVIEW = 3;
     private static final int ID_META_BASE = 1000;
 
     private final File file;
     private final Set<String> grants = new LinkedHashSet<>();
     private VerifiedPackage verified;
     private InstalledPlugin existing;
+    private PluginPermissionDiff permissionDiff;
+    private PluginTheme theme;
+    private MappedTheme themePreview;
     private Exception error;
     private boolean loading = true;
     private boolean installing;
@@ -99,20 +108,33 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
         new Thread(() -> {
             VerifiedPackage preview = null;
             Exception failure = null;
+            PluginTheme loadedTheme = null;
+            MappedTheme mapped = null;
             try {
                 preview = runtime.preview(file);
+                if (preview != null && preview.manifest().kind() == PluginKind.THEME) {
+                    loadedTheme = runtime.themeRuntime().readPackageTheme(preview);
+                    mapped = ThemeMapper.map(loadedTheme);
+                }
             } catch (Exception e) {
                 failure = e;
             }
             final VerifiedPackage result = preview;
             final Exception failureResult = failure;
+            final PluginTheme themeResult = loadedTheme;
+            final MappedTheme mappedResult = mapped;
             AndroidUtilities.runOnUIThread(() -> {
                 verified = result;
                 error = failureResult;
+                theme = themeResult;
+                themePreview = mappedResult;
                 loading = false;
                 if (verified != null) {
                     PluginManifest manifest = verified.manifest();
                     existing = runtime.registry().get(manifest.id());
+                    permissionDiff = existing != null
+                            ? PluginPermissionDiff.between(existing, manifest)
+                            : null;
                     applyDefaultGrants(manifest);
                     headerRow = buildHeader();
                 }
@@ -127,8 +149,10 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
     private void applyDefaultGrants(PluginManifest manifest) {
         grants.clear();
         for (String permission : manifest.permissions()) {
-            if (existing != null && existing.granted().contains(permission)) {
-                grants.add(permission);
+            if (existing != null) {
+                if (existing.granted().contains(permission)) {
+                    grants.add(permission);
+                }
             } else if (Permissions.isDefaultGranted(permission)) {
                 grants.add(permission);
             }
@@ -195,38 +219,50 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
                         ? LocaleController.getString(R.string.NextGramPluginsUnsigned)
                         : shortHash(verified.fingerprint())));
         if (existing != null) {
-            items.add(UItem.asSettingsCell(ID_META_BASE + 8, LocaleController.getString(R.string.NextGramPluginInstallUpdatedFrom),
+            items.add(UItem.asSettingsCell(ID_META_BASE + 8, LocaleController.getString(R.string.NextGramPluginInstallInstalledVersion),
                     existing.version() + " (" + existing.versionCode() + ")"));
         }
         items.add(UItem.asShadow(manifest.description()));
 
-        List<String> permissions = manifest.permissions();
-        boolean permissionsMissing = false;
-        if (!permissions.isEmpty()) {
-            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallPermissions)));
-            for (String permission : permissions) {
-                PluginPermissionCell cell = new PluginPermissionCell(getContext());
-                cell.set(permission, grants.contains(permission), false, (view, checked) -> {
-                    if (checked) {
-                        grants.add(permission);
-                    } else {
-                        grants.remove(permission);
-                    }
-                    refresh();
-                });
-                items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
-            }
-            for (String permission : permissions) {
-                if (!grants.contains(permission)) {
-                    permissionsMissing = true;
-                    break;
-                }
-            }
+        String changelog = changelog();
+        if (existing != null && !changelog.isEmpty()) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginUpdateChangelog)));
+            items.add(UItem.asShadow(changelog));
         }
 
-        if (manifest.kind() != PluginKind.CODE) {
+        List<String> permissions = manifest.permissions();
+        boolean permissionsMissing = false;
+        if (existing != null && permissionDiff != null) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginUpdatePermissions)));
+            if (!permissionDiff.hasChanges()) {
+                items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginUpdatePermissionsNone)));
+            }
+            if (!permissionDiff.added().isEmpty()) {
+                items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginUpdatePermissionsAdded)));
+                addPermissionCells(items, permissionDiff.added());
+            }
+            if (!permissionDiff.removed().isEmpty()) {
+                items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginUpdatePermissionsRemoved)));
+                items.add(UItem.asShadow(permissionNames(permissionDiff.removed())));
+            }
+            if (!permissionDiff.unchanged().isEmpty()) {
+                items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginUpdatePermissionsUnchanged)));
+                addPermissionCells(items, permissionDiff.unchanged());
+            }
+            permissionsMissing = hasMissingGrants(permissions);
+        } else if (!permissions.isEmpty()) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallPermissions)));
+            addPermissionCells(items, permissions);
+            permissionsMissing = hasMissingGrants(permissions);
+        }
+
+        if (manifest.kind() == PluginKind.SCRIPT) {
             items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallReview)));
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsupported)));
+            return;
+        }
+        if (manifest.kind() == PluginKind.THEME) {
+            fillThemeItems(items, manifest);
             return;
         }
 
@@ -255,8 +291,133 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
         items.add(installItem);
     }
 
+    private void fillThemeItems(ArrayList<UItem> items, PluginManifest manifest) {
+        PluginRuntime runtime = PluginRuntime.peek();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemeMetadata)));
+        if (theme == null || themePreview == null) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeApplyFailed)));
+            return;
+        }
+        items.add(UItem.asSettingsCell(ID_META_BASE + 20, LocaleController.getString(R.string.NextGramThemeBase),
+                theme.base().value()));
+        items.add(UItem.asSettingsCell(ID_META_BASE + 21, LocaleController.getString(R.string.NextGramThemeColors),
+                LocaleController.formatString(R.string.NextGramThemeColorsCount, theme.colors().size())));
+        items.add(UItem.asCustom(new ThemePreviewView(getContext(), themePreview), LayoutHelper.WRAP_CONTENT));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemePreviewInfo)));
+
+        if (!themePreview.warnings().isEmpty()) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemeWarnings)));
+            int count = Math.min(themePreview.warnings().size(), 6);
+            for (int i = 0; i < count; i++) {
+                items.add(UItem.asShadow(themePreview.warnings().get(i)));
+            }
+        }
+        boolean safeMode = runtime != null && runtime.isSafeMode();
+        if (safeMode) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeSafeMode)));
+        }
+        if (installing) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallLoading)));
+            return;
+        }
+        boolean previewing = runtime != null
+                && manifest.id().equals(runtime.themeRuntime().previewPluginId());
+        UItem preview = UItem.asButton(
+                ID_THEME_PREVIEW,
+                R.drawable.msg_theme,
+                LocaleController.getString(previewing
+                        ? R.string.NextGramThemeStopPreview
+                        : R.string.NextGramThemePreview)
+        );
+        preview.setEnabled(!safeMode);
+        items.add(preview);
+
+        UItem install = UItem.asButton(
+                ID_INSTALL,
+                existing != null ? R.drawable.msg_check_s : R.drawable.msg_palette,
+                LocaleController.getString(existing != null
+                        ? R.string.NextGramPluginUpdateButton
+                        : R.string.NextGramThemeInstallButton)
+        );
+        install.setEnabled(!safeMode);
+        if (!safeMode) {
+            install.accent();
+        }
+        items.add(install);
+    }
+
+    private void toggleThemePreview() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null || theme == null) {
+            return;
+        }
+        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
+        if (themeRuntime.previewPluginId() != null) {
+            themeRuntime.stopPreview();
+            refresh();
+            return;
+        }
+        if (runtime.isSafeMode()) {
+            Toast.makeText(getContext(), R.string.NextGramThemeSafeMode, Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            themeRuntime.startPreview(theme);
+            refresh();
+        } catch (Exception exception) {
+            showError(exception);
+        }
+    }
+
+    private void addPermissionCells(ArrayList<UItem> items, List<String> permissions) {
+        for (String permission : permissions) {
+            PluginPermissionCell cell = new PluginPermissionCell(getContext());
+            cell.set(permission, grants.contains(permission), false, (view, checked) -> {
+                if (checked) {
+                    grants.add(permission);
+                } else {
+                    grants.remove(permission);
+                }
+                refresh();
+            });
+            items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
+        }
+    }
+
+    private boolean hasMissingGrants(List<String> permissions) {
+        for (String permission : permissions) {
+            if (!grants.contains(permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String permissionNames(List<String> permissions) {
+        StringBuilder builder = new StringBuilder();
+        for (String permission : permissions) {
+            if (builder.length() > 0) {
+                builder.append(", ");
+            }
+            builder.append(LocaleController.getString(PluginPermissionUi.titleRes(permission)));
+        }
+        return builder.toString();
+    }
+
+    private String changelog() {
+        byte[] bytes = verified != null ? verified.changelog() : null;
+        if (bytes == null || bytes.length == 0) {
+            return "";
+        }
+        return new String(bytes, java.nio.charset.StandardCharsets.UTF_8).trim();
+    }
+
     @Override
     public void onFragmentDestroy() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.themeRuntime().stopPreview();
+        }
         super.onFragmentDestroy();
         if (file != null && file.getName().startsWith("nextgram-")) {
             file.delete();
@@ -267,6 +428,10 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id == ID_RETRY) {
             finishFragment();
+            return;
+        }
+        if (item.id == ID_THEME_PREVIEW) {
+            toggleThemePreview();
             return;
         }
         if (item.id == ID_INSTALL && verified != null && !installing) {
@@ -298,12 +463,32 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             }
             final Exception result = failure;
             AndroidUtilities.runOnUIThread(() -> {
-                installing = false;
                 if (result != null) {
+                    installing = false;
                     refresh();
                     showError(result);
                     return;
                 }
+                PluginManifest manifest = packageToInstall.manifest();
+                if (manifest.kind() == PluginKind.THEME) {
+                    runtime.themeRuntime().apply(manifest.id(), (success, error) -> {
+                        installing = false;
+                        if (file != null) {
+                            file.delete();
+                        }
+                        if (!success) {
+                            refresh();
+                            showThemeApplyError(error);
+                            return;
+                        }
+                        Toast.makeText(getContext(),
+                                LocaleController.getString(R.string.NextGramThemeApplied),
+                                Toast.LENGTH_LONG).show();
+                        finishFragment();
+                    });
+                    return;
+                }
+                installing = false;
                 Toast.makeText(getContext(),
                         LocaleController.getString(update ? R.string.NextGramPluginInstallDoneUpdate : R.string.NextGramPluginInstallDone),
                         Toast.LENGTH_LONG).show();
@@ -313,6 +498,17 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
                 finishFragment();
             });
         }, "ngp-install").start();
+    }
+
+    private void showThemeApplyError(String message) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(LocaleController.getString(R.string.NextGramThemeApplyFailed));
+        builder.setMessage(message != null ? message : LocaleController.getString(R.string.NextGramThemeApplyFailed));
+        builder.setPositiveButton(LocaleController.getString(R.string.NextGramPluginsCancel), (dialog, which) -> finishFragment());
+        showDialog(builder.create());
     }
 
     private void showError(Exception exception) {

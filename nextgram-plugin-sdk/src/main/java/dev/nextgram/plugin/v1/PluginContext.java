@@ -17,6 +17,12 @@ public interface PluginContext {
 
     PluginPermissions permissions();
 
+    Accounts accounts();
+
+    Chats chats();
+
+    Messages messages();
+
     Contributions contributions();
 
     Events events();

@@ -87,11 +87,11 @@ public final class PluginRegistry {
         }
         try (Reader reader = new InputStreamReader(new FileInputStream(indexFile), StandardCharsets.UTF_8)) {
             Index index = gson.fromJson(reader, Index.class);
-            if (index == null || index.plugins == null) {
+            if (index == null || index.plugins == null || index.formatVersion != FORMAT_VERSION) {
                 return;
             }
             for (InstalledPlugin plugin : index.plugins) {
-                if (plugin != null && plugin.id() != null) {
+                if (plugin != null && PluginManifest.isValidId(plugin.id())) {
                     if (plugin.permissions == null) {
                         plugin.permissions = new java.util.LinkedHashSet<>();
                     }

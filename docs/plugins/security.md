@@ -53,7 +53,7 @@ Therefore:
 | Malicious theme author | Crafts a parser or asset exploit |
 | Malicious script author | Tries to escape QuickJS or abuse bridge APIs |
 | Local attacker | Has physical access to an unlocked or rooted device |
-| Supply-chain attacker | Compromises the SDK, Gradle plugin, catalog key or build pipeline |
+| Supply-chain attacker | Compromises the SDK, Gradle plugin, repository index key or build pipeline |
 | Upstream attacker | Exploits a Telegram or Android vulnerability outside the plugin system |
 
 ## 4. Trust boundaries
@@ -90,17 +90,25 @@ QuickJS runs in the app process but has no Java/Android bindings. The only bridg
 A script can still exfiltrate data that the bridge returns. Permissions and review
 matter.
 
+The script runtime is not shipped in this release. Script packages still parse for
+preview and diagnostics, but install, enable and update are refused with
+`E_UNSUPPORTED`, and the install screen states that scripts are unsupported. This
+prevents an enabled-but-inert script plugin.
+
 ### 4.3 Theme parser
 
 Theme plugins are data. The parser validates JSON, colors, asset paths and image/font
 limits. There is no code path from a theme file to DEX loading, reflection or native
 execution. Risks are denial of service, parser bugs and offensive visual content.
 
-### 4.4 Catalog
+### 4.4 Repository and catalog
 
-The catalog is a signed index, not a package authority. A package must have its own
-valid signature. The index can mark a package verified and provide a hash, but it cannot
-make a package signed by a different key trusted for an update.
+The GitHub repository is a signed index and a transport, not a package authority. A
+package must have its own valid signature. The index can mark a package verified and
+provide a hash, but it cannot make a package signed by a different key trusted for an
+update. A compromised repository can mislead users with entries and badges; it cannot
+forge a package update without the publisher key. The index signing key is separate
+from the plugin signing keys and is stored in CI secrets, never in a pull request job.
 
 ## 5. Threat model
 
@@ -118,8 +126,10 @@ make a package signed by a different key trusted for an update.
 | Malicious script | QuickJS sandbox; bridge validation; time/memory limits; no Android bindings | Engine vulnerability; permitted data exfiltration |
 | Malicious theme | Data-only parser; asset limits; no code | Parser DoS; offensive content |
 | Parser exploit | Bounded inputs; strict validation; fuzzing; keep parsers updated | Unknown parser bugs |
-| Catalog compromise | Pinned official key; package signature independent; local cache | Attacker with official key can mark bad plugins verified |
-| Update MITM | HTTPS; package signature; hash from signed index/update response | Compromised author endpoint |
+| Repository/catalog compromise | Pinned official key; package signature independent; local cache; branch protection | Attacker with official key can mark bad plugins verified |
+| Malicious pull request or CI compromise | Required review; read-only PR workflow; signing key only in release job; least-privilege tokens | Compromised release job or maintainer account |
+| GitHub outage or tampering | Signed index; cached copy; immutable artifact URLs; chat/file fallback | Denial of service; stale catalog |
+| Update MITM | HTTPS; package signature; hash from signed index | Compromised author endpoint |
 | Account ban from automation | No raw MTProto; rate limits; background send confirmation; audit; plugin policy | Malicious code can still use reflection |
 | Spam or bulk messaging | Per-plugin rate limits; background confirmation; policy and revocation | Reflection bypass; user grants |
 | Secret chat leak | API filters secret chats; no events or actions; blocked permission | Malicious DEX can reflect; see 4.1 |
@@ -205,15 +215,23 @@ flow.
 - Key rotation is not supported in v1. A future rotation statement must be signed by
   the old key.
 
-### 8.2 Catalog keys
+### 8.2 Repository index keys
 
-- The official catalog key is pinned in the app.
+- The official index key is pinned in the app.
 - It is kept offline or in an HSM-backed signing service.
-- The catalog signing key is separate from any plugin key.
+- The index signing key is separate from any plugin key.
 - Community indexes are signed too, but trust is on first use and the key fingerprint is
   shown to the user.
-- A compromised catalog key can mark bad plugins as verified, but cannot sign packages.
+- A compromised index key can mark bad plugins as verified, but cannot sign packages.
   The package signature remains the install gate.
+- The index key lives only in the release workflow. Pull request workflows run
+  untrusted code without access to it.
+- The index is built from reviewed entries and artifacts; workflow permissions are
+  read-only except for the release job.
+- Artifacts are referenced by immutable URL (GitHub Release asset or commit-pinned raw
+  path) and checked against the SHA-256 from the signed index.
+- Branch protection requires review for changes to `catalog/`, `.github/` and signing
+  configuration.
 
 ### 8.3 Revocation
 
@@ -236,26 +254,49 @@ The catalog can publish a signed revocation list:
 }
 ```
 
-- Critical revocations disable the plugin at the next start and show a non-dismissible
-  notice.
-- Non-critical revocations show a warning and recommend uninstalling.
-- The user can override a non-critical revocation with an explicit warning; critical
-  malware revocation is not overridable.
-- Revocation lists are checked on catalog refresh, not silently in the background by
-  default.
+- Critical revocations disable the plugin as soon as a verified list is applied and again
+  at the next start. Enabling, reloading or updating a package whose `versionCode` is at
+  or below `maxVersionCode` is refused; a newer version outside the range may be
+  installed normally.
+- Non-critical revocations show a warning and recommend uninstalling. The user can
+  override a warning only within the revoked version range; the override is pruned when
+  a newer revocation entry widens that range.
+- Critical malware revocation is never overridable, and a critical entry wins over a
+  warning entry that matches the same plugin, fingerprint and version.
+- Revocation feeds and catalog indexes require a valid pinned ECDSA P-256 signature.
+  Unsigned indexes are accepted only in developer mode, which is compiled out of
+  release builds; revocation feeds never accept unsigned input.
+- Cached feeds are re-verified on load. A network failure falls back to the last signed
+  cache and does not clear an existing critical revocation.
+- Revocation lists are checked on catalog refresh and on update checks, not silently in
+  the background by default.
 
 ## 9. Install-time hardening
 
 - The source file is copied with a size limit before parsing.
-- ZIP structure is validated before extraction.
-- The signature is verified before `plugin.json` is parsed.
-- JSON parsing has size and depth limits; duplicate keys are rejected.
-- Assets are not decoded until after install; images use bounds-first decoding.
+- ZIP structure is validated before extraction: duplicate and case-insensitive
+  duplicate names, directory entries, absolute paths, backslash paths, drive letters,
+  `..` segments, non-NFC names and control characters are rejected.
+- Entry count, per-entry size, total uncompressed size and compression ratio are checked
+  against the central directory before any payload is read.
+- ZIP, GZIP, 7z, RAR, XZ and BZIP2 signatures are rejected under any file name, so
+  renaming a nested archive does not bypass the extension check.
+- The signature is verified before `plugin.json` is parsed; every non-`META-INF` entry
+  must carry a SHA-256 digest and exactly one signer is allowed.
+- JSON parsing has depth, string, number, array and object-size limits; duplicate keys
+  and unknown fields are rejected.
+- Assets are not decoded until after install; icons are bounds-checked, including a
+  minimum PNG header length, before dimensions are read.
+- `script/main.js` is limited to 4 MB; script packages are not installable.
 - DEX is extracted to a private directory and marked read-only before loading.
+- The installer copies the verified package into staging, re-checks its size and
+  SHA-256, and extracts only from that staged copy, so a source file swapped after
+  preview cannot change what is installed.
 - No native libraries, no nested archives, no executables.
 - Package paths are canonicalized and checked against the staging root.
 - The installer runs in the main process but does not call plugin code.
-- The install is atomic; a failed update leaves the old version active.
+- The install is atomic; a failed update leaves the previous version installed,
+  enabled and loadable, and a failed registry write restores the previous entry.
 
 ## 10. Runtime hardening
 
@@ -269,7 +310,15 @@ The catalog can publish a signed revocation list:
 - API rate limits prevent accidental or malicious floods.
 - Plugin-initiated sends, edits and deletes are written to an audit log visible in the
   plugin details.
-- Safe mode disables external plugins after a boot crash loop.
+- Each plugin keeps at most 300 log lines and each line is truncated to 8 KB in both
+  logcat and the in-app log. Host code never logs message text, captions, phone numbers
+  or other account data.
+- Safe mode disables external plugins after a boot crash loop and skips code and theme
+  plugin loading. The boot counter resets only after the first frame, not at activity
+  start.
+- Developer mode, unsigned packages and unsigned catalog indexes are available only in
+  debug builds; the release build hides the switch and ignores a previously stored
+  preference.
 - The plugin manager can disable all external plugins, one plugin, or only code plugins.
 
 ## 11. Account safety
@@ -314,10 +363,13 @@ and gives the catalog a reason to remove abusive plugins.
 - Release builds use a clean environment and a documented toolchain.
 - Reproducible builds are recommended for plugins; the catalog can show a
   "reproducible" badge when the source and build instructions are available.
-- The catalog review checks the source link, license, permissions and behavior.
-- The official catalog key, plugin signing keys and CI secrets are separate.
-- A compromised SDK release is handled like a security incident: advisory, revocation,
-  new version and user notification.
+- The repository review checks the source link, license, permissions and behavior.
+- The official repository index key, plugin signing keys and CI secrets are separate.
+- Pull request validation runs without secrets and cannot publish an index or release.
+- Release artifacts are uploaded to GitHub Releases and referenced by immutable URLs.
+- Branch protection covers `catalog/`, `.github/` and signing configuration.
+- A compromised SDK or repository release is handled like a security incident:
+  advisory, revocation, new version and user notification.
 
 ## 14. Incident response
 
@@ -328,8 +380,8 @@ and gives the catalog a reason to remove abusive plugins.
 5. Provide removal instructions and, if needed, a safe-mode path.
 6. If the signing key is compromised, publish an advisory; v1 cannot rotate keys, so the
    plugin ID is retired.
-7. If the SDK or catalog key is compromised, rotate the key, ship an app update and
-   revoke affected artifacts.
+7. If the SDK or repository index key is compromised, rotate the key, ship an app
+   update and revoke affected artifacts.
 8. Publish a post-mortem without user-identifying data.
 
 ## 15. Plugin policy

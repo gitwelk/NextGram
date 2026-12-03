@@ -12,6 +12,8 @@ import org.telegram.ui.LaunchActivity;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import dev.nextgram.plugin.v1.Permissions;
+import dev.nextgram.plugin.v1.PluginPermissions;
 import dev.nextgram.plugin.v1.PluginUi;
 import dev.nextgram.plugin.v1.WrongThreadException;
 import dev.nextgram.plugin.v1.ui.DialogSpec;
@@ -19,9 +21,11 @@ import dev.nextgram.plugin.v1.ui.DialogSpec;
 public final class PluginUiImpl implements PluginUi {
 
     private final Context context;
+    private final PluginPermissions permissions;
 
-    public PluginUiImpl(Context context) {
+    public PluginUiImpl(Context context, PluginPermissions permissions) {
         this.context = context.getApplicationContext();
+        this.permissions = permissions;
     }
 
     @Override
@@ -112,6 +116,7 @@ public final class PluginUiImpl implements PluginUi {
     @Override
     public void copyToClipboard(CharSequence text) {
         ensureMainThread();
+        permissions.require(Permissions.CLIPBOARD_WRITE);
         ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(ClipData.newPlainText("NextGram", text));

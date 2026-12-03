@@ -469,6 +469,20 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         frameLayout.setClipToPadding(false);
         frameLayout.setClipChildren(false);
         setContentView(frameLayout);
+        frameLayout.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                frameLayout.getViewTreeObserver().removeOnPreDrawListener(this);
+                frameLayout.post(() -> {
+                    dev.nextgram.plugin.host.PluginRuntime runtime =
+                            dev.nextgram.plugin.host.PluginRuntime.peek();
+                    if (runtime != null) {
+                        runtime.onFirstFrame();
+                    }
+                });
+                return true;
+            }
+        });
         rootAnimatedInsetsListener = new WindowAnimatedInsetsProvider(frameLayout);
         PipCoordinator.getInstance().onActivityCreate(this, createActivityVisibilityController(false));
 
@@ -6996,6 +7010,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onStop() {
+        dev.nextgram.plugin.host.PluginRuntime runtime = dev.nextgram.plugin.host.PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.onAppEvent(dev.nextgram.plugin.v1.AppEvent.Type.STOP);
+        }
         super.onStop();
         GramWalletStorageAuth.onActivityStopped(this);
         isStarted = false;

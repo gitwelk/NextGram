@@ -5,28 +5,57 @@ versioned, typed and deliberately smaller than the app's internal API. If a feat
 not in the SDK, a plugin cannot use it; adding a new capability is a deliberate API
 change, not a reflection trick.
 
+## 0. Implementation status
+
+This document describes the target v1 API. Only the subset below exists in the current
+tree; everything else is a design target and must not be treated as callable.
+
+Available now:
+
+- lifecycle callbacks, plugin info, host info, storage, preferences, scheduler, logger,
+  permissions, declarative settings, message actions, chat toolbar actions;
+- `contributions()`, `events()`, `interceptors()` and `services()` with the limitations
+  listed below;
+- `accounts()`, `chats()` and `messages()` read-only, with explicit account ids;
+- snapshots for accounts, messages and dialogs;
+- outgoing text interceptor, wired through `SendMessagesHelper`;
+- host UI helpers: toast, dialog, confirm, clipboard.
+
+Target only:
+
+- `contacts()`, `media()`, `notifications()`, `telegram()` and
+  `require(AndroidHost.class)`;
+- message send, edit and delete;
+- account switching;
+- custom Android screens and views;
+- script SDK and test kit;
+- services with host-defined default providers.
+
+The source of truth for the actual surface is `nextgram-plugin-sdk/` plus
+`TMessagesProj/src/main/java/dev/nextgram/plugin/host/`.
+
 ## 1. Artifact and packages
 
-| Artifact | Contents |
-| --- | --- |
-| `dev.nextgram:plugin-sdk-v1` | Core contracts, data snapshots, permissions, settings spec |
-| `dev.nextgram:plugin-sdk-v1-android` | Android UI host, custom view/screen contracts |
-| `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit rules, snapshot fixtures |
-| `@nextgram/plugin` | TypeScript types and helpers for script plugins |
-| `@nextgram/cli` | TypeScript build and `.ngp` packaging |
+| Artifact | Contents | Status |
+| --- | --- | --- |
+| `dev.nextgram:plugin-sdk-v1` | Core contracts, data snapshots, permissions, settings spec | Available as `nextgram-plugin-sdk` |
+| `dev.nextgram:plugin-sdk-v1-android` | Android UI host, custom view/screen contracts | Planned |
+| `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit rules, snapshot fixtures | Planned |
+| `@nextgram/plugin` | TypeScript types and helpers for script plugins | Planned |
+| `@nextgram/cli` | TypeScript build and `.ngp` packaging | Planned |
 
-The repository modules are `nextgram-plugin-sdk` and `nextgram-plugin-sdk-android`;
-the Maven coordinates above are the published artifacts.
+The only repository module today is `nextgram-plugin-sdk`. The Android and test
+modules do not exist yet; do not add imports from the planned packages.
 
 Packages:
 
 ```text
 dev.nextgram.plugin.v1              core, platform-neutral
 dev.nextgram.plugin.v1.events       event types
-dev.nextgram.plugin.v1.services     service keys and interfaces
-dev.nextgram.plugin.v1.ui           declarative settings and dialogs
-dev.nextgram.plugin.v1.android      Android views and screens
-dev.nextgram.plugin.v1.test         test host
+dev.nextgram.plugin.v1.services     service types
+dev.nextgram.plugin.v1.ui           declarative settings and actions
+dev.nextgram.plugin.v1.android      Android views and screens (planned)
+dev.nextgram.plugin.v1.test         test host (planned)
 ```
 
 The SDK is `compileOnly` for plugins. The host provides the classes at runtime. A
@@ -146,9 +175,30 @@ public interface PluginContext {
 }
 ```
 
-`require(AndroidHost.class)` returns the Android UI host. On a future desktop client,
-`require(DesktopHost.class)` returns the desktop host. Core code does not depend on
-either platform package.
+The current `PluginContext` exposes `accounts()`, `chats()` and `messages()` read-only.
+`contacts()`, `media()`, `notifications()` and `telegram()` are target-only.
+`require(...)` always throws `UnsupportedOperationException`
+until a platform host is implemented. Plugin code must not call the target-only
+methods.
+
+The current context is:
+
+```java
+public interface PluginContext {
+    PluginInfo info();
+    HostInfo host();
+    PluginStorage storage();
+    PluginScheduler scheduler();
+    PluginLogger logger();
+    PluginUi ui();
+    PluginPermissions permissions();
+    Contributions contributions();
+    Events events();
+    Interceptors interceptors();
+    Services services();
+    <T extends PlatformHost> T require(Class<T> type);
+}
+```
 
 `PluginContext` is valid until `onUnload`. Do not store it in static fields of the
 plugin beyond the plugin's own lifetime; the host may create a new context after a
@@ -159,6 +209,10 @@ restart.
 Plugins never receive `TLRPC.*`, `MessageObject`, `TLObject`, `BaseFragment`,
 `ChatActivity` or any other upstream class. The host maps data to immutable snapshots.
 This keeps the public API stable when Telegram changes its internals.
+
+Current snapshots: `MessageSnapshot` and `DialogSnapshot` are built for message and
+toolbar actions. `AccountSnapshot`, `UserSnapshot` and the message media/reply types in
+the target below are not produced by the host yet.
 
 ```java
 public interface MessageSnapshot {
@@ -265,59 +319,67 @@ MessageSnapshot getMessage(long dialogId, int messageId);
 The host logs permission denials with the plugin ID and the API method. Repeated
 denials are shown in the plugin details.
 
+Current enforcement covers settings/message/toolbar contributions, message event
+subscription, outgoing interceptor registration, `clipboard.write`, `accounts.list`,
+`chats.read` and `messages.read`. Permissions such as `network` and `clipboard.read`
+are not enforced yet because their host methods do not exist. Do not treat the
+permission catalogue as a complete sandbox.
+
 ## 7. Accounts
+
+Status: read-only delivered. `switchTo` is target-only.
 
 ```java
 public interface Accounts {
     List<AccountSnapshot> list();   // accounts.list
     int current();                  // accounts.list
-    void switchTo(int account);     // accounts.switch, user-initiated
 }
 ```
 
-- Every event and data call carries an account id.
+- Only activated accounts are returned.
+- `current()` returns the selected activated account, otherwise the first activated
+  account, otherwise `-1`.
+- Every data call carries an account id.
 - There is no implicit "current account" in the API.
 - Background work must specify its account.
-- Account switching requires a user action; a plugin cannot switch accounts from a
-  background callback without `accounts.switch` and a confirmation.
+- Account switching requires a user action and is not exposed yet.
 
 ## 8. Chats and messages
+
+Status: read-only delivered. `DialogSnapshot` and `MessageSnapshot` are used by the
+read API, message actions and events. Send, edit, delete and Telegram actions are
+target-only.
 
 ### 8.1 Read
 
 ```java
 public interface Chats {
     @RequiresPermission(Permissions.CHATS_READ)
-    DialogSnapshot getDialog(long dialogId);
+    DialogSnapshot getDialog(int account, long dialogId);
 
     @RequiresPermission(Permissions.CHATS_READ)
-    List<DialogSnapshot> getDialogs(int limit); // max 100 per call
-
-    @RequiresPermission(Permissions.CHATS_READ)
-    ChatSnapshot getChat(long chatId);
+    List<DialogSnapshot> getDialogs(int account, int limit); // max 100 per call
 }
 
 public interface Messages {
     @RequiresPermission(Permissions.MESSAGES_READ)
-    MessageSnapshot getMessage(long dialogId, int messageId);
+    MessageSnapshot getMessage(int account, long dialogId, int messageId);
 
     @RequiresPermission(Permissions.MESSAGES_READ)
-    List<MessageSnapshot> getMessages(long dialogId, int limit, int offset); // max 100
+    List<MessageSnapshot> getMessages(int account, long dialogId, int limit, int offset); // max 100
 
     @RequiresPermission(Permissions.MESSAGES_READ)
-    List<MessageSnapshot> searchMessages(long dialogId, String query, int limit); // max 50
+    List<MessageSnapshot> searchMessages(int account, long dialogId, String query, int limit); // max 50
 }
 ```
 
-Rate limits:
-
-- 10 read calls per second per plugin;
-- 100 messages per call;
-- 1000 messages per minute per plugin;
-- bulk export loops are throttled and logged.
-
-Secret chats are filtered out before the API boundary. A plugin cannot request them by
-id, search them, or receive their events.
+- Reads are in-memory only. They do not trigger a network history load.
+- Search is a bounded, case-insensitive substring search over loaded text and
+  captions, not a server-side search.
+- Limits and offsets are clamped. Zero returns an empty result.
+- Rate limits are not enforced yet.
+- Secret chats are filtered out before the API boundary. A plugin cannot request them
+  by id, search them, or receive their events.
 
 ### 8.2 Send, edit, delete
 
@@ -420,7 +482,20 @@ listener does not block the UI or another plugin. Use `PluginScheduler.runOnMain
 Subscriptions are removed automatically on unload. Events that carry message content
 require the matching read permission; without it, the event is not delivered.
 
-Initial events:
+Current emission:
+
+| Event | Status |
+| --- | --- |
+| `AppLifecycleEvent` | `START`, `RESUME`, `PAUSE`, `STOP` emitted; `onStart`/`onStop` are paired |
+| `AccountEvent` | emitted on account activation and logout |
+| `ChatOpenedEvent` | emitted when a non-secret chat becomes fully visible |
+| `ChatClosedEvent` | emitted when a non-secret chat fragment is destroyed |
+| `ThemeChangedEvent` | emitted after a saved theme apply; duplicates are suppressed |
+| `PluginStateEvent` | emitted on enable, disable and uninstall |
+| `MessageEvent` | emitted for normal received, sent, edited and deleted messages; secret, scheduled, quick-reply and welcome messages are excluded; received/deleted events are deduplicated |
+| `MessageSendFailedEvent` | emitted when a send fails; `errorCode` may be `0` when upstream has no `TL_error` |
+
+Target events:
 
 | Event | Fields |
 | --- | --- |
@@ -445,6 +520,10 @@ v1; this is deliberate for account safety and API stability.
 Interceptors change an operation. They run synchronously on the operation thread and
 must return within 50 ms.
 
+Status: the outgoing text interceptor is wired through `SendMessagesHelper`. Only
+plain text messages are covered; media captions, polls, invoices and other kinds are
+not. Secret chats are excluded. The notification interceptor is not in the SDK.
+
 ```java
 public interface Interceptors {
     Registration addOutgoingMessageInterceptor(OutgoingMessageInterceptor interceptor);
@@ -452,10 +531,10 @@ public interface Interceptors {
 }
 
 public interface OutgoingMessageInterceptor {
-    Result intercept(OutgoingMessageContext context);
+    void intercept(OutgoingMessageContext context);
 }
 
-public final class OutgoingMessageContext {
+public interface OutgoingMessageContext {
     int account();
     long dialogId();
     String text();
@@ -463,6 +542,7 @@ public final class OutgoingMessageContext {
     void setText(String text);
     void setEntities(List<MessageEntity> entities);
     void cancel();
+    boolean isCancelled();
 }
 ```
 
@@ -498,6 +578,9 @@ public interface Contributions {
     Registration addDialogDecorator(DialogDecorator decorator);
 }
 ```
+
+Current contributions are `SettingsEntry`, `MessageAction` and `ChatToolbarAction`.
+Every item marked phase 2 is absent from the SDK and from the host.
 
 ### 11.1 Common descriptors
 
@@ -670,6 +753,11 @@ finalized against real use cases before shipping.
 
 ## 12. Services
 
+Status: the registry is implemented and can store and select providers. No host service
+keys, default providers or UI for provider selection exist yet. `TranslationService`,
+`TranslationRequest` and `TranslationResult` are types only; the host does not consume
+them.
+
 ```java
 public interface Services {
     <T> Registration register(ServiceKey<T> key, T provider);
@@ -784,7 +872,12 @@ This covers small interactions that do not need a custom view. Anything larger u
 `AndroidHost.openScreen` on Android. UI calls must run on the main thread. The host
 applies the current theme and accessibility rules.
 
+Status: only toast, dialog, confirm and clipboard are implemented. Custom screens,
+`AndroidHost` and `require(...)` are not.
+
 ## 16. UI host (Android)
+
+Status: planned. The interface below is not in the SDK.
 
 ```java
 public interface AndroidHost extends PlatformHost {
@@ -830,6 +923,8 @@ No plugin may call `Activity.setContentView`, register its own activity, or add 
 to the Telegram window outside the provided host.
 
 ## 17. Script SDK
+
+Status: planned. There is no QuickJS runtime, no TypeScript SDK and no CLI yet.
 
 Script plugins use a subset of the same model. The JavaScript types mirror the core
 snapshots and contributions, but there is no custom view API and no raw Android access.
@@ -943,6 +1038,8 @@ counsel before the first public SDK release. Plugins that copy or modify GPL-cov
 app code remain subject to the GPL.
 
 ## 20. SDK test kit
+
+Status: planned. Only the host verifier/installer JVM tests exist today.
 
 `dev.nextgram:plugin-sdk-v1-test` provides:
 

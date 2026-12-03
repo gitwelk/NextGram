@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "base": "dark",
+  "colors": {
+    "window.background": "#0E1117",
+    "window.backgroundGray": "#0A0D12",
+    "actionBar.background": "#0E1117",
+    "actionBar.text": "#F5F7FA",
+    "chat.background": "#0A0D12",
+    "chat.bubbleIn": "#1A1F27",
+    "chat.bubbleOut": "#2B5CFF",
+    "chat.bubbleTextIn": "#F5F7FA",
+    "chat.bubbleTextOut": "#FFFFFF",
+    "text.primary": "#F5F7FA",
+    "text.secondary": "#8B93A1",
+    "text.disabled": "#5A6270",
+    "accent": "#6D8BFF",
+    "divider": "#1F2630",
+    "link": "#6D8BFF",
+    "button.background": "#2B5CFF",
+    "button.text": "#FFFFFF",
+    "badge": "#FF5C5C",
+    "dialog.background": "#151A22",
+    "dialog.text": "#F5F7FA",
+    "notification.background": "#151A22",
+    "selection.background": "#24314F",
+    "danger": "#FF5C5C",
+    "warning": "#F2B84B",
+    "success": "#4CC38A"
+  }
+}

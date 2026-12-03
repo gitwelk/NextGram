@@ -831,6 +831,7 @@ public class ChatActivity extends BaseFragment implements
     private MessageObject.GroupedMessages selectedObjectGroup;
     private final android.util.SparseArray<dev.nextgram.plugin.ui.PluginChatSeams.MessageTarget> pluginMessageTargets = new android.util.SparseArray<>();
     private final android.util.SparseArray<dev.nextgram.plugin.ui.PluginChatSeams.ToolbarTarget> pluginToolbarTargets = new android.util.SparseArray<>();
+    private final dev.nextgram.plugin.host.ChatOpenTracker pluginChatOpenTracker = new dev.nextgram.plugin.host.ChatOpenTracker();
     private boolean forbidForwardingWithDismiss;
     public MessagePreviewParams messagePreviewParams;
     public MessageSuggestionParams messageSuggestionParams;
@@ -3391,6 +3392,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        dev.nextgram.plugin.ui.PluginChatSeams.notifyChatClosed(this, pluginChatOpenTracker);
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
@@ -28487,6 +28489,7 @@ public class ChatActivity extends BaseFragment implements
     public void onBecomeFullyVisible() {
         isFullyVisible = true;
         super.onBecomeFullyVisible();
+        dev.nextgram.plugin.ui.PluginChatSeams.notifyChatOpened(this, pluginChatOpenTracker);
         if (showCloseChatDialogLater) {
             showDialog(closeChatDialog);
         }

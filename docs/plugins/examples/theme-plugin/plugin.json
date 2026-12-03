@@ -10,7 +10,7 @@
   "minHost": ">=13.4.0",
   "platforms": ["*"],
   "theme": "theme/theme.json",
-  "description": "A dark theme with a blue accent and a custom wallpaper.",
+  "description": "A dark color theme with a blue accent.",
   "author": {
     "name": "Example Author",
     "telegram": "@example"

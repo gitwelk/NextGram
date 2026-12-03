@@ -102,6 +102,65 @@ public class PluginManifestTest {
         assertCode("E_MANIFEST", json);
     }
 
+    @Test
+    public void rejectsDeeplyNestedJson() {
+        StringBuilder nested = new StringBuilder("{\"format\":\"ngp\",\"deep\":");
+        for (int index = 0; index < 40; index++) {
+            nested.append('[');
+        }
+        for (int index = 0; index < 40; index++) {
+            nested.append(']');
+        }
+        nested.append('}');
+        assertCode("E_MANIFEST", nested.toString());
+    }
+
+    @Test
+    public void rejectsOversizedUrl() {
+        String oversized = "https://example.com/" + repeat('a', 4096);
+        assertCode("E_MANIFEST", VALID.replace(
+                "\"license\"",
+                "\"homepage\":\"" + oversized + "\",\"license\""
+        ));
+    }
+
+    @Test
+    public void rejectsOversizedString() {
+        String oversized = repeat('a', 70 * 1024);
+        assertCode("E_MANIFEST", VALID.replace(
+                "\"license\":\"MIT\"",
+                "\"license\":\"" + oversized + "\""
+        ));
+    }
+
+    @Test
+    public void rejectsOversizedVersion() {
+        assertCode("E_MANIFEST", VALID.replace("\"1.2.3\"", "\"1.2.3-" + repeat('a', 130) + "\""));
+    }
+
+    @Test
+    public void rejectsOversizedArray() {
+        StringBuilder conflicts = new StringBuilder();
+        for (int index = 0; index <= 10000; index++) {
+            if (index > 0) {
+                conflicts.append(',');
+            }
+            conflicts.append("\"dev.example.other\"");
+        }
+        assertCode("E_MANIFEST", VALID.replace(
+                "\"license\":\"MIT\"",
+                "\"conflicts\":[" + conflicts + "],\"license\":\"MIT\""
+        ));
+    }
+
+    private static String repeat(char value, int count) {
+        StringBuilder builder = new StringBuilder(count);
+        for (int index = 0; index < count; index++) {
+            builder.append(value);
+        }
+        return builder.toString();
+    }
+
     private void assertCode(String code, String json) {
         try {
             PluginManifest.parse(json, entries(), "13.4.0");

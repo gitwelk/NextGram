@@ -74,6 +74,16 @@ public class PluginAvatarView extends FrameLayout {
         apply(pluginId, name, bitmap);
     }
 
+    public void setInitial(String identity, String name, Integer accentColor) {
+        int color = accentColor != null ? accentColor : colorFor(identity);
+        String key = identity + "|" + color;
+        if (TextUtils.equals(currentKey, key)) {
+            return;
+        }
+        currentKey = key;
+        applyInitial(name, color);
+    }
+
     private void apply(String pluginId, String name, Bitmap bitmap) {
         if (bitmap != null) {
             imageView.setImageBitmap(bitmap);
@@ -81,6 +91,10 @@ public class PluginAvatarView extends FrameLayout {
             letterView.setVisibility(GONE);
             return;
         }
+        applyInitial(name, colorFor(pluginId));
+    }
+
+    private void applyInitial(String name, int accentColor) {
         imageView.clearImage();
         imageView.setVisibility(INVISIBLE);
         letterView.setVisibility(VISIBLE);
@@ -89,7 +103,7 @@ public class PluginAvatarView extends FrameLayout {
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
         background.setCornerRadius(AndroidUtilities.dp(Math.max(10, sizeDp / 3.2f)));
-        background.setColor(colorFor(pluginId));
+        background.setColor(accentColor);
         setBackground(background);
     }
 

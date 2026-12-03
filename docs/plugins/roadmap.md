@@ -9,17 +9,78 @@ that each slice is testable without a working plugin marketplace.
   `minSdk 23`.
 - Implemented: `nextgram-plugin-sdk` core contracts, `.ngp` manifest and signature
   verification, atomic installer and registry, DEX loading, built-in plugin loading,
-  safe mode, plugin manager and install consent UI, settings and chat contributions,
-  a sample Java plugin and JVM verifier/installer tests. Plugin Manager and Community
-  are compiled-in plugins loaded through the same context and contribution APIs;
-  Plugin Manager is core and locked, Community can be disabled and re-enabled live.
-- Deferred: `nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-test`, Gradle plugin
-  and TypeScript CLI, script/theme runtimes, catalog, `ACTION_SEND` share flow and the
-  remaining host APIs listed in the later phases.
+  safe mode, plugin manager and install consent UI, declarative settings, message
+  actions, chat toolbar actions, a sample Java plugin and JVM verifier/installer
+  tests. Plugin Manager and Community are compiled-in plugins loaded through the same
+  context and contribution APIs; Plugin Manager is core and locked, Community can be
+  disabled and re-enabled live.
+- Implemented in the latest slice: color theme plugins (`PluginThemeParser`,
+  `ThemeMapper`, `PluginThemeRuntime`, preview/apply/revert, Themes section, safe-mode
+  handling), plugin updates with permission diff and changelog, signed revocations with
+  critical disable and warning overrides, signed GitHub repository client and UI
+  (strict index parser, ECDSA P-256 verification, ETag cache, search/categories/details,
+  verified download and install through the existing consent screen), read API v1
+  (`accounts()`, `chats()` and `messages()` with permission checks and secret-chat
+  filtering), message events (`RECEIVED`, `SENT`, `EDITED`, `DELETED`, send failed),
+  account, chat and theme events, `STOP`/`onStop` pairing, first-frame boot counter,
+  outgoing text interceptor, `ACTION_SEND` package install and `clipboard.write`
+  enforcement.
+- Release hardening delivered: the release build passes with R8, SDK and built-in
+  classes are kept, Gson registry/revocation state survives shrinking, archive and
+  parser fuzz tests cover `.ngp`, catalog and revocation input, script packages are
+  rejected with `E_UNSUPPORTED`, developer mode is compiled out of release builds,
+  plugin log lines are capped, and performance smoke tests cover the pure-Java hot
+  paths. See [security.md](security.md) for the final verifier and revocation rules.
+- Not implemented yet: `nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-test`,
+  Gradle plugin and TypeScript CLI, script runtime, theme wallpapers/fonts/icons,
+  custom repositories, remaining host APIs (contacts, media, notifications, Telegram
+  actions, send/edit/delete), custom plugin screens, and the broad instrumentation
+  suite. A focused on-device package test exists.
+- Verified on this tree: `:TMessagesProj_App:assembleDebug`,
+  `:TMessagesProj:testDebugUnitTest --tests 'dev.nextgram.plugin.*'` and
+  `:TMessagesProj_App:assembleRelease` pass. The JVM suite has 198 tests and covers the
+  plugin host, repository parsers, theme parser, archive attacks, deterministic fuzzing
+  and performance smoke checks. The instrumentation test verifies signed code and theme
+  packages on Android. On a Vivo device running Android 16, a locally served signed
+  catalog was verified end to end: repository install, update with permission diff,
+  warning and critical revocations, and theme apply, revert and persistence.
 
-## 2. Milestones
+## 2. Recommended execution order
+
+The platform is built in vertical slices. The order below keeps every slice testable
+and avoids adding API surface that the host cannot enforce.
+
+1. **Freeze the implemented SDK surface.** Keep the status table in
+   [sdk.md](sdk.md) accurate; stop documenting accounts/chats/messages as available
+   until they are enforced and tested.
+2. **Complete the event seams.** Delivered for lifecycle, account, chat, theme,
+   received/sent/edited/deleted and send failed. The outgoing text interceptor is also
+   wired.
+3. **Add the read API.** Accounts, chats and message snapshots are delivered with
+   permission checks and secret-chat filtering. Contacts, media and custom screens are
+   pending; keep the API stable before adding the Android UI host.
+4. **Complete themes.** Color themes are delivered: `PluginThemeRuntime`, preview,
+   apply, revert, the Themes section in the plugin manager and safe-mode handling.
+   Wallpapers, fonts, icons and per-chat themes remain.
+5. **Script runtime.** QuickJS behind `ScriptRuntime`, TypeScript SDK/CLI, sandbox
+   limits and a TypeScript sample.
+6. **GitHub repository and updates.** Repository scaffold, signed index, publishing
+   workflow, Repository screen, install, update checks, permission diff and revocation
+   are delivered. Custom repositories and share-to-chat remain. Follow
+   [distribution.md](distribution.md).
+7. **Platform tooling.** `nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-test`, a
+   Gradle plugin and the TypeScript CLI.
+8. **Hardening.** Instrumentation tests, fuzzing, security review, performance budgets
+   and the release gates in section 6.
+9. **Desktop.** Reuse the container and manifest with a desktop payload and loader.
+
+## 3. Milestones
 
 ### Phase 0 — Foundations
+
+Status: partially delivered. The core SDK, manifest schema, verifier fixtures and
+sample plugin exist. The Android SDK, test SDK, Gradle plugin and TypeScript CLI do
+not.
 
 Deliverables:
 
@@ -41,6 +102,9 @@ Acceptance:
 - Verifier unit tests pass on JVM.
 
 ### Phase 1 — Kernel and installer
+
+Status: delivered except real-device verification of safe mode, `ACTION_SEND` and
+Android 14 read-only DEX loading.
 
 Deliverables:
 
@@ -70,6 +134,11 @@ Acceptance:
 - The no-plugin path is unchanged.
 
 ### Phase 2 — API v1 and first extension points
+
+Status: partially delivered. Declarative settings, message actions, toolbar actions,
+lifecycle, account, chat, theme and message events, the outgoing text interceptor and
+the accounts/chats/messages read API exist. Contacts, media, notifications, Telegram
+actions, themes and the settings/theme built-ins are pending.
 
 Deliverables:
 
@@ -102,6 +171,8 @@ Acceptance:
 
 ### Phase 3 — Script runtime
 
+Status: not started.
+
 Deliverables:
 
 - QuickJS integration behind a `ScriptRuntime` interface.
@@ -124,28 +195,49 @@ Phase 3 is scheduled after the core code/installer/theme release. The manifest a
 package format already reserve `kind: "script"`, so the runtime can land without a
 format break.
 
-### Phase 4 — Distribution
+### Phase 4 — GitHub repository and distribution
+
+Status: app client, UI, install, updates, revocations and publishing tooling delivered
+and verified end to end on a local signed catalog. The official public key is pinned in
+the app; the CI signing secret and the first published index are pending. Custom
+repositories and share-to-chat are pending.
 
 Deliverables:
 
-- Signed catalog index and catalog UI.
-- Plugin details: source, key fingerprint, permissions, changelog, screenshots.
-- Manual update check and opt-in daily check.
-- Update consent with permission diff.
-- Share plugin from the plugin manager into a Telegram chat.
+- `nextgram-plugins` repository: per-plugin `entry.json`, schema, validation
+  workflow, signed `catalog/index.json`, revocation list, contribution guide.
+- Default repository `gitwelk/nextgram-plugins`; artifacts in GitHub Releases, index
+  and metadata in the repository.
+- Repository screen opened from the plugin manager: search, categories, featured,
+  updates, plugin details with source, key fingerprint, permissions, changelog and
+  screenshots.
+- Index signature verification, pinned commit metadata, SHA-256 and package signature
+  checks before the normal consent screen.
+- Manual update check and opt-in daily check; permission diff on update.
 - Revocation list handling.
-- Community index trust-on-first-use.
+- Share plugin from the plugin manager into a Telegram chat.
+- Community repository support with trust-on-first-use and a visible key fingerprint.
+- Optional presentation metadata: icon, cover and accent for plugin cards.
 
 Acceptance:
 
-- A catalog install and an update pass the same verifier as a chat install.
-- A catalog entry cannot make a package signed by another key trusted.
+- A repository install and an update pass the same verifier as a chat install.
+- A repository entry cannot make a package signed by another key trusted.
 - A new permission on update requires consent; declining keeps the old version.
 - Revoked critical plugins are disabled at the next start with a clear notice.
 - Update checks are off by default and send no account identifier.
+- A bad or missing index signature fails closed; no package is offered.
+- An artifact URL is immutable (release asset or commit-pinned raw path).
+- Removing a release from the catalog does not break an already installed plugin.
+- A pull request with an invalid entry, duplicate ID, bad icon or stale `versionCode`
+  fails CI.
 - Sharing a plugin sends a document with the correct MIME and file name.
 
+See [distribution.md](distribution.md) for the repository layout and update flow.
+
 ### Phase 5 — Services and deeper UI
+
+Status: not started.
 
 Deliverables:
 
@@ -167,6 +259,8 @@ Acceptance:
 
 ### Phase 6 — Platform and hardening
 
+Status: not started.
+
 Deliverables:
 
 - Desktop SDK and loader using the same container and manifest.
@@ -184,7 +278,7 @@ Acceptance:
 - Key rotation preserves plugin identity and data.
 - The security audit has no open critical findings.
 
-## 3. Work packages by area
+## 4. Work packages by area
 
 ### 3.1 SDK
 
@@ -330,7 +424,7 @@ The TypeScript CLI must:
 - sign the package;
 - optionally emit catalog metadata.
 
-## 4. Test plan
+## 5. Test plan
 
 ### Unit tests (JVM)
 
@@ -384,25 +478,52 @@ The TypeScript CLI must:
 - Script callback latency.
 - Install time for a 20 MB package.
 
-## 5. Release gates for the first public plugin release
+## 6. Release gates for the first public plugin release
 
-- [ ] Package format v1 is frozen.
-- [ ] SDK API v1 is frozen; binary compatibility checks are in CI.
-- [ ] Verifier and signature code have a security review.
-- [ ] Safe mode works on a real device and after a forced crash loop.
-- [ ] Install from a chat, a file manager and the catalog works.
-- [ ] Code, script and theme samples work.
-- [ ] No secret chat content reaches the public API.
-- [ ] Permissions, audit log and revocation are visible in the UI.
-- [ ] No-plugin behavior is unchanged from upstream.
-- [ ] Startup and scroll performance budgets are met.
-- [ ] Plugin documentation and templates are published.
-- [ ] A debug build and a release build pass.
-- [ ] A sample plugin loads against the release APK with R8 enabled; the public SDK is
-      kept from obfuscation.
-- [ ] The security policy and plugin policy are published.
+Verified on this tree:
 
-## 6. Risks and mitigations
+- [x] Package format v1 is frozen for code and theme payloads; script payloads are
+      reserved but rejected by the installer in this release.
+- [x] SDK API v1 is frozen in `dev.nextgram.plugin.v1`; the release build keeps the
+      package names intact.
+- [x] Archive attacks, parser limits, duplicate keys, deep nesting and malformed
+      signatures are rejected by tests.
+- [x] Script packages are rejected with `E_UNSUPPORTED`; the install screen explains
+      that the script runtime is not part of this release.
+- [x] Critical revocations disable a plugin at startup and when a signed feed is
+      applied; warning overrides stay bounded by the revoked version range.
+- [x] A failed update leaves the previous version installed and enabled.
+- [x] Safe-mode state, first-frame boot reset, revocation matching, permission diff,
+      snapshot mapping and the 50-plugin registry budget are covered by pure-Java
+      tests.
+- [x] A debug build and a release build with R8 pass; the release APK is produced.
+- [x] The SDK, built-ins and Gson state classes are kept from shrinking and
+      obfuscation.
+- [x] Plugin log lines are capped and host code does not log message contents or phone
+      numbers.
+- [x] Plugin documentation matches the shipped feature set.
+
+Emulator verification (Android 16, API 36):
+
+- [x] Safe mode after a real crash loop: repeated launch crashes enabled safe mode and
+      the theme screen blocked apply with the safe-mode notice.
+- [x] Signed release APK installs and launches.
+- [x] A signed code package and a signed theme package open the install preview.
+- [x] Theme live preview applies app-wide and stop preview restores the previous theme.
+- [x] On-device instrumentation verifies both signed sample packages and the theme
+      token mapping (`PluginPackageDeviceTest`).
+
+Still requires a device with an account:
+
+- [ ] Install from a chat, a file manager and the GitHub repository on the same build.
+- [ ] Android 14+ read-only DEX loading.
+- [ ] Theme apply and revert from the plugin manager after installation.
+- [ ] Update permission diff and revocation UI.
+- [ ] Startup and scroll performance budgets on low-end hardware.
+- [ ] External security review of the verifier and signature code.
+- [ ] Published plugin policy and templates.
+
+## 7. Risks and mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
@@ -413,7 +534,10 @@ The TypeScript CLI must:
 | Kotlin stdlib duplication | Low | Java API, per-plugin class loader |
 | QuickJS binding maintenance | Medium | Abstract behind `ScriptRuntime`, pin and patch engine |
 | Parser vulnerabilities | High | Limits, fuzzing, security review, fast updates |
-| Catalog governance | Medium | Signed index, review checklist, revocation, community indexes |
+| Repository governance | Medium | Signed index, review checklist, revocation, community indexes |
+| GitHub outage or rate limits | Medium | Signed index cache, manual refresh, file/chat fallback |
+| Malicious pull request or CI compromise | High | Required reviews, least-privilege CI, no signing key in PR jobs, signed index |
+| Repository binary bloat | Low | Artifacts in GitHub Releases, not in the source tree |
 | Account bans from automation | High | No raw MTProto, rate limits, confirmations, policy |
 | Plugin UI clutter | Medium | Actions in "More", host-owned layout, review |
 | Scope creep to full screen replacement | High | Explicit non-goal for v1; service/screen plan for later |
@@ -421,7 +545,7 @@ The TypeScript CLI must:
 | User confusion about permissions | Medium | Plain-language explanations and the trusted-code warning |
 | Plugin abandonment | Low | Compatibility policy, source links, uninstall |
 
-## 7. Open decisions
+## 8. Open decisions
 
 Decided:
 
@@ -430,36 +554,50 @@ Decided:
 - The TypeScript runtime ships in Phase 3, after the core code/installer/themes work.
 - The SDK is published under GPL-3.0 with a plugin-linking exception, subject to legal
   review of the wording.
+- Distribution uses a GitHub repository with a signed index; GitHub is transport, not
+  the trust anchor.
+- The default repository is `gitwelk/nextgram-plugins`.
+- Plugin artifacts live in GitHub Releases; source, metadata and icons live in the
+  repository.
+- Updates are never silent and are off by default.
 
 Still open:
 
 1. The exact legal wording of the plugin-linking exception.
-2. Catalog governance and who can mark plugins verified.
+2. Repository governance and who can mark plugins verified.
 3. Whether unsigned developer packages are allowed in release builds behind a hidden
    setting.
-4. Final catalog domain and MIME type.
-5. Whether plugin-to-plugin typed services are worth the shared-class complexity.
-6. Theme token set and whether themes can override Telegram's base light/dark palettes
+4. Whether custom repositories use trust-on-first-use or an explicit key import flow.
+5. The exact format of optional presentation metadata (cover, accent, background).
+6. Whether plugin-to-plugin typed services are worth the shared-class complexity.
+7. Theme token set and whether themes can override Telegram's base light/dark palettes
    or only add variants.
-7. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
+8. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
    against the app's supported ABIs.
 
-## 8. Suggested pull request sequence
+## 9. Suggested pull request sequence
 
-1. **Docs and schema** — this document set, JSON Schema, examples.
-2. **SDK skeleton** — core and Android modules, no runtime.
-3. **Verifier** — ZIP, manifest, signature, key pinning, tests and fixtures.
-4. **Registry and installer** — staging, atomic install, package store, errors.
-5. **Class loader and lifecycle** — DEX load, `onLoad`, guard, safe mode.
-6. **Installer UI and plugin manager** — consent, list, details, restart.
-7. **Chat/file integration** — document seam, intent filters, share.
-8. **First contributions** — settings, message action, toolbar action.
-9. **Theme runtime** — theme kind, preview, apply, revert.
+1. **Docs and schema** — this document set, JSON Schema, examples. Delivered.
+2. **SDK skeleton** — core and Android modules, no runtime. Core module delivered;
+   Android and test modules pending.
+3. **Verifier** — ZIP, manifest, signature, key pinning, tests and fixtures. Delivered.
+4. **Registry and installer** — staging, atomic install, package store, errors. Delivered.
+5. **Class loader and lifecycle** — DEX load, `onLoad`, guard, safe mode. Delivered for
+   code plugins; lifecycle, account, chat, theme and message seams are done.
+6. **Installer UI and plugin manager** — consent, list, details, restart. Delivered.
+7. **Chat/file integration** — document seam, intent filters, share. Document and
+   `ACTION_VIEW` and `ACTION_SEND` delivered; share-from-manager pending.
+8. **First contributions** — settings, message action, toolbar action. Delivered.
+9. **Theme runtime** — theme kind, preview, apply, revert. Pending.
 10. **Built-in migration** — NextGram settings and theme manager as system plugins.
-11. **Tooling** — Gradle plugin, sample plugin, CI.
-12. **Script runtime** — QuickJS, TypeScript SDK/CLI, sample.
-13. **Catalog and updates** — index, signatures, update checks, revocation.
-14. **Hardening** — fuzzing, performance, security review, release gates.
+    Plugin Manager and Community delivered; settings shell and theme manager pending.
+11. **Tooling** — Gradle plugin, sample plugin, CI. Sample and shell script delivered;
+    Gradle plugin and TypeScript CLI pending.
+12. **Script runtime** — QuickJS, TypeScript SDK/CLI, sample. Pending.
+13. **Repository and updates** — `nextgram-plugins`, signed index, Repository screen,
+    update checks, revocation. Delivered; official key and custom repositories pending.
+    See [distribution.md](distribution.md).
+14. **Hardening** — fuzzing, performance, security review, release gates. Pending.
 
 Each PR must keep the no-plugin path working and must not add plugin logic to upstream
 files beyond a seam call.

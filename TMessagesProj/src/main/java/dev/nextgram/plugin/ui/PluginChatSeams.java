@@ -3,7 +3,6 @@ package dev.nextgram.plugin.ui;
 import android.util.SparseArray;
 
 import org.telegram.messenger.ChatObject;
-import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -12,6 +11,7 @@ import org.telegram.ui.ChatActivity;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.nextgram.plugin.host.ChatOpenTracker;
 import dev.nextgram.plugin.host.ContributionRegistry;
 import dev.nextgram.plugin.host.PluginGuard;
 import dev.nextgram.plugin.host.PluginRuntime;
@@ -19,9 +19,9 @@ import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginStorage;
 import dev.nextgram.plugin.v1.PluginUi;
+import dev.nextgram.plugin.v1.events.ChatClosedEvent;
+import dev.nextgram.plugin.v1.events.ChatOpenedEvent;
 import dev.nextgram.plugin.v1.snapshots.DialogSnapshot;
-import dev.nextgram.plugin.v1.snapshots.MessageEntity;
-import dev.nextgram.plugin.v1.snapshots.MessageKind;
 import dev.nextgram.plugin.v1.snapshots.MessageSnapshot;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
 import dev.nextgram.plugin.v1.ui.ChatToolbarActionContext;
@@ -184,6 +184,28 @@ public final class PluginChatSeams {
         return true;
     }
 
+    public static void notifyChatOpened(ChatActivity activity, ChatOpenTracker tracker) {
+        if (activity == null || tracker == null || activity.isSecretChat() || activity.isInPreviewMode()) {
+            return;
+        }
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null || !tracker.markOpened()) {
+            return;
+        }
+        runtime.publish(new ChatOpenedEvent(dialogSnapshot(activity), System.currentTimeMillis()));
+    }
+
+    public static void notifyChatClosed(ChatActivity activity, ChatOpenTracker tracker) {
+        if (activity == null || tracker == null || activity.isSecretChat() || !tracker.markClosed()) {
+            return;
+        }
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.publish(new ChatClosedEvent(
+                    activity.getCurrentAccount(), activity.getDialogId(), System.currentTimeMillis()));
+        }
+    }
+
     private static boolean allowed(PluginContext plugin, String permission) {
         if (!plugin.permissions().isGranted(Permissions.UI_CHAT)) {
             return false;
@@ -240,22 +262,7 @@ public final class PluginChatSeams {
     }
 
     private static MessageSnapshot messageSnapshot(ChatActivity activity, org.telegram.messenger.MessageObject message) {
-        int account = activity.getCurrentAccount();
-        long senderId = message.getFromChatId();
-        return new MessageSnapshot(
-                account,
-                message.getDialogId(),
-                message.getId(),
-                message.messageOwner != null ? message.messageOwner.date : 0,
-                senderId,
-                peerName(account, senderId),
-                message.isOut(),
-                messageKind(message),
-                text(message.messageText),
-                text(message.caption),
-                entities(message),
-                message.isSecret()
-        );
+        return PluginMessageSnapshots.snapshot(activity.getCurrentAccount(), message);
     }
 
     private static DialogSnapshot dialogSnapshot(ChatActivity activity) {
@@ -273,121 +280,4 @@ public final class PluginChatSeams {
         );
     }
 
-    private static String peerName(int account, long peerId) {
-        MessagesController controller = MessagesController.getInstance(account);
-        if (peerId > 0) {
-            TLRPC.User user = controller.getUser(peerId);
-            return user != null ? UserObject.getUserName(user) : "";
-        }
-        if (peerId < 0) {
-            TLRPC.Chat chat = controller.getChat(-peerId);
-            return chat != null && chat.title != null ? chat.title : "";
-        }
-        return "";
-    }
-
-    private static MessageKind messageKind(org.telegram.messenger.MessageObject message) {
-        if (message.isPhoto()) {
-            return MessageKind.PHOTO;
-        }
-        if (message.isGif()) {
-            return MessageKind.GIF;
-        }
-        if (message.isVideo()) {
-            return MessageKind.VIDEO;
-        }
-        if (message.isVoice()) {
-            return MessageKind.VOICE;
-        }
-        if (message.isSticker()) {
-            return MessageKind.STICKER;
-        }
-        if (message.isPoll()) {
-            return MessageKind.POLL;
-        }
-        if (message.isLocation()) {
-            return MessageKind.LOCATION;
-        }
-        if (message.messageOwner != null && message.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
-            return MessageKind.CONTACT;
-        }
-        if (!message.isMediaEmpty()) {
-            return MessageKind.FILE;
-        }
-        if (message.messageOwner != null && message.messageOwner.action != null) {
-            return MessageKind.SERVICE;
-        }
-        return MessageKind.TEXT;
-    }
-
-    private static String text(CharSequence value) {
-        return value != null ? value.toString() : null;
-    }
-
-    private static List<MessageEntity> entities(org.telegram.messenger.MessageObject message) {
-        if (message.messageOwner == null || message.messageOwner.entities == null
-                || message.messageOwner.entities.isEmpty()) {
-            return java.util.Collections.emptyList();
-        }
-        List<MessageEntity> result = new ArrayList<>();
-        for (TLRPC.MessageEntity entity : message.messageOwner.entities) {
-            result.add(new MessageEntity(entityType(entity), entity.offset, entity.length, entity.url));
-        }
-        return result;
-    }
-
-    private static MessageEntity.Type entityType(TLRPC.MessageEntity entity) {
-        if (entity instanceof TLRPC.TL_messageEntityBold) {
-            return MessageEntity.Type.BOLD;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityItalic) {
-            return MessageEntity.Type.ITALIC;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityUnderline) {
-            return MessageEntity.Type.UNDERLINE;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityStrike) {
-            return MessageEntity.Type.STRIKETHROUGH;
-        }
-        if (entity instanceof TLRPC.TL_messageEntitySpoiler) {
-            return MessageEntity.Type.SPOILER;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityCode) {
-            return MessageEntity.Type.CODE;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityPre) {
-            return MessageEntity.Type.PRE;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
-            return MessageEntity.Type.BLOCKQUOTE;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityTextUrl) {
-            return MessageEntity.Type.TEXT_URL;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityMentionName) {
-            return MessageEntity.Type.MENTION;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityHashtag) {
-            return MessageEntity.Type.HASHTAG;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityCashtag) {
-            return MessageEntity.Type.CASHTAG;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityBotCommand) {
-            return MessageEntity.Type.BOT_COMMAND;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityUrl) {
-            return MessageEntity.Type.URL;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityEmail) {
-            return MessageEntity.Type.EMAIL;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityPhone) {
-            return MessageEntity.Type.PHONE;
-        }
-        if (entity instanceof TLRPC.TL_messageEntityCustomEmoji) {
-            return MessageEntity.Type.CUSTOM_EMOJI;
-        }
-        return MessageEntity.Type.OTHER;
-    }
 }
