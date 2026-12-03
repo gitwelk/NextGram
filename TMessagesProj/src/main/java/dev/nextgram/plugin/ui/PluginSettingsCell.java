@@ -105,12 +105,14 @@ public class PluginSettingsCell extends FrameLayout {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
+        int contentWidth = Math.max(0, width - AndroidUtilities.dp(131));
         int subtitleWidth = 0;
         if (subtitleView.getVisibility() == VISIBLE) {
             subtitleWidth = (int) Math.ceil(subtitleView.getPaint().measureText(
                     subtitleView.getText().toString())) + AndroidUtilities.dp(8);
+            subtitleWidth = Math.min(subtitleWidth, contentWidth / 2);
         }
-        titleView.setMaxWidth(Math.max(0, width - AndroidUtilities.dp(131) - subtitleWidth));
+        titleView.setMaxWidth(Math.max(0, contentWidth - subtitleWidth));
         super.onMeasure(
                 MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(56), MeasureSpec.EXACTLY)

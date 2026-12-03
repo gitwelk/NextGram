@@ -124,7 +124,7 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
         items.add(UItem.asSettingsCell(
                 ID_FINGERPRINT,
                 LocaleController.getString(R.string.NextGramRepositoryFingerprint),
-                release.signatureFingerprint()
+                PluginFormat.shortHash(release.signatureFingerprint())
         ));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallPermissions)));
