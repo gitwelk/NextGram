@@ -23,6 +23,7 @@ SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 BUILD_TOOLS="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
 D8="$BUILD_TOOLS/d8"
 SDK_CLASSES="$ROOT/nextgram-plugin-sdk/build/classes/java/main"
+ANDROID_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
 
 WORK="$SOURCE_DIR/build/ngp"
 rm -rf "$WORK"
@@ -61,32 +62,34 @@ case "$KIND" in
             echo "plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk:compileJava" >&2
             exit 1
         fi
+        if [ ! -d "$ANDROID_SDK_CLASSES" ]; then
+            echo "Android plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk-android:assembleDebug" >&2
+            exit 1
+        fi
         mapfile -t JAVA_FILES < <(find "$SOURCE_DIR/src" -name '*.java' -type f | sort)
         if [ "${#JAVA_FILES[@]}" -eq 0 ]; then
             echo "no Java sources found under $SOURCE_DIR/src" >&2
             exit 1
         fi
 
-        javac --release 17 -cp "$SDK_CLASSES" -d "$WORK/classes" "${JAVA_FILES[@]}"
+        ANDROID_JAR="$SDK_DIR/platforms/android-36/android.jar"
+        if [ ! -f "$ANDROID_JAR" ]; then
+            echo "android.jar was not found under $SDK_DIR/platforms/android-36" >&2
+            exit 1
+        fi
+
+        javac --release 17 \
+            -cp "$SDK_CLASSES:$ANDROID_SDK_CLASSES:$ANDROID_JAR" \
+            -d "$WORK/classes" "${JAVA_FILES[@]}"
         jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
 
-        ANDROID_JAR="$SDK_DIR/platforms/android-36/android.jar"
         jar --create --file "$WORK/sdk.jar" -C "$SDK_CLASSES" .
-        D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar" --lib "$WORK/sdk.jar")
-        if [ -f "$ANDROID_JAR" ]; then
-            D8_ARGS+=(--lib "$ANDROID_JAR")
-        fi
+        jar --create --file "$WORK/sdk-android.jar" -C "$ANDROID_SDK_CLASSES" .
+        D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar"
+            --lib "$WORK/sdk.jar" --lib "$WORK/sdk-android.jar" --lib "$ANDROID_JAR")
         "$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
         mkdir -p "$WORK/package/android/dex"
         cp "$WORK/dex/classes.dex" "$WORK/package/android/dex/classes.dex"
-        ;;
-    theme)
-        if [ ! -f "$SOURCE_DIR/theme/theme.json" ]; then
-            echo "theme/theme.json is missing" >&2
-            exit 1
-        fi
-        mkdir -p "$WORK/package/theme"
-        cp -R "$SOURCE_DIR/theme/." "$WORK/package/theme/"
         ;;
     script)
         if [ ! -f "$SOURCE_DIR/script/main.js" ]; then

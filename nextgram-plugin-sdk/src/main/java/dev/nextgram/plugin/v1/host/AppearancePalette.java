@@ -1,8 +1,11 @@
 package dev.nextgram.plugin.v1.host;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Semantic color palette applied by an appearance plugin.
@@ -36,6 +39,35 @@ public final class AppearancePalette {
     public static final String WARNING = "warning";
     public static final String SUCCESS = "success";
 
+    private static final Set<String> TOKENS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+            WINDOW_BACKGROUND,
+            WINDOW_BACKGROUND_GRAY,
+            ACTION_BAR_BACKGROUND,
+            ACTION_BAR_TEXT,
+            CHAT_BACKGROUND,
+            CHAT_BUBBLE_IN,
+            CHAT_BUBBLE_OUT,
+            CHAT_BUBBLE_TEXT_IN,
+            CHAT_BUBBLE_TEXT_OUT,
+            CHAT_SERVICE,
+            TEXT_PRIMARY,
+            TEXT_SECONDARY,
+            TEXT_DISABLED,
+            ACCENT,
+            DIVIDER,
+            LINK,
+            BUTTON_BACKGROUND,
+            BUTTON_TEXT,
+            BADGE,
+            DIALOG_BACKGROUND,
+            DIALOG_TEXT,
+            NOTIFICATION_BACKGROUND,
+            SELECTION_BACKGROUND,
+            DANGER,
+            WARNING,
+            SUCCESS
+    )));
+
     public enum Base {
         LIGHT,
         DARK,
@@ -60,6 +92,14 @@ public final class AppearancePalette {
 
     public Integer color(String token) {
         return colors.get(token);
+    }
+
+    public static boolean isKnown(String token) {
+        return token != null && TOKENS.contains(token);
+    }
+
+    public static Set<String> tokens() {
+        return TOKENS;
     }
 
     public static Builder builder(Base base) {

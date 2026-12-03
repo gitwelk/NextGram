@@ -58,6 +58,7 @@ nextgram-plugins/
     pull_request_template.md
     workflows/validate.yml
     workflows/auto-release.yml
+    workflows/tag-release.yml
     workflows/release-plugin.yml
     workflows/publish.yml
   catalog/
@@ -314,7 +315,8 @@ into the installed package.
    read artifacts, sign `index.json`, commit the catalog. `release-plugin.yml` builds
    and signs first-party `dev.nextgram.*` packages, creates the GitHub Release and
    calls `publish-index`; `auto-release.yml` dispatches it when a merged
-   `plugin.json` raises `versionCode`. The matching public key is pinned in the app;
+   `plugin.json` raises `versionCode`, and `tag-release.yml` does the same for a
+   pushed `dev.nextgram.<id>-v<version>` tag. The matching public key is pinned in the app;
    the protected index and first-party signing secrets still have to be configured
    before the first release.
 4. **App index client** — delivered: fetch, ETag cache, signature verification, strict

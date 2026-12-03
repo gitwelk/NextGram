@@ -34,11 +34,10 @@ import java.util.List;
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
+import dev.nextgram.plugin.host.PluginScreenRuntime;
 import dev.nextgram.plugin.repository.RepositoryEntry;
+import dev.nextgram.plugin.v1.android.ScreenKey;
 import dev.nextgram.plugin.repository.RepositoryException;
-import dev.nextgram.plugin.theme.PluginTheme;
-import dev.nextgram.plugin.theme.PluginThemeRuntime;
-import dev.nextgram.plugin.v1.PluginKind;
 
 public class NextGramPluginsActivity extends UniversalFragment {
 
@@ -50,14 +49,21 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private static final int ID_CHECK_UPDATES = 6;
     private static final int ID_AUTO_UPDATE = 7;
     private static final int ID_REPOSITORY_URL = 8;
+    private static final int ID_APPEARANCE_PROVIDER = 9;
+    private static final int ID_APPEARANCE_RESET = 10;
+    private static final int ID_SCREEN_OVERRIDES = 11;
+    private static final int ID_SCREEN_BASE = 20;
     private static final int ID_UPDATE_BASE = 1000;
-    private static final int ID_THEME_BASE = 20000;
-    private static final int ID_THEME_PREVIEW_BASE = 30000;
-    private static final int ID_THEME_APPLY_BASE = 40000;
+    private static final ScreenKey[] SCREEN_KEYS = {
+            ScreenKey.CHAT_LIST,
+            ScreenKey.CHAT,
+            ScreenKey.SETTINGS,
+            ScreenKey.PROFILE,
+            ScreenKey.MAIN_NAVIGATION
+    };
     private static final int REQUEST_INSTALL = 0x4e47;
 
     private final List<RepositoryEntry> updateTargets = new ArrayList<>();
-    private final List<InstalledPlugin> themeTargets = new ArrayList<>();
     private View headerRow;
     private PluginUpdates updatesManager;
     private boolean downloadingUpdate;
@@ -103,15 +109,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
         if (updatesManager != null) {
             updatesManager.maybeAutoCheck(this::refreshUpdater);
         }
-    }
-
-    @Override
-    public void onFragmentDestroy() {
-        PluginRuntime runtime = PluginRuntime.peek();
-        if (runtime != null) {
-            runtime.themeRuntime().stopPreview();
-        }
-        super.onFragmentDestroy();
     }
 
     private View buildHeader(Context context) {
@@ -271,7 +268,8 @@ public class NextGramPluginsActivity extends UniversalFragment {
             }
         }
 
-        fillThemes(items, runtime);
+        fillAppearance(items, runtime);
+        fillScreens(items, runtime);
 
         items.add(UItem.asButton(
                 ID_REPOSITORY,
@@ -300,6 +298,13 @@ public class NextGramPluginsActivity extends UniversalFragment {
         }
         items.add(UItem.asSwitchNoIcon(ID_EXTERNAL, LocaleController.getString(R.string.NextGramPluginsExternalCode))
                 .setChecked(runtime.isExternalCodeEnabled()));
+        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+        boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
+        items.add(UItem.asSwitchNoIcon(
+                ID_SCREEN_OVERRIDES,
+                LocaleController.getString(R.string.NextGramScreenOverridesTitle)
+        ).setChecked(screenOverrides));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramScreenOverridesDescription)));
         items.add(UItem.asSwitchNoIcon(ID_SAFE_MODE, LocaleController.getString(R.string.NextGramPluginsSafeMode))
                 .setChecked(runtime.isSafeMode()));
         items.add(UItem.asShadow(runtime.isSafeMode()
@@ -308,100 +313,69 @@ public class NextGramPluginsActivity extends UniversalFragment {
         items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsTrust)));
     }
 
-    private void fillThemes(ArrayList<UItem> items, PluginRuntime runtime) {
-        themeTargets.clear();
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemesTitle)));
-        for (InstalledPlugin plugin : runtime.installedPlugins()) {
-            if (plugin.kind() == PluginKind.THEME) {
-                themeTargets.add(plugin);
+    private void fillAppearance(ArrayList<UItem> items, PluginRuntime runtime) {
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramAppearanceTitle)));
+        String activeId = runtime.appearanceRuntime().activePluginId();
+        InstalledPlugin provider = activeId != null ? runtime.registry().get(activeId) : null;
+        String providerName = provider != null
+                ? provider.name()
+                : activeId != null
+                ? activeId
+                : LocaleController.getString(R.string.NextGramAppearanceStock);
+        items.add(UItem.asSettingsCell(
+                ID_APPEARANCE_PROVIDER,
+                LocaleController.getString(R.string.NextGramAppearanceProvider),
+                providerName
+        ));
+        UItem reset = UItem.asButton(
+                ID_APPEARANCE_RESET,
+                R.drawable.msg_reset,
+                LocaleController.getString(R.string.NextGramAppearanceReset)
+        );
+        reset.setEnabled(runtime.appearanceRuntime().activePluginId() != null
+                || runtime.appearanceRuntime().hasTheme());
+        items.add(reset);
+    }
+
+    private void fillScreens(ArrayList<UItem> items, PluginRuntime runtime) {
+        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramScreensTitle)));
+        int shown = 0;
+        for (int index = 0; index < SCREEN_KEYS.length; index++) {
+            String ownerId = screenRuntime != null
+                    ? screenRuntime.ownerOf(SCREEN_KEYS[index])
+                    : null;
+            if (ownerId == null) {
+                continue;
             }
+            InstalledPlugin owner = runtime.registry().get(ownerId);
+            String name = owner != null ? owner.name() : ownerId;
+            items.add(UItem.asSettingsCell(
+                    ID_SCREEN_BASE + index,
+                    screenName(SCREEN_KEYS[index]),
+                    name
+            ));
+            shown++;
         }
-        if (themeTargets.isEmpty()) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemesEmpty)));
-            return;
-        }
-        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
-        boolean safeMode = runtime.isSafeMode();
-        for (int i = 0; i < themeTargets.size(); i++) {
-            InstalledPlugin plugin = themeTargets.get(i);
-            PluginTheme theme = themeRuntime.installedTheme(plugin.id());
-            boolean active = themeRuntime.isActive(plugin.id());
-            boolean previewing = plugin.id().equals(themeRuntime.previewPluginId());
-            String value = active
-                    ? LocaleController.getString(R.string.NextGramThemeActive)
-                    : theme != null ? theme.base().value() : LocaleController.getString(R.string.NextGramThemeInactive);
-            items.add(UItem.asSettingsCell(ID_THEME_BASE + i, plugin.name(), value));
-            if (!active) {
-                UItem preview = UItem.asButton(
-                        ID_THEME_PREVIEW_BASE + i,
-                        R.drawable.msg_theme,
-                        LocaleController.getString(previewing
-                                ? R.string.NextGramThemeStopPreview
-                                : R.string.NextGramThemePreview)
-                );
-                preview.setEnabled(!safeMode);
-                items.add(preview);
-            }
-            UItem apply = UItem.asButton(
-                    ID_THEME_APPLY_BASE + i,
-                    active ? R.drawable.msg_reset : R.drawable.msg_palette,
-                    LocaleController.getString(active
-                            ? R.string.NextGramThemeRevert
-                            : R.string.NextGramThemeApply)
-            );
-            apply.setEnabled(active || !safeMode);
-            items.add(apply);
-        }
-        if (safeMode) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeSafeMode)));
+        if (shown == 0) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramScreensStock)));
         }
     }
 
-    private void toggleThemePreview(PluginRuntime runtime, int index) {
-        if (index < 0 || index >= themeTargets.size()) {
-            return;
+    private static String screenName(ScreenKey key) {
+        if (ScreenKey.CHAT_LIST.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenChatList);
         }
-        InstalledPlugin plugin = themeTargets.get(index);
-        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
-        if (plugin.id().equals(themeRuntime.previewPluginId())) {
-            themeRuntime.stopPreview();
-            refreshUpdater();
-            return;
+        if (ScreenKey.CHAT.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenChat);
         }
-        PluginTheme theme = themeRuntime.installedTheme(plugin.id());
-        if (theme == null) {
-            Toast.makeText(getContext(), R.string.NextGramThemeApplyFailed, Toast.LENGTH_LONG).show();
-            return;
+        if (ScreenKey.SETTINGS.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenSettings);
         }
-        try {
-            themeRuntime.startPreview(theme);
-            refreshUpdater();
-        } catch (Exception error) {
-            Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
+        if (ScreenKey.PROFILE.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenProfile);
         }
-    }
-
-    private void applyTheme(PluginRuntime runtime, int index) {
-        if (index < 0 || index >= themeTargets.size()) {
-            return;
-        }
-        String pluginId = themeTargets.get(index).id();
-        if (runtime.themeRuntime().isActive(pluginId)) {
-            runtime.themeRuntime().revert();
-            AndroidUtilities.runOnUIThread(this::refreshUpdater);
-            return;
-        }
-        runtime.themeRuntime().apply(pluginId, (success, error) -> {
-            if (getContext() == null) {
-                return;
-            }
-            if (!success) {
-                Toast.makeText(getContext(),
-                        error != null ? error : LocaleController.getString(R.string.NextGramThemeApplyFailed),
-                        Toast.LENGTH_LONG).show();
-            }
-            refreshUpdater();
-        });
+        return LocaleController.getString(R.string.NextGramScreenMainNavigation);
     }
 
     @Override
@@ -430,24 +404,31 @@ public class NextGramPluginsActivity extends UniversalFragment {
             listView.adapter.update(true);
             return;
         }
-        if (item.id >= ID_THEME_BASE && item.id < ID_THEME_BASE + themeTargets.size()) {
-            int index = item.id - ID_THEME_BASE;
-            presentFragment(new NextGramPluginDetailsActivity(themeTargets.get(index).id()));
+        if (item.id == ID_APPEARANCE_RESET) {
+            runtime.appearanceRuntime().reset();
+            Toast.makeText(getContext(), R.string.NextGramAppearanceResetDone, Toast.LENGTH_SHORT).show();
+            refreshUpdater();
             return;
         }
-        if (item.id >= ID_THEME_PREVIEW_BASE && item.id < ID_THEME_PREVIEW_BASE + themeTargets.size()) {
-            toggleThemePreview(runtime, item.id - ID_THEME_PREVIEW_BASE);
-            return;
-        }
-        if (item.id >= ID_THEME_APPLY_BASE && item.id < ID_THEME_APPLY_BASE + themeTargets.size()) {
-            applyTheme(runtime, item.id - ID_THEME_APPLY_BASE);
-            return;
-        }
-        if (item.id >= ID_UPDATE_BASE && item.id < ID_THEME_BASE) {
-            int index = item.id - ID_UPDATE_BASE;
-            if (index >= 0 && index < updateTargets.size()) {
-                startUpdate(updateTargets.get(index));
+        if (item.id == ID_APPEARANCE_PROVIDER) {
+            String activeId = runtime.appearanceRuntime().activePluginId();
+            if (activeId != null) {
+                presentFragment(new NextGramPluginDetailsActivity(activeId));
             }
+            return;
+        }
+        if (item.id >= ID_SCREEN_BASE && item.id < ID_SCREEN_BASE + SCREEN_KEYS.length) {
+            PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+            String ownerId = screenRuntime != null
+                    ? screenRuntime.ownerOf(SCREEN_KEYS[item.id - ID_SCREEN_BASE])
+                    : null;
+            if (ownerId != null) {
+                presentFragment(new NextGramPluginDetailsActivity(ownerId));
+            }
+            return;
+        }
+        if (item.id >= ID_UPDATE_BASE && item.id < ID_UPDATE_BASE + updateTargets.size()) {
+            startUpdate(updateTargets.get(item.id - ID_UPDATE_BASE));
             return;
         }
         if (item.id == ID_DEVELOPER) {
@@ -463,6 +444,14 @@ public class NextGramPluginsActivity extends UniversalFragment {
             runtime.setExternalCodeEnabled(!item.checked);
             if (!item.checked) {
                 AndroidUtilities.runOnUIThread(() -> showRestartDialog());
+            }
+            listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_SCREEN_OVERRIDES) {
+            PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+            if (screenRuntime != null) {
+                screenRuntime.setOverridesEnabled(!item.checked);
             }
             listView.adapter.update(true);
             return;
@@ -553,7 +542,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 }
                 output.write(buffer, 0, read);
             }
-            presentFragment(new NextGramPluginInstallActivity(target));
+            PluginInstallSheet.show(getParentActivity(), getResourceProvider(), target);
         } catch (Exception error) {
             if (target.exists()) {
                 target.delete();

@@ -10,9 +10,13 @@ public final class MappedTheme {
     private final Map<String, String> colors;
     private final List<String> warnings;
 
-    MappedTheme(Map<String, String> colors, List<String> warnings) {
+    private MappedTheme(Map<String, String> colors, List<String> warnings) {
         this.colors = Collections.unmodifiableMap(new LinkedHashMap<>(colors));
         this.warnings = Collections.unmodifiableList(warnings);
+    }
+
+    public static MappedTheme of(Map<String, String> colors, List<String> warnings) {
+        return new MappedTheme(colors, warnings);
     }
 
     public Map<String, String> colors() {

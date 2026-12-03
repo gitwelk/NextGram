@@ -25,8 +25,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
-import dev.nextgram.plugin.theme.PluginTheme;
-import dev.nextgram.plugin.theme.PluginThemeParser;
+import dev.nextgram.plugin.v1.PluginKind;
 
 public final class NgpVerifier {
 
@@ -49,7 +48,8 @@ public final class NgpVerifier {
     static {
         Set<String> root = new LinkedHashSet<>(Arrays.asList(
                 "plugin.json", "LICENSE", "CHANGELOG.md", "README.md",
-                "android", "script", "theme", "assets", "i18n", "META-INF"
+                "android", "script", "assets", "i18n", "META-INF",
+                "theme"
         ));
         ALLOWED_ROOT = Collections.unmodifiableSet(root);
 
@@ -93,11 +93,13 @@ public final class NgpVerifier {
         String manifestJson = new String(readEntry(file, "plugin.json", MAX_MANIFEST_SIZE), StandardCharsets.UTF_8);
         PluginManifest manifest = PluginManifest.parse(manifestJson, names, options.hostVersion());
 
-        if (manifest.kind() == dev.nextgram.plugin.v1.PluginKind.CODE) {
-            validateDex(file, entries);
+        for (String name : names) {
+            if (name.equals("theme") || name.startsWith("theme/")) {
+                throw new PluginFormatException("E_FORMAT", "Unexpected theme entry: " + name);
+            }
         }
-        if (manifest.kind() == dev.nextgram.plugin.v1.PluginKind.THEME) {
-            validateTheme(file, names, manifest);
+        if (manifest.kind() == PluginKind.CODE) {
+            validateDex(file, entries);
         }
         byte[] icon = readEntry(file, manifest.icon(), MAX_ICON_SIZE);
         validateImage(icon);
@@ -161,7 +163,8 @@ public final class NgpVerifier {
                 }
 
                 String root = name.contains("/") ? name.substring(0, name.indexOf('/')) : name;
-                if (!ALLOWED_ROOT.contains(root)) {
+                // legacy theme root reaches manifest validation for the migration error
+                if (!ALLOWED_ROOT.contains(root) && !"theme".equals(root)) {
                     throw new PluginFormatException("E_FORMAT", "Unknown package entry: " + name);
                 }
                 if (name.startsWith("META-INF/")) {
@@ -231,9 +234,6 @@ public final class NgpVerifier {
         if (lower.startsWith("android/") && !lower.equals("android/dex/classes.dex")) {
             throw new PluginFormatException("E_PAYLOAD", "Unexpected Android payload entry: " + name);
         }
-        if (lower.startsWith("theme/") && !lower.equals("theme/theme.json")) {
-            throw new PluginFormatException("E_THEME", "Unexpected theme entry: " + name);
-        }
         if (lower.startsWith("script/") && !lower.equals("script/main.js")) {
             throw new PluginFormatException("E_SCRIPT", "Unexpected script entry: " + name);
         }
@@ -302,26 +302,6 @@ public final class NgpVerifier {
         String version = new String(header, 4, 3, StandardCharsets.US_ASCII);
         if (version.compareTo("035") < 0 || version.compareTo("039") > 0) {
             throw new PluginFormatException("E_DEX", "Unsupported DEX version " + version);
-        }
-    }
-
-    private static void validateTheme(File file, Set<String> names, PluginManifest manifest)
-            throws PluginFormatException, IOException {
-        if (names.contains("android/dex/classes.dex") || names.contains("script/main.js")) {
-            throw new PluginFormatException("E_THEME", "Theme packages cannot contain code");
-        }
-        if (!names.contains("theme/theme.json")) {
-            throw new PluginFormatException("E_PAYLOAD", "Theme payload is missing");
-        }
-        String json = new String(
-                readEntry(file, "theme/theme.json", PluginThemeParser.MAX_SIZE),
-                StandardCharsets.UTF_8
-        );
-        PluginTheme theme = PluginThemeParser.parse(json, manifest.id(), manifest.name(), "");
-        for (String asset : theme.assetPaths()) {
-            if (!names.contains(asset)) {
-                throw new PluginFormatException("E_PAYLOAD", "Missing theme asset: " + asset);
-            }
         }
     }
 

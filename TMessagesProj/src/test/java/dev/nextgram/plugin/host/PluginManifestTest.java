@@ -55,6 +55,21 @@ public class PluginManifestTest {
     }
 
     @Test
+    public void rejectsThemeKindWithMigrationHint() {
+        String json = VALID.replace("\"kind\":\"code\"", "\"kind\":\"theme\"");
+        try {
+            PluginManifest.parse(json, entries(), "13.4.0");
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_UNSUPPORTED_KIND", exception.code());
+            assertEquals(
+                    "Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission.",
+                    exception.getMessage()
+            );
+        }
+    }
+
+    @Test
     public void rejectsUnknownPermission() {
         String json = VALID.replace("\"ui.settings\"", "\"ui.unknown\"");
         assertCode("E_PERMISSION", json);

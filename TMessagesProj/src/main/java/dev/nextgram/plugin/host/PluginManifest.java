@@ -60,7 +60,6 @@ public final class PluginManifest {
     private final List<String> permissions;
     private final String entryPoint;
     private final String scriptPath;
-    private final String themePath;
     private final String minHost;
     private final String maxHost;
     private final String homepage;
@@ -104,7 +103,14 @@ public final class PluginManifest {
             throw error("versionCode must be positive");
         }
 
-        kind = PluginKind.fromManifest(string(json, "kind"));
+        String kindValue = string(json, "kind");
+        if ("theme".equals(kindValue)) {
+            throw new PluginFormatException(
+                    "E_UNSUPPORTED_KIND",
+                    "Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission."
+            );
+        }
+        kind = PluginKind.fromManifest(kindValue);
         if (kind == null) {
             throw error("Unknown plugin kind");
         }
@@ -168,30 +174,12 @@ public final class PluginManifest {
                 }
             }
             scriptPath = null;
-            themePath = null;
             requireEntry(entries, "android/dex/classes.dex", "Code payload is missing");
-        } else if (kind == PluginKind.SCRIPT) {
-            entryPoint = null;
-            scriptPath = pathFrom(json, "script", entries);
-            if (!scriptPath.equals("script/main.js")) {
-                throw new PluginFormatException("E_PAYLOAD", "Script must be script/main.js");
-            }
-            themePath = null;
         } else {
             entryPoint = null;
-            scriptPath = null;
-            themePath = pathFrom(json, "theme", entries);
-            if (!themePath.equals("theme/theme.json")) {
-                throw new PluginFormatException("E_PAYLOAD", "Theme must be theme/theme.json");
-            }
-        }
-
-        if (kind == PluginKind.THEME) {
-            if (!permissions.isEmpty()) {
-                throw new PluginFormatException("E_PERMISSION", "Theme plugins cannot request permissions");
-            }
-            if (json.has("entrypoints") || json.has("script")) {
-                throw new PluginFormatException("E_THEME", "Theme plugins cannot declare code entry points");
+            scriptPath = path(json, "script", entries);
+            if (!scriptPath.equals("script/main.js")) {
+                throw new PluginFormatException("E_PAYLOAD", "Script must be script/main.js");
             }
         }
 
@@ -365,10 +353,6 @@ public final class PluginManifest {
         return value;
     }
 
-    private static String pathFrom(JsonObject object, String name, Set<String> entries) throws PluginFormatException {
-        return path(object, name, entries);
-    }
-
     private static String optionalPath(JsonObject object, String name, Set<String> entries) throws PluginFormatException {
         String value = optionalString(object, name);
         if (value == null) {
@@ -527,10 +511,6 @@ public final class PluginManifest {
 
     public String scriptPath() {
         return scriptPath;
-    }
-
-    public String themePath() {
-        return themePath;
     }
 
     public String minHost() {

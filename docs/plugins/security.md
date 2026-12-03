@@ -6,15 +6,14 @@ cannot provide for in-process code.
 
 ## 1. Security stance
 
-There are three trust tiers:
+There are two trust tiers in the shipped runtime:
 
 | Tier | Example | Isolation | What it can access |
 | --- | --- | --- | --- |
-| Data-only | Theme plugin | No code execution | Colors, fonts, images through a bounded parser |
-| Sandboxed code | TypeScript plugin | QuickJS context with a host bridge | Only the bridge APIs and granted permissions |
+| Sandboxed code (not shipped) | TypeScript plugin | QuickJS context with a host bridge | Only the bridge APIs and granted permissions |
 | Trusted code | Kotlin/Java DEX plugin | None beyond the Android app sandbox | Everything the NextGram process can access |
 
-The third tier is the important one. A DEX plugin runs in the NextGram process, under
+The second tier is the important one. A DEX plugin runs in the NextGram process, under
 the same Android UID. It can use reflection, open files, create sockets and inspect
 memory. Permissions gate the official API; they do not stop malicious code.
 
@@ -26,8 +25,9 @@ Therefore:
   key. It does not make the publisher trustworthy.
 - The catalog "verified" badge means the package was reviewed by the maintainers. It is
   not a security audit and not a guarantee.
-- Users who do not trust third-party code can use themes and script plugins, or disable
-  code plugins entirely.
+- Users who do not trust third-party code can keep the stock theme, avoid screen
+  replacement plugins and disable code plugins entirely. There is no data-only theme
+  tier any more.
 
 ## 2. Assets to protect
 
@@ -50,7 +50,7 @@ Therefore:
 | Malicious chat participant | Sends a plugin file and social-engineers the user to install it |
 | Compromised catalog | Can serve arbitrary index entries or downloads |
 | Network attacker | Intercepts update checks or downloads |
-| Malicious theme author | Crafts a parser or asset exploit |
+| Malicious screen plugin | Draws an imitation of Telegram UI or the plugin manager |
 | Malicious script author | Tries to escape QuickJS or abuse bridge APIs |
 | Local attacker | Has physical access to an unlocked or rooted device |
 | Supply-chain attacker | Compromises the SDK, Gradle plugin, repository index key or build pipeline |
@@ -95,13 +95,44 @@ preview and diagnostics, but install, enable and update are refused with
 `E_UNSUPPORTED`, and the install screen states that scripts are unsupported. This
 prevents an enabled-but-inert script plugin.
 
-### 4.3 Theme parser
+### 4.3 Screen replacement
 
-Theme plugins are data. The parser validates JSON, colors, asset paths and image/font
-limits. There is no code path from a theme file to DEX loading, reflection or native
-execution. Risks are denial of service, parser bugs and offensive visual content.
+`ui.screens` is a high-risk trust surface. A plugin view is attached as an opaque
+overlay over a stock screen and can imitate the Telegram interface, including menus,
+dialogs and permission prompts. The host keeps the real fragment, lifecycle, navigation,
+insets and back handling, but the user sees the plugin's drawing.
 
-### 4.4 Repository and catalog
+Boundaries:
+
+- Protected surfaces never resolve a screen provider: login, passcode, payments, secret
+  chats, installer, consent, safe mode, plugin manager, calls and inactive accounts.
+- `SharedConfig.appLocked` disables screen providers entirely.
+- The **Allow screen replacement plugins** switch defaults on and can remove every
+  overlay and slot without uninstalling plugins.
+- Safe mode unloads external plugins and clears appearance and screen state.
+- A plugin view cannot change the navigation stack, the action bar or another plugin's
+  registration.
+- A factory or view exception falls back to the stock screen and counts toward the
+  plugin failure budget.
+
+This is an API and UI boundary, not a process boundary. A malicious DEX plugin can
+still draw its own window or use reflection; the contract is not a sandbox. The consent
+copy says that the plugin can imitate the interface and should only be installed from a
+trusted author.
+
+### 4.4 Appearance
+
+`ui.appearance` is a low-risk permission, but the effect is global. A code plugin can
+apply semantic colors, arbitrary upstream `Theme.key_*` values and plugin-scoped custom
+colors. The host validates keys, warns about unknown raw keys and low-contrast pairs,
+and keeps one active provider.
+
+The kernel-owned **Reset appearance** action restores the previous theme without loading
+the plugin. Disable, uninstall, revocation, safe mode and a failed apply also restore the
+previous theme. Appearance cannot execute code by itself; it is applied by a trusted
+code plugin.
+
+### 4.5 Repository and catalog
 
 The GitHub repository is a signed index and a transport, not a package authority. A
 package must have its own valid signature. The index can mark a package verified and
@@ -124,7 +155,9 @@ from the plugin signing keys and is stored in CI secrets, never in a pull reques
 | Signature stripping | Every non-signature entry must be signed; exactly one signer | JAR signing does not cover ZIP metadata, handled separately |
 | Malicious DEX | Android ART verification; no native libs; trusted-code warning | Full app access by design |
 | Malicious script | QuickJS sandbox; bridge validation; time/memory limits; no Android bindings | Engine vulnerability; permitted data exfiltration |
-| Malicious theme | Data-only parser; asset limits; no code | Parser DoS; offensive content |
+| Screen replacement imitates UI | `ui.screens` high risk and off by default; protected resolver; kill switch; safe mode; trusted-author warning | Plugin can draw a convincing fake of an unprotected screen |
+| Broken appearance | Previous theme restore, kernel Reset appearance, safe mode, contrast warnings | Unreadable colors until reset |
+| Global theme tints protected surfaces | Appearance is documented as global; protected surfaces receive no plugin views, contexts or data | Login, passcode and payment screens change color with the rest of the app |
 | Parser exploit | Bounded inputs; strict validation; fuzzing; keep parsers updated | Unknown parser bugs |
 | Repository/catalog compromise | Pinned official key; package signature independent; local cache; branch protection | Attacker with official key can mark bad plugins verified |
 | Malicious pull request or CI compromise | Required review; read-only PR workflow; signing key only in release job; least-privilege tokens | Compromised release job or maintainer account |
@@ -132,11 +165,11 @@ from the plugin signing keys and is stored in CI secrets, never in a pull reques
 | Update MITM | HTTPS; package signature; hash from signed index | Compromised author endpoint |
 | Account ban from automation | No raw MTProto; rate limits; background send confirmation; audit; plugin policy | Malicious code can still use reflection |
 | Spam or bulk messaging | Per-plugin rate limits; background confirmation; policy and revocation | Reflection bypass; user grants |
-| Secret chat leak | API filters secret chats; no events or actions; blocked permission | Malicious DEX can reflect; see 4.1 |
-| Passcode/payment leak | Protected surfaces; no API access | Malicious DEX can reflect; see 4.1 |
+| Secret chat leak | API filters secret chats; `CHAT` screen provider never resolves for a secret dialog; no events or actions; blocked permission | Malicious DEX can reflect; see 4.1 |
+| Passcode/payment leak | Protected resolver for screen providers; no API access; app-lock and login checks | Malicious DEX can reflect; see 4.1 |
 | Plugin data theft by another plugin | None at the process level | Same UID; documented |
 | Clipboard abuse | Host API permission; Android 13+ clipboard restrictions | Malicious DEX can use Android APIs directly |
-| Overlay/phishing UI | Plugin UI is hosted inside NextGram; installer shows publisher | DEX can draw its own overlays or fake content |
+| Overlay/phishing UI | Host-owned overlay; protected surfaces never receive plugin views; install consent shows the screen warning; kill switch | DEX can draw its own overlays or fake unprotected content |
 | Plugin reads logs | Logs are app-private | Same UID |
 | SDK supply-chain attack | Signed artifacts, checksums, pinned dependencies, reproducible builds | Build infrastructure compromise |
 | Malicious plugin downloads new code | Policy forbids it; no official API | DEX can load code itself; not enforceable |
@@ -168,6 +201,12 @@ The install screen must say this. The following sentence is part of the UX copy:
 For script plugins, the same sentence is not shown; instead the screen says the plugin
 runs in a restricted JavaScript sandbox.
 
+`ui.screens` is a high-risk permission because the host cannot inspect what a plugin
+draws. A plugin with that permission can imitate unprotected Telegram content. The
+permission starts off at install, the consent copy warns that the plugin can replace
+screens and imitate the interface, and the kernel switch **Allow screen replacement
+plugins** can disable all overlays. The permission still gates an API, not the process.
+
 ## 7. Protected surfaces
 
 Third-party plugins cannot contribute UI, receive events or call APIs for these areas:
@@ -178,12 +217,15 @@ Third-party plugins cannot contribute UI, receive events or call APIs for these 
 - secret chats;
 - the plugin installer, consent screen, permission editor and update prompt;
 - safe mode and crash recovery;
+- the plugin manager and plugin details;
 - catalog trust UI and signature details;
-- call media and screen sharing.
+- calls, group calls, call media and screen sharing.
 
 For these surfaces:
 
 - no plugin contributions are rendered;
+- no plugin screen provider or slot is attached;
+- no `ScreenContext` or `SlotContext` is created;
 - no plugin events are emitted;
 - no plugin API returns data;
 - the kernel UI does not call plugin code.
@@ -191,10 +233,16 @@ For these surfaces:
 This is an API and UI boundary, not a process boundary. A malicious DEX plugin can still
 attempt reflection. See 4.1. The design does not claim otherwise.
 
-Secret chats deserve a separate note: the API filters them, and third-party plugins
-cannot request them. But because DEX plugins share the process, the only hard guarantee
-is not installing untrusted code. Users who need secret chat isolation should use
-themes and script plugins only, or disable code plugins.
+Appearance is global: an applied `.attheme` also tints login, passcode and payment
+screens. Those surfaces receive no plugin views, contexts or data, but their colors are
+not isolated. Per-screen theme isolation is a follow-up; the **Reset appearance**
+action and safe mode are the recovery paths. This residual is accepted and documented.
+
+Secret chats deserve a separate note: the API filters them, the `CHAT` screen provider
+never resolves for a secret dialog, and third-party plugins cannot request them. But
+because DEX plugins share the process, the only hard guarantee is not installing
+untrusted code. Users who need secret chat isolation should disable code plugins.
+Themes are no longer a data-only safe tier; they are applied by code plugins too.
 
 A plugin file received in a secret chat is also not offered for in-place installation.
 The user must save it and install it through the file picker. The installer never stores
@@ -314,9 +362,9 @@ The catalog can publish a signed revocation list:
 - Each plugin keeps at most 300 log lines and each line is truncated to 8 KB in both
   logcat and the in-app log. Host code never logs message text, captions, phone numbers
   or other account data.
-- Safe mode disables external plugins after a boot crash loop and skips code and theme
-  plugin loading. The boot counter resets only after the first frame, not at activity
-  start.
+- Safe mode disables external plugins after a boot crash loop and skips code and script
+  plugin loading. It resets the active appearance and removes screen and slot
+  providers. The boot counter resets only after the first frame, not at activity start.
 - Developer mode, unsigned packages and unsigned catalog indexes are available only in
   debug builds; the release build hides the switch and ignores a previously stored
   preference.
@@ -428,11 +476,14 @@ These risks are accepted for v1 and must be communicated:
    chats, and can exfiltrate it. Permissions do not prevent this.
 2. The catalog review is not a formal security audit.
 3. Self-signed publisher keys can be stolen; key rotation is not available in v1.
-4. QuickJS or Android parser vulnerabilities can break the script/theme sandbox.
-5. A malicious plugin can draw deceptive UI inside its own screens.
-6. A malicious plugin can abuse network access; `network` is declarative for DEX code.
-7. Users can grant dangerous permissions or install unsigned developer packages.
-8. Upstream Telegram or Android vulnerabilities are outside this design.
+4. QuickJS or Android parser vulnerabilities can break the script sandbox.
+5. A malicious plugin can draw deceptive UI inside its own screens or imitate an
+   unprotected screen with `ui.screens`.
+6. An applied appearance is global and also tints protected surfaces; it does not give
+   a plugin access to their data.
+7. A malicious plugin can abuse network access; `network` is declarative for DEX code.
+8. Users can grant dangerous permissions or install unsigned developer packages.
+9. Upstream Telegram or Android vulnerabilities are outside this design.
 
 ## 18. Future hardening
 

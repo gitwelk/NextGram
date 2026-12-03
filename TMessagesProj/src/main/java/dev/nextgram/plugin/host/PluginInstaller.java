@@ -15,9 +15,6 @@ import java.util.zip.ZipFile;
 
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginKind;
-import dev.nextgram.plugin.theme.PluginTheme;
-import dev.nextgram.plugin.theme.PluginThemeReader;
-import dev.nextgram.plugin.theme.ThemeAssetPath;
 
 public final class PluginInstaller {
 
@@ -120,7 +117,7 @@ public final class PluginInstaller {
             plugin.builtIn = false;
             plugin.developer = request.developerMode();
             plugin.core = false;
-            plugin.pendingRestart = manifest.kind() != PluginKind.THEME;
+            plugin.pendingRestart = true;
             plugin.packagePath = new File(finalDir, "package.ngp").getAbsolutePath();
             plugin.payloadPath = new File(finalDir, "payload").getAbsolutePath();
             plugin.entryPoint = manifest.entryPoint();
@@ -280,18 +277,6 @@ public final class PluginInstaller {
                 throw new PluginFormatException("E_DEX", "Extracted code payload is invalid");
             }
         }
-        if (manifest.kind() == PluginKind.THEME) {
-            try {
-                PluginTheme theme = PluginThemeReader.fromPayload(payload, manifest.id(), manifest.name());
-                for (String asset : theme.assetPaths()) {
-                    if (!ThemeAssetPath.resolve(payload, asset).isFile()) {
-                        throw new PluginFormatException("E_PAYLOAD", "Missing theme asset: " + asset);
-                    }
-                }
-            } catch (java.io.IOException error) {
-                throw new PluginFormatException("E_PAYLOAD", "Cannot read the theme payload", error);
-            }
-        }
         if (!new File(payload, manifest.icon()).isFile()) {
             throw new PluginFormatException("E_PAYLOAD", "Extracted icon is missing");
         }
@@ -328,9 +313,7 @@ public final class PluginInstaller {
             throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
         }
         plugin.enabled = enabled;
-        plugin.pendingRestart = !plugin.builtIn()
-                && plugin.kind() != PluginKind.THEME
-                && plugin.kind() != PluginKind.SCRIPT;
+        plugin.pendingRestart = !plugin.builtIn() && plugin.kind() != PluginKind.SCRIPT;
         if (enabled) {
             plugin.crashCount = 0;
             plugin.lastError = null;

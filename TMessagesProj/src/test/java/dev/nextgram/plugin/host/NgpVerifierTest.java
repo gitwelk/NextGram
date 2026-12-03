@@ -101,10 +101,78 @@ public class NgpVerifierTest {
         }
     }
 
+    @Test
+    public void rejectsThemeKindPackage() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "theme.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", themeManifest());
+            write(output, "theme/theme.json", "{}");
+        }
+        try {
+            verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_UNSUPPORTED_KIND", exception.code());
+            assertEquals(
+                    "Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission.",
+                    exception.getMessage()
+            );
+        }
+    }
+
+    @Test
+    public void rejectsThemePayloadInCodePackage() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "theme-payload.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", minimalManifest());
+            write(output, "android/dex/classes.dex", "dex\n035\0");
+            write(output, "assets/icon.png", pngIcon());
+            write(output, "theme/theme.json", "{}");
+        }
+        try {
+            verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_FORMAT", exception.code());
+        }
+    }
+
     private static void write(ZipOutputStream output, String name, String content) throws Exception {
+        write(output, name, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void write(ZipOutputStream output, String name, byte[] content) throws Exception {
         output.putNextEntry(new ZipEntry(name));
-        output.write(content.getBytes(StandardCharsets.UTF_8));
+        output.write(content);
         output.closeEntry();
+    }
+
+    private static byte[] pngIcon() {
+        return new byte[]{
+                (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a,
+                0, 0, 0, 13, 'I', 'H', 'D', 'R',
+                0, 0, 0, 1,
+                0, 0, 0, 1
+        };
+    }
+
+    private static String themeManifest() {
+        return "{"
+                + "\"format\":\"ngp\","
+                + "\"formatVersion\":1,"
+                + "\"id\":\"dev.example.theme\","
+                + "\"name\":\"Theme\","
+                + "\"version\":\"1.0.0\","
+                + "\"versionCode\":1,"
+                + "\"kind\":\"theme\","
+                + "\"api\":1,"
+                + "\"platforms\":[\"android\"],"
+                + "\"description\":\"Theme package\","
+                + "\"author\":{\"name\":\"Example\"},"
+                + "\"license\":\"MIT\","
+                + "\"icon\":\"assets/icon.png\","
+                + "\"permissions\":[]"
+                + "}";
     }
 
     private static String minimalManifest() {

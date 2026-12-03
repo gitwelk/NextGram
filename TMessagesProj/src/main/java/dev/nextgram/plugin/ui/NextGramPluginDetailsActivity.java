@@ -27,11 +27,9 @@ import dev.nextgram.plugin.host.ContributionRegistry;
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
-import dev.nextgram.plugin.theme.MappedTheme;
-import dev.nextgram.plugin.theme.PluginTheme;
-import dev.nextgram.plugin.theme.PluginThemeRuntime;
-import dev.nextgram.plugin.theme.ThemeMapper;
+import dev.nextgram.plugin.host.PluginScreenRuntime;
 import dev.nextgram.plugin.v1.PluginKind;
+import dev.nextgram.plugin.v1.android.ScreenKey;
 
 public class NextGramPluginDetailsActivity extends UniversalFragment {
 
@@ -42,8 +40,15 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     private static final int ID_KEEP_DATA = 5;
     private static final int ID_UPDATE = 6;
     private static final int ID_OVERRIDE_REVOCATION = 7;
-    private static final int ID_THEME_PREVIEW = 8;
-    private static final int ID_THEME_APPLY = 9;
+    private static final int ID_APPEARANCE_PROVIDER = 8;
+    private static final int ID_APPEARANCE_RESET = 9;
+    private static final ScreenKey[] SCREEN_KEYS = {
+            ScreenKey.CHAT_LIST,
+            ScreenKey.CHAT,
+            ScreenKey.SETTINGS,
+            ScreenKey.PROFILE,
+            ScreenKey.MAIN_NAVIGATION
+    };
 
     private final String pluginId;
     private InstalledPlugin plugin;
@@ -91,15 +96,6 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
         }
-    }
-
-    @Override
-    public void onFragmentDestroy() {
-        PluginRuntime runtime = PluginRuntime.peek();
-        if (runtime != null) {
-            runtime.themeRuntime().stopPreview();
-        }
-        super.onFragmentDestroy();
     }
 
     @Override
@@ -201,9 +197,8 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
                 kindName(plugin)));
         items.add(UItem.asSettingsCell(ID_ENABLED + 23, "License", plugin.license()));
 
-        if (plugin.kind() == PluginKind.THEME) {
-            fillTheme(items, runtime, plugin);
-        }
+        fillAppearance(items, runtime, plugin);
+        fillScreens(items);
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsSecurity)));
         if (plugin.builtIn()) {
@@ -286,107 +281,62 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         return row;
     }
 
-    private void fillTheme(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
-        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
-        PluginTheme theme = themeRuntime.installedTheme(plugin.id());
-        boolean active = themeRuntime.isActive(plugin.id());
-        boolean previewing = plugin.id().equals(themeRuntime.previewPluginId());
-        boolean safeMode = runtime.isSafeMode();
-
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemeMetadata)));
-        if (theme == null) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeApplyFailed)));
+    private void fillAppearance(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
+        if (!plugin.id().equals(runtime.appearanceRuntime().activePluginId())) {
             return;
         }
-        items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 10, LocaleController.getString(R.string.NextGramThemeBase),
-                theme.base().value()));
-        items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 11, LocaleController.getString(R.string.NextGramThemeColors),
-                LocaleController.formatString(R.string.NextGramThemeColorsCount, theme.colors().size())));
-        items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 12, LocaleController.getString(R.string.NextGramThemeActive),
-                LocaleController.getString(active ? R.string.NextGramThemeActive : R.string.NextGramThemeInactive)));
-        if (plugin.source() != null && !plugin.source().isEmpty()) {
-            items.add(UItem.asSettingsCell(ID_THEME_PREVIEW + 13,
-                    LocaleController.getString(R.string.NextGramPluginsSource), plugin.source()));
-        }
-
-        MappedTheme mapped = ThemeMapper.map(theme);
-        items.add(UItem.asCustom(new ThemePreviewView(getContext(), mapped), LayoutHelper.WRAP_CONTENT));
-        if (!mapped.warnings().isEmpty()) {
-            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramThemeWarnings)));
-            int count = Math.min(mapped.warnings().size(), 6);
-            for (int i = 0; i < count; i++) {
-                items.add(UItem.asShadow(mapped.warnings().get(i)));
-            }
-        }
-        if (safeMode) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramThemeSafeMode)));
-        }
-        if (!active) {
-            UItem preview = UItem.asButton(
-                    ID_THEME_PREVIEW,
-                    R.drawable.msg_theme,
-                    LocaleController.getString(previewing
-                            ? R.string.NextGramThemeStopPreview
-                            : R.string.NextGramThemePreview)
-            );
-            preview.setEnabled(!safeMode);
-            items.add(preview);
-        }
-        UItem apply = UItem.asButton(
-                ID_THEME_APPLY,
-                active ? R.drawable.msg_reset : R.drawable.msg_palette,
-                LocaleController.getString(active ? R.string.NextGramThemeRevert : R.string.NextGramThemeApply)
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramAppearanceTitle)));
+        items.add(UItem.asSettingsCell(
+                ID_APPEARANCE_PROVIDER,
+                LocaleController.getString(R.string.NextGramAppearanceProvider),
+                LocaleController.getString(R.string.NextGramAppearanceActive)
+        ));
+        UItem reset = UItem.asButton(
+                ID_APPEARANCE_RESET,
+                R.drawable.msg_reset,
+                LocaleController.getString(R.string.NextGramAppearanceReset)
         );
-        apply.setEnabled(active || !safeMode);
-        items.add(apply);
+        items.add(reset);
     }
 
-    private void toggleThemePreview() {
-        PluginRuntime runtime = PluginRuntime.peek();
-        if (runtime == null || plugin == null) {
+    private void fillScreens(ArrayList<UItem> items) {
+        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+        if (screenRuntime == null) {
             return;
         }
-        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
-        if (plugin.id().equals(themeRuntime.previewPluginId())) {
-            themeRuntime.stopPreview();
-            listView.adapter.update(true);
+        ArrayList<ScreenKey> owned = new ArrayList<>();
+        for (ScreenKey key : SCREEN_KEYS) {
+            if (pluginId.equals(screenRuntime.ownerOf(key))) {
+                owned.add(key);
+            }
+        }
+        if (owned.isEmpty()) {
             return;
         }
-        PluginTheme theme = themeRuntime.installedTheme(plugin.id());
-        if (theme == null) {
-            Toast.makeText(getContext(), R.string.NextGramThemeApplyFailed, Toast.LENGTH_LONG).show();
-            return;
-        }
-        try {
-            themeRuntime.startPreview(theme);
-            listView.adapter.update(true);
-        } catch (Exception error) {
-            Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramScreensTitle)));
+        for (ScreenKey key : owned) {
+            items.add(UItem.asSettingsCell(
+                    ID_APPEARANCE_RESET + 1 + owned.indexOf(key),
+                    screenName(key),
+                    LocaleController.getString(R.string.NextGramScreensActive)
+            ));
         }
     }
 
-    private void applyTheme() {
-        PluginRuntime runtime = PluginRuntime.peek();
-        if (runtime == null || plugin == null) {
-            return;
+    private static String screenName(ScreenKey key) {
+        if (ScreenKey.CHAT_LIST.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenChatList);
         }
-        PluginThemeRuntime themeRuntime = runtime.themeRuntime();
-        if (themeRuntime.isActive(plugin.id())) {
-            themeRuntime.revert();
-            listView.adapter.update(true);
-            return;
+        if (ScreenKey.CHAT.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenChat);
         }
-        themeRuntime.apply(plugin.id(), (success, error) -> {
-            if (getContext() == null) {
-                return;
-            }
-            if (!success) {
-                Toast.makeText(getContext(),
-                        error != null ? error : LocaleController.getString(R.string.NextGramThemeApplyFailed),
-                        Toast.LENGTH_LONG).show();
-            }
-            listView.adapter.update(true);
-        });
+        if (ScreenKey.SETTINGS.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenSettings);
+        }
+        if (ScreenKey.PROFILE.equals(key)) {
+            return LocaleController.getString(R.string.NextGramScreenProfile);
+        }
+        return LocaleController.getString(R.string.NextGramScreenMainNavigation);
     }
 
     private static int countSettings(PluginRuntime runtime, String pluginId) {
@@ -425,18 +375,17 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         if (runtime == null || plugin == null) {
             return;
         }
-        if (item.id == ID_THEME_PREVIEW) {
-            toggleThemePreview();
-            return;
-        }
-        if (item.id == ID_THEME_APPLY) {
-            applyTheme();
+        if (item.id == ID_APPEARANCE_RESET) {
+            runtime.appearanceRuntime().resetIfActive(plugin.id());
+            Toast.makeText(getContext(), R.string.NextGramAppearanceResetDone, Toast.LENGTH_SHORT).show();
+            listView.adapter.update(true);
             return;
         }
         if (item.id == ID_ENABLED) {
             if (plugin.core()) {
                 return;
-            }            PluginRevocationStatus revocation = runtime.revocationStatus(plugin.id());
+            }
+            PluginRevocationStatus revocation = runtime.revocationStatus(plugin.id());
             if (revocation != null && revocation.critical()) {
                 Toast.makeText(
                         getContext(),
@@ -582,11 +531,8 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     }
 
     private String kindName(InstalledPlugin plugin) {
-        if (plugin.kind() == dev.nextgram.plugin.v1.PluginKind.SCRIPT) {
+        if (plugin.kind() == PluginKind.SCRIPT) {
             return LocaleController.getString(R.string.NextGramPluginsKindScript);
-        }
-        if (plugin.kind() == dev.nextgram.plugin.v1.PluginKind.THEME) {
-            return LocaleController.getString(R.string.NextGramPluginsKindTheme);
         }
         return LocaleController.getString(R.string.NextGramPluginsKindCode);
     }

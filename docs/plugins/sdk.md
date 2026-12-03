@@ -20,19 +20,21 @@ Available now:
 - snapshots for accounts, messages and dialogs;
 - outgoing text interceptor, wired through `SendMessagesHelper`;
 - host UI helpers: toast, dialog, confirm, clipboard;
-- `require(AppearanceHost.class)` for blur strength, avatar shape and code palettes.
+- `require(AppearanceHost.class)` for blur strength, avatar shape, code themes and
+  plugin-scoped custom colors;
+- `require(AndroidHost.class)` for screen replacement, slots and plugin-owned screens
+  from `nextgram-plugin-sdk-android`.
 
 Target only:
 
-- `contacts()`, `media()`, `notifications()`, `telegram()` and
-  `require(AndroidHost.class)`;
-- message send, edit and delete;
+- `contacts()`, `media()`, `notifications()` and `telegram()`;
+- message send, edit and delete through the core `Messages` API;
 - account switching;
-- custom Android screens and views;
 - script SDK and test kit;
 - services with host-defined default providers.
 
-The source of truth for the actual surface is `nextgram-plugin-sdk/` plus
+The source of truth for the actual surface is `nextgram-plugin-sdk/`,
+`nextgram-plugin-sdk-android/` plus
 `TMessagesProj/src/main/java/dev/nextgram/plugin/host/`.
 
 ## 1. Artifact and packages
@@ -40,13 +42,14 @@ The source of truth for the actual surface is `nextgram-plugin-sdk/` plus
 | Artifact | Contents | Status |
 | --- | --- | --- |
 | `dev.nextgram:plugin-sdk-v1` | Core contracts, data snapshots, permissions, settings spec | Available as `nextgram-plugin-sdk` |
-| `dev.nextgram:plugin-sdk-v1-android` | Android UI host, custom view/screen contracts | Planned |
+| `dev.nextgram:plugin-sdk-v1-android` | Android host, screen/slot contracts, view creation | Available as `nextgram-plugin-sdk-android` |
 | `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit rules, snapshot fixtures | Planned |
 | `@nextgram/plugin` | TypeScript types and helpers for script plugins | Planned |
 | `@nextgram/cli` | TypeScript build and `.ngp` packaging | Planned |
 
-The only repository module today is `nextgram-plugin-sdk`. The Android and test
-modules do not exist yet; do not add imports from the planned packages.
+The repository modules today are `nextgram-plugin-sdk` and
+`nextgram-plugin-sdk-android`. The test module and the TypeScript packages do not exist
+yet; do not add imports from the planned packages.
 
 Packages:
 
@@ -55,12 +58,12 @@ dev.nextgram.plugin.v1              core, platform-neutral
 dev.nextgram.plugin.v1.events       event types
 dev.nextgram.plugin.v1.services     service types
 dev.nextgram.plugin.v1.ui           declarative settings and actions
-dev.nextgram.plugin.v1.android      Android views and screens (planned)
+dev.nextgram.plugin.v1.android      Android views, screens and slots
 dev.nextgram.plugin.v1.test         test host (planned)
 ```
 
-The SDK is `compileOnly` for plugins. The host provides the classes at runtime. A
-plugin must not bundle `dev.nextgram.plugin.v1.*` classes.
+The SDK modules are `compileOnly` for plugins. The host provides the classes at runtime.
+A plugin must not bundle `dev.nextgram.plugin.v1.*` classes.
 
 Plugin builds use `compileSdk 36`, `minSdk 23`, Java 17 source and core library
 desugaring, matching the host. The Gradle plugin configures D8 with `--min-api 23`.
@@ -178,8 +181,9 @@ public interface PluginContext {
 
 The current `PluginContext` exposes `accounts()`, `chats()` and `messages()` read-only.
 `contacts()`, `media()`, `notifications()` and `telegram()` do not exist in the SDK
-yet. `require(...)` currently supports `AppearanceHost`; any other platform host throws
-`UnsupportedOperationException`. Plugin code must not call the target-only methods.
+yet. `require(...)` currently supports `AppearanceHost` and `AndroidHost`; any other
+platform host throws `UnsupportedOperationException`. Plugin code must not call the
+target-only methods.
 
 The current context is:
 
@@ -261,13 +265,15 @@ Names are stable strings exposed as constants in `Permissions`.
 
 | Permission | Risk | Grants |
 | --- | --- | --- |
-| `ui.settings` | low | Add a settings entry/screen |
-| `ui.appearance` | low | Blur strength, avatar shape and code palettes through `AppearanceHost` |
-| `ui.chat` | medium | Chat toolbar actions, message actions |
-| `ui.chatlist` | medium | Chat list actions and decorations |
-| `ui.profile` | medium | Profile actions |
-| `ui.drawer` | low | Main drawer items |
+| `ui.settings` | low | Add a settings entry/screen and the settings header slot |
+| `ui.appearance` | low | Blur strength, avatar shape, code themes and custom colors through `AppearanceHost` |
+| `ui.chat` | medium | Chat toolbar and message actions; chat slots are reserved |
+| `ui.chatlist` | medium | Chat list actions, decorations and the chat list header slot |
+| `ui.profile` | medium | Profile actions; profile slots are reserved |
+| `ui.drawer` | low | Reserved; this tree has no classic drawer |
 | `ui.composer` | medium | Attachment/composer actions |
+| `ui.screens` | high | Replace `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION` with plugin views |
+| `ui.custom_screens` | low | Open a plugin-owned full-screen view with `AndroidHost.openScreen` |
 | `messages.read` | high | Read message text, entities and metadata |
 | `messages.send` | high | Send text messages through the host API |
 | `messages.modify` | high | Edit, delete and forward messages |
@@ -301,8 +307,11 @@ plugins may use internal APIs for these areas.
 ### 6.2 Grant defaults
 
 - Low-risk UI permissions are pre-selected on the install screen and remain visible.
-- Medium, high and critical permissions are off by default.
+- Medium, high and critical permissions are off by default. `ui.screens` is high risk
+  and starts off at install.
 - `messages.background` requires a separate confirmation and is audited.
+- The kernel-owned **Allow screen replacement plugins** switch defaults on and can
+  disable all screen overlays without uninstalling plugins.
 - A plugin update that adds permissions requires a new consent. Declining cancels the
   update.
 - The user can revoke permissions later in the plugin details screen. The plugin remains
@@ -324,9 +333,10 @@ denials are shown in the plugin details.
 
 Current enforcement covers settings/message/toolbar contributions, message event
 subscription, outgoing interceptor registration, `clipboard.write`, `accounts.list`,
-`chats.read` and `messages.read`. Permissions such as `network` and `clipboard.read`
-are not enforced yet because their host methods do not exist. Do not treat the
-permission catalogue as a complete sandbox.
+`chats.read`, `messages.read`, appearance calls, screen registration and slot
+registration. Permissions such as `network` and `clipboard.read` are not enforced yet
+because their host methods do not exist. Do not treat the permission catalogue as a
+complete sandbox.
 
 ## 7. Accounts
 
@@ -351,7 +361,8 @@ public interface Accounts {
 
 Status: read-only delivered. `DialogSnapshot` and `MessageSnapshot` are used by the
 read API, message actions and events. Send, edit, delete and Telegram actions are
-target-only.
+target-only in the core `Messages` API. `ChatScreenContext.sendText` is delivered for
+text messages in a replaced chat screen.
 
 ### 8.1 Read
 
@@ -493,7 +504,7 @@ Current emission:
 | `AccountEvent` | emitted on account activation and logout |
 | `ChatOpenedEvent` | emitted when a non-secret chat becomes fully visible |
 | `ChatClosedEvent` | emitted when a non-secret chat fragment is destroyed |
-| `ThemeChangedEvent` | emitted after a saved theme apply; duplicates are suppressed |
+| `ThemeChangedEvent` | emitted after an appearance apply or reset; duplicates are suppressed |
 | `PluginStateEvent` | emitted on enable, disable and uninstall |
 | `MessageEvent` | emitted for normal received, sent, edited and deleted messages; secret, scheduled, quick-reply and welcome messages are excluded; received/deleted events are deduplicated |
 | `MessageSendFailedEvent` | emitted when a send fails; `errorCode` may be `0` when upstream has no `TL_error` |
@@ -679,25 +690,20 @@ and gives the host control over validation, theming and localization.
 Custom screens use the Android host:
 
 ```java
-public final class AdvancedScreen implements AndroidPluginScreen {
+public final class AdvancedScreen implements PluginScreen {
     @Override
-    public CharSequence title() {
-        return "Advanced";
-    }
-
-    @Override
-    public View createView(AndroidScreenContext context) {
-        LinearLayout layout = new LinearLayout(context.getContext());
-        // build framework views; host handles toolbar, insets and back
+    public View onCreateView(ScreenContext context) {
+        LinearLayout layout = new LinearLayout(context.context());
         return layout;
     }
 }
 ```
 
-`AndroidHost.openScreen(new AdvancedScreen())` opens it. The host owns the activity,
-toolbar, insets, lifecycle and back handling. The plugin returns only the content view.
-It must not assume that its view survives a configuration change; state must be saved
-in plugin storage or the view's saved state.
+`context.require(AndroidHost.class).openScreen(new AdvancedScreen())` opens it and
+requires `ui.custom_screens`. The host owns the activity, fragment, toolbar, insets,
+lifecycle and back handling. The plugin returns only the content view. It must not
+assume that its view survives a configuration change; state must be saved in plugin
+storage or the view's saved state. See [screens.md](screens.md) for the full contract.
 
 ### 11.3 Appearance
 
@@ -729,23 +735,53 @@ host.resetAvatarShape();
 Only one plugin owns the shape at a time; the last writer wins and reset affects only
 that writer.
 
-A code plugin can apply a semantic palette without a theme package:
+A code plugin can apply a complete theme, a semantic palette or a mix of both through
+`AppearanceHost`:
 
 ```java
-context.require(AppearanceHost.class).applyPalette(
+AppearanceHost host = context.require(AppearanceHost.class);
+
+host.applyTheme(
+    AppearanceTheme.builder(AppearanceTheme.Base.DARK)
+        .color(AppearancePalette.WINDOW_BACKGROUND, 0xFF141218)
+        .color(AppearancePalette.TEXT_PRIMARY, 0xFFE6E0E9)
+        .color(AppearancePalette.ACCENT, 0xFFD0BCFF)
+        .rawColor("windowBackgroundWhite", 0xFF141218)
+        .customColor("surfaceRaised", 0xFF1B1E24)
+        .build()
+);
+
+int accent = host.themeColor(AppearancePalette.ACCENT, 0xFFD0BCFF);
+int surface = host.customColor("surfaceRaised", 0xFF1B1E24);
+host.resetTheme();
+```
+
+`applyTheme` requires `ui.appearance`, is marshalled onto the main thread and returns a
+`CompletableFuture<Void>` that completes exceptionally on failure. Semantic tokens are
+validated by the builder; raw upstream keys are merged after semantic colors and
+override them; unknown raw keys are dropped with a warning. Custom colors are scoped to
+the plugin and are never written to upstream theme keys. Limits are 256 entries per map
+and 128-character keys. See [themes.md](themes.md) for the token set, raw-key rules,
+apply/reset semantics, persistence and safe mode.
+
+The legacy palette API is a compatibility wrapper over the same runtime:
+
+```java
+host.applyPalette(
     AppearancePalette.builder(AppearancePalette.Base.DARK)
         .color(AppearancePalette.WINDOW_BACKGROUND, 0xFF141218)
         .color(AppearancePalette.TEXT_PRIMARY, 0xFFE6E0E9)
         .color(AppearancePalette.ACCENT, 0xFFD0BCFF)
         .build()
 );
+
+host.resetPalette();
+boolean active = host.hasPalette();
 ```
 
-Tokens are the same semantic names as `theme/theme.json`. The host maps them through
-the theme engine. `resetPalette()` reverts to the theme that was active before the
-palette; `hasPalette()` reports whether this plugin's palette is currently applied.
-Applying a palette and applying a theme plugin are mutually exclusive: the most recent
-apply wins.
+`resetPalette()` reverts to the theme that was active before the palette;
+`hasPalette()` reports whether this plugin's palette is currently applied. There is no
+theme plugin kind: a code plugin with `ui.appearance` is the only theme provider.
 
 ### 11.4 Message actions
 
@@ -796,7 +832,8 @@ it needs a conflict policy when several plugins want the same slot.
 
 - `ChatListAction` and `DialogDecorator` add long-press actions and badges/subtitles.
 - `ProfileAction` adds overflow actions on profiles.
-- `DrawerItem` adds an entry to the main drawer.
+- `DrawerItem` adds an entry to the main drawer; this tree has no classic drawer, so the
+  item is reserved until an upstream drawer exists.
 - `ComposerAction` adds an item to the attachment panel.
 - `MessageDecorator` adds a badge, footer text or accent; the host draws it, so plugin
   code never runs during scroll or draw.
@@ -926,55 +963,78 @@ This covers small interactions that do not need a custom view. Anything larger u
 `AndroidHost.openScreen` on Android. UI calls must run on the main thread. The host
 applies the current theme and accessibility rules.
 
-Status: toast, bulletin, dialog, confirm and clipboard are implemented. Custom
-screens, `AndroidHost` and `require(...)` are not.
+Status: toast, bulletin, dialog, confirm and clipboard are implemented. Custom screens
+are available through `AndroidHost.openScreen`; appearance through `AppearanceHost`.
+`require(...)` supports both hosts.
 
 ## 16. UI host (Android)
 
-Status: planned. The interface below is not in the SDK.
+Status: delivered. The full contract is in [screens.md](screens.md); this section is the
+summary.
 
 ```java
 public interface AndroidHost extends PlatformHost {
+    Screens screens();
     Context themedContext();
-    void openScreen(AndroidPluginScreen screen);
-    void showDialog(DialogSpec spec, AndroidViewFactory content);
-    void showBottomSheet(BottomSheetSpec spec);
-    void copyToClipboard(CharSequence text);
-    void shareText(CharSequence text);
+    void openScreen(PluginScreen screen);
+}
+
+public interface Screens {
+    Registration replace(ScreenKey key, PluginScreenFactory factory);
+    Registration addSlot(SlotKey key, SlotContribution contribution);
+    boolean isReplaced(ScreenKey key);
 }
 ```
 
-- `themedContext()` returns a context with the current Telegram theme and density. It
-  is valid only while the app is in the foreground; do not cache it.
-- `openScreen` hosts the view inside a `BaseFragment` owned by the kernel. The plugin
-  does not control the action bar, insets, transitions or back stack.
-- `showDialog` and `showBottomSheet` use host-styled components. Custom content is a
-  `View` built with framework widgets.
-- The Android host exposes a small set of host-styled components (header, settings
-  cell, switch row, button, avatar, badge) so custom screens match Telegram without
-  copying internal classes. The set is additive and documented with the SDK.
-- The host owns accessibility. Plugins must set content descriptions on custom views.
+- `themedContext()` returns a context with the current Telegram theme, density and
+  layout direction. It is valid only while the app is in the foreground; do not cache
+  it across screens.
+- `screens().replace` requires `ui.screens` and accepts exactly `ScreenKey.CHAT_LIST`,
+  `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION`.
+- `screens().addSlot` requires the slot permission: `ui.chatlist` for
+  `SlotKey.CHAT_LIST_HEADER` and `ui.settings` for `SlotKey.SETTINGS_HEADER`.
+- `openScreen` requires `ui.custom_screens` and presents a host-owned full-screen
+  fragment. The plugin does not control the action bar, insets, transitions or back
+  stack. `ScreenContext.screenKey()` is `null` for this screen.
+- The host keeps the stock fragment and adds an opaque overlay. The stock screen,
+  lifecycle and navigation stack remain intact; the stock screen keeps running
+  underneath the plugin view.
+- `MAIN_NAVIGATION` covers only the tab bar. There is no drawer key in this tree.
+- The host owns accessibility. Plugins must set content descriptions on interactive
+  views and use `sp` for text.
 - The host may recreate views after configuration changes. Plugin state belongs in
   storage or the view's saved state.
+- Protected surfaces never receive plugin views or screen contexts: login, passcode,
+  payments, secret chats, installer, consent, safe mode, plugin manager and calls.
+  `SharedConfig.appLocked` and inactive accounts also resolve to stock.
+- The kernel-owned **Allow screen replacement plugins** switch defaults on and restores
+  stock screens without uninstalling plugins.
 
-`AndroidPluginScreen`:
+`PluginScreen` and its lifecycle:
 
 ```java
-public interface AndroidPluginScreen {
-    CharSequence title();
-    View createView(AndroidScreenContext context);
+public interface PluginScreen {
+    View onCreateView(ScreenContext context);
     default void onResume() {}
     default void onPause() {}
+    default void onDestroyView() {}
     default boolean onBackPressed() { return false; }
-    default void onDestroy() {}
+    default void onThemeChanged() {}
 }
 ```
 
-`AndroidScreenContext` provides `Context`, `PluginContext`, `finish()`,
-`setTitle(CharSequence)`, `invalidateToolbar()` and `ui()`.
+The five screen contexts add host data and actions on top of `ScreenContext`:
 
-No plugin may call `Activity.setContentView`, register its own activity, or add a view
-to the Telegram window outside the provided host.
+| Context | Adds |
+| --- | --- |
+| `ChatListScreenContext` | `chats`, `openChat`, `openSettings`, `openProfile`, `openMainNavigation` |
+| `ChatScreenContext` | `dialogId`, `chats`, `messages`, `openProfile`, `sendText`, `close` |
+| `SettingsScreenContext` | `openNextGramSettings` |
+| `ProfileScreenContext` | `userId`, `title`, `chats`, `openChat` |
+| `MainNavigationScreenContext` | `currentTab`, `selectTab`, `openChatList`, `openSettings`, `openProfile` |
+
+No plugin may call `Activity.setContentView`, register its own activity, provide a
+`BaseFragment`, or add a view to the Telegram window outside the provided host.
 
 ## 17. Script SDK
 
@@ -1050,6 +1110,7 @@ with esbuild to a single IIFE, checks the manifest, and signs the package.
 | Lifecycle callbacks | main |
 | UI contribution visibility and click handlers | main |
 | Settings build/onChanged | main |
+| `PluginScreenFactory` and `PluginScreen` lifecycle | main |
 | Events | plugin serial background executor |
 | Interceptors | operation thread (often main) |
 | Storage API | any thread; `commit()` not on main for large writes |
@@ -1063,6 +1124,14 @@ It does not silently marshal, because silent marshalling hides performance probl
 
 - The API major version is part of the package: `dev.nextgram.plugin.v1`.
 - v1 is frozen after the first public release. Breaking changes require `v2`.
+- The appearance and screen API is a pre-release hard break. `formatVersion` and `api`
+  stay `1`, but `PluginKind.THEME` and `kind: "theme"` are removed. A plugin that
+  references either must be rebuilt against the current SDK. Existing code plugins that
+  call `AppearanceHost.applyPalette`, `resetPalette`, `hasPalette`, `setBlurStrength` or
+  `setAvatarShape` remain compatible; `dev.nextgram.betterblur` 1.0.1 loads without a
+  rebuild.
+- `nextgram-plugin-sdk-android` is additive. A plugin that does not import
+  `dev.nextgram.plugin.v1.android` sees no change.
 - Additive changes are allowed:
   - new interfaces;
   - new event types;
@@ -1099,7 +1168,7 @@ Status: planned. Only the host verifier/installer JVM tests exist today.
 
 - `FakePluginContext` with in-memory storage, a manual scheduler, fake accounts, fake
   chats/messages and a recording UI;
-- `FakeAndroidHost` that records screens, dialogs and toasts;
+- `FakeAndroidHost` that records `openScreen` calls and screen/slot registrations;
 - JUnit 5 extensions for lifecycle and permission tests;
 - manifest fixtures for verifier tests;
 - a `PluginContractTest` that checks the entry point, no-arg constructor and lifecycle.
@@ -1156,3 +1225,8 @@ public final class HelloPlugin extends AbstractNextGramPlugin {
 The corresponding package contains `plugin.json`, `android/dex/classes.dex`,
 `assets/icon.png` and the signature files. The full example manifest is in
 [examples/hello-plugin/plugin.json](examples/hello-plugin/plugin.json).
+
+That manifest declares `ui.settings`, `ui.chat` and `messages.read`. Add
+`ui.appearance` to apply a theme through `AppearanceHost`, or `ui.screens` to replace a
+screen through `Screens`. Appearance has no package payload and no theme manifest field;
+see [themes.md](themes.md) and [screens.md](screens.md).

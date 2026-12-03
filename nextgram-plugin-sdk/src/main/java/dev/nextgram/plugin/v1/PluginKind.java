@@ -2,8 +2,7 @@ package dev.nextgram.plugin.v1;
 
 public enum PluginKind {
     CODE("code"),
-    SCRIPT("script"),
-    THEME("theme");
+    SCRIPT("script");
 
     private final String manifestValue;
 

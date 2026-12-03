@@ -15,6 +15,8 @@ public final class Permissions {
     public static final String UI_PROFILE = "ui.profile";
     public static final String UI_DRAWER = "ui.drawer";
     public static final String UI_COMPOSER = "ui.composer";
+    public static final String UI_SCREENS = "ui.screens";
+    public static final String UI_CUSTOM_SCREENS = "ui.custom_screens";
     public static final String MESSAGES_READ = "messages.read";
     public static final String MESSAGES_SEND = "messages.send";
     public static final String MESSAGES_MODIFY = "messages.modify";
@@ -54,6 +56,8 @@ public final class Permissions {
         risks.put(UI_PROFILE, Risk.MEDIUM);
         risks.put(UI_DRAWER, Risk.LOW);
         risks.put(UI_COMPOSER, Risk.MEDIUM);
+        risks.put(UI_SCREENS, Risk.HIGH);
+        risks.put(UI_CUSTOM_SCREENS, Risk.LOW);
         risks.put(MESSAGES_READ, Risk.HIGH);
         risks.put(MESSAGES_SEND, Risk.HIGH);
         risks.put(MESSAGES_MODIFY, Risk.HIGH);

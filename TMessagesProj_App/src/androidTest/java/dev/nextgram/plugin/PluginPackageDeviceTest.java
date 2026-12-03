@@ -2,7 +2,6 @@ package dev.nextgram.plugin;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 
@@ -19,10 +18,6 @@ import java.io.OutputStream;
 
 import dev.nextgram.plugin.host.NgpVerifier;
 import dev.nextgram.plugin.host.VerifiedPackage;
-import dev.nextgram.plugin.theme.MappedTheme;
-import dev.nextgram.plugin.theme.PluginTheme;
-import dev.nextgram.plugin.theme.PluginThemeReader;
-import dev.nextgram.plugin.theme.ThemeMapper;
 import dev.nextgram.plugin.v1.PluginKind;
 
 @RunWith(AndroidJUnit4.class)
@@ -36,24 +31,8 @@ public class PluginPackageDeviceTest {
         assertEquals("dev.example.hello", verified.manifest().id());
         assertEquals(PluginKind.CODE, verified.manifest().kind());
         assertFalse(verified.unsigned());
-        assertTrue(verified.sha256().length() == 64);
-        assertTrue(verified.fingerprint().length() == 64);
-    }
-
-    @Test
-    public void verifiesSignedThemePackage() throws Exception {
-        VerifiedPackage verified = verify("midnight.ngp");
-        assertEquals("dev.example.midnight", verified.manifest().id());
-        assertEquals(PluginKind.THEME, verified.manifest().kind());
-        assertFalse(verified.unsigned());
-
-        PluginTheme theme = PluginThemeReader.fromPackage(
-                verified.file(), verified.manifest().id(), verified.manifest().name());
-        MappedTheme mapped = ThemeMapper.map(theme);
-        assertEquals(25, theme.colors().size());
-        assertTrue(mapped.colors().size() > theme.colors().size());
-        assertTrue(mapped.warnings().isEmpty());
-        assertEquals("#FF2B5CFF", mapped.color("chat_outBubble"));
+        assertEquals(64, verified.sha256().length());
+        assertEquals(64, verified.fingerprint().length());
     }
 
     private static VerifiedPackage verify(String asset) throws Exception {

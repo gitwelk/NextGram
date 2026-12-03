@@ -1,0 +1,28 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.example.appearance",
+  "name": "Appearance Demo",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "code",
+  "api": 1,
+  "minHost": ">=13.4.0",
+  "platforms": [
+    "android"
+  ],
+  "entrypoints": {
+    "android": "dev.example.appearance.AppearanceDemoPlugin"
+  },
+  "description": "A code plugin that applies semantic, upstream and custom colors.",
+  "author": {
+    "name": "Example Author",
+    "telegram": "@example"
+  },
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/icon.png",
+  "permissions": [
+    "ui.appearance"
+  ],
+  "dependencies": []
+}

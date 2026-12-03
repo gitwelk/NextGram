@@ -44,7 +44,7 @@
       "minimum": 1
     },
     "kind": {
-      "enum": ["code", "script", "theme"]
+      "enum": ["code", "script"]
     },
     "api": {
       "const": 1
@@ -222,9 +222,6 @@
     },
     "script": {
       "const": "script/main.js"
-    },
-    "theme": {
-      "const": "theme/theme.json"
     }
   },
   "allOf": [
@@ -241,7 +238,6 @@
         "required": ["entrypoints"],
         "properties": {
           "script": false,
-          "theme": false,
           "platforms": {
             "type": "array",
             "items": {
@@ -263,29 +259,7 @@
       "then": {
         "required": ["script"],
         "properties": {
-          "entrypoints": false,
-          "theme": false
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "theme"
-          }
-        },
-        "required": ["kind"]
-      },
-      "then": {
-        "required": ["theme"],
-        "properties": {
-          "entrypoints": false,
-          "script": false,
-          "permissions": {
-            "type": "array",
-            "maxItems": 0
-          }
+          "entrypoints": false
         }
       }
     },
@@ -354,11 +328,14 @@
     "permission": {
       "enum": [
         "ui.settings",
+        "ui.appearance",
         "ui.chat",
         "ui.chatlist",
         "ui.profile",
         "ui.drawer",
         "ui.composer",
+        "ui.screens",
+        "ui.custom_screens",
         "messages.read",
         "messages.send",
         "messages.modify",

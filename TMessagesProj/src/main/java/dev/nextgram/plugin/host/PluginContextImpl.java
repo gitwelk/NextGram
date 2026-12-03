@@ -33,6 +33,7 @@ import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.ServiceKey;
 import dev.nextgram.plugin.v1.Services;
 import dev.nextgram.plugin.v1.Subscription;
+import dev.nextgram.plugin.v1.android.AndroidHost;
 import dev.nextgram.plugin.v1.events.MessageEvent;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
@@ -57,6 +58,7 @@ final class PluginContextImpl implements PluginContext {
     private final HostInfo hostInfo;
     private final Services services;
     private final AppearanceHost appearance;
+    private final AndroidHost androidHost;
 
     PluginContextImpl(
             PluginRuntime runtime,
@@ -90,6 +92,7 @@ final class PluginContextImpl implements PluginContext {
                 .build();
         this.hostInfo = readHostInfo(appContext);
         this.appearance = new AppearanceHostImpl(runtime, descriptor.id(), permissions);
+        this.androidHost = new AndroidHostImpl(runtime, this, permissions);
         this.services = new Services() {
             @Override
             public <T> Registration register(ServiceKey<T> key, T provider) {
@@ -200,6 +203,9 @@ final class PluginContextImpl implements PluginContext {
     public <T extends PlatformHost> T require(Class<T> type) {
         if (type == AppearanceHost.class) {
             return type.cast(appearance);
+        }
+        if (type == AndroidHost.class) {
+            return type.cast(androidHost);
         }
         throw new UnsupportedOperationException("Platform host is not available: " + type.getName());
     }

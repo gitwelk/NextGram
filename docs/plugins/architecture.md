@@ -26,7 +26,7 @@ Telegram code is modified only at named seams.
                                 │ one-way
 ┌───────────────────────────────▼────────────────────────────────────┐
 │ Seams (dev.nextgram.plugin.host.*, dev.nextgram.plugin.ui.*)       │
-│   snapshot mapping, boolean fast paths, menu/UI adapters           │
+│   snapshot mapping, boolean fast paths, menu/UI/screen adapters     │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
 ┌───────────────────────────────▼────────────────────────────────────┐
@@ -43,7 +43,7 @@ Telegram code is modified only at named seams.
                 │ implements
 ┌───────────────┴─────────────────┐
 │ External .ngp plugins           │
-│ DEX, QuickJS or theme payload   │
+│ DEX or QuickJS payload          │
 └─────────────────────────────────┘
 ```
 
@@ -82,6 +82,7 @@ The kernel is always present and is not a plugin. It owns:
 - Dependency resolution and load order.
 - Permission grants and host API guards.
 - Contribution registries (settings, menus, toolbar, decorators).
+- Appearance runtime and screen/slot overlay registries.
 - Event bus and interceptor chains.
 - Service registry.
 - Plugin storage, logging and scheduling.
@@ -103,10 +104,10 @@ tools, translators or themes as features, the boundary is wrong.
 | --- | --- | --- | --- |
 | `code` | `android/dex/classes.dex` | Kotlin/Java, DEX | Trusted code, signed, not sandboxed |
 | `script` | `script/main.js` | TypeScript/JavaScript | Sandboxed QuickJS context |
-| `theme` | `theme/theme.json` + assets | None | Data only |
 
-A package has exactly one kind. A code plugin can provide a theme through the theme
-service, but a theme package cannot execute code.
+Each package has exactly one payload. A code plugin can apply a theme through the
+appearance API; a script cannot create views or replace screens. Theme packages and the
+removed theme payload no longer exist.
 
 ### 4.2 Origin
 
@@ -145,7 +146,7 @@ Application.onCreate
     ├─ resolve dependencies and validate enabled external plugins
     ├─ create class loaders / QuickJS contexts
     ├─ call onLoad for every plugin in dependency order
-    ├─ resolve the active theme provider and prepare its tokens
+    ├─ restore the active appearance and screen registrations
     └─ schedule startup performance checkpoint
 
 LaunchActivity.onCreate
@@ -223,8 +224,9 @@ Rules:
 - `onUnload` is best effort. Persistent state must be written before it.
 - Enabling, disabling or updating an external code plugin takes effect after a process
   restart in v1. Disabling unregisters contributions immediately, but the class loader
-  stays until the process dies. Built-in plugins toggle live and themes apply without a
-  restart.
+  stays until the process dies. Built-in plugins toggle live. Appearance and screen
+  providers are removed on disable, uninstall, revocation and safe mode; the previous
+  theme is restored without a restart.
 
 ## 7. Class loading (code plugins)
 
@@ -316,8 +318,8 @@ feature, not a plugin feature.
 ## 8. Script runtime
 
 Script plugins exist for small integrations that do not need native UI or deep access.
-The runtime is scheduled for Phase 3, after the code/installer/theme core; the package
-format reserves `kind: "script"` from day one.
+The runtime is scheduled for Phase 3, after the code/installer/appearance core; the
+package format reserves `kind: "script"` from day one.
 
 - Source is TypeScript, compiled at build time to one JavaScript bundle. The app does
   not ship a TypeScript compiler.
@@ -338,25 +340,70 @@ format reserves `kind: "script"` from day one.
 The script runtime is a separate implementation of the same contribution and event
 contracts. It is not a second plugin system.
 
-## 9. Theme runtime
+## 9. Appearance and screen runtime
 
-Theme plugins contain no code:
+### 9.1 Appearance
 
-- `theme/theme.json` declares a base theme, color tokens, optional wallpaper, fonts
-  and icon overrides.
-- The host validates token names and values, loads assets through a bounded loader and
-  applies the theme through the existing Telegram theme system.
-- Themes apply without a restart. The previous theme can be restored from the theme
-  preview screen.
-- Unknown tokens are ignored with a warning, so newer theme packages do not break
-  older clients.
-- Theme packages may not contain executable files, XML vector drawables, SVG or fonts
-  larger than the configured limit.
+Appearance is a code-plugin capability, not a package kind:
+
+- A code plugin declares `ui.appearance` and applies an `AppearanceTheme` through
+  `AppearanceHost`.
+- The builder carries a `LIGHT`, `DARK` or `AMOLED` base, semantic
+  `AppearancePalette` tokens, raw upstream `Theme.key_*` values and plugin-scoped custom
+  colors.
+- `AppearanceRuntime` replaces the old theme runtime. It validates the maps, writes an
+  `.attheme` file into the app cache, applies it through `Theme.applyThemeFile`, and
+  stores the active plugin id, the previous theme key and the custom colors.
+- The previous theme is restored on reset, disable, uninstall, critical revocation,
+  safe mode or a failed apply. A failed apply leaves the previous theme intact and
+  completes the plugin future exceptionally.
+- Only one provider is active. The most recent successful apply wins.
+- Raw keys are merged after semantic tokens and override them. Unknown raw keys are
+  ignored with a warning. Custom colors never touch upstream `Theme` keys.
+- There is no `theme/theme.json`, no theme parser, no preview and no theme catalog.
+
+### 9.2 Screen overlay
+
+The screen contract is a host-owned overlay, not a plugin fragment:
+
+- A code plugin declares `ui.screens` and registers a `PluginScreenFactory` for one of
+  the five keys: `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE`, `MAIN_NAVIGATION`.
+- `PluginScreenRegistry` keeps a per-key stack. The top provider wins; removing it
+  restores the previous provider; removing all restores stock.
+- `BaseFragment.performCreateView` calls `PluginScreenSeams.attach` after the stock
+  view is created. With no provider, the seam is one boolean check and allocates
+  nothing.
+- With a provider, `PluginScreenOverlay` adds an opaque `FrameLayout` with
+  `MATCH_PARENT` as the last child of the stock root. The stock fragment,
+  `fragmentView` identity, parent and navigation stack are unchanged.
+- `MainTabsActivity.createView` has the one extra seam for `MAIN_NAVIGATION`. It covers
+  the bottom tab bar only; the page content remains stock. There is no drawer key.
+- `BaseFragment.onResume`, `onPause`, `onFragmentDestroy` and `onBackPressed` drive the
+  plugin lifecycle. `onBackPressed` is offered to the plugin first.
+- Screen contexts expose permission-checked `Chats` and `Messages`, navigation,
+  insets, density, font scale and appearance access. `ChatScreenContext.sendText`
+  requires `messages.send` and rejects secret chats.
+- `AndroidHost.openScreen` presents a host-owned full-screen fragment for a
+  plugin-owned screen. It requires `ui.custom_screens`; the context has a null
+  `screenKey`.
+- Slots `CHAT_LIST_HEADER` and `SETTINGS_HEADER` are host insertion points, not screen
+  replacements. They require `ui.chatlist` and `ui.settings`.
+- `PluginScreenRegistry` resolves no provider when the app is locked, no account is
+  active, the surface is protected, or the plugin lacks the permission.
+- The kernel-owned **Allow screen replacement plugins** switch disables all overlays
+  and slots without uninstalling plugins. Safe mode unloads external plugins and clears
+  appearance and screen state.
+- The stock screen keeps running under the overlay. The trade-off buys navigation,
+  lifecycle and upstream stability; detaching stock children is a future optimization.
+
+The public contract is documented in [screens.md](screens.md); the appearance contract
+is in [themes.md](themes.md).
 
 ## 10. Contributions
 
 Contributions are declarative items the host renders. Registration returns a handle
-that is removed on disable/unload.
+that is removed on disable/unload. Screen replacement and slots are separate view
+surfaces; they are not declarative descriptors.
 
 | Contribution | Where it appears | v1 |
 | --- | --- | --- |
@@ -366,16 +413,19 @@ that is removed on disable/unload.
 | `MessageAction` | Message overflow menu | Yes |
 | `ChatListAction` | Chat long-press menu | Phase 2 |
 | `ProfileAction` | Profile overflow menu | Phase 2 |
-| `DrawerItem` | Main drawer | Phase 2 |
+| `DrawerItem` | Main drawer | Reserved; no drawer in this tree |
 | `ComposerAction` | Attachment panel | Phase 2 |
 | `MessageDecorator` | Message bubble badge/footer | Phase 2, experimental |
 | `DialogDecorator` | Chat list badge/subtitle | Phase 2, experimental |
-| `ThemeProvider` | Active theme | Yes (theme kind) |
+| Screen replacement | Five host screens | Yes (`ui.screens`) |
+| Slots | Chat list/settings header | Yes (`ui.chatlist`, `ui.settings`) |
 
 Rules:
 
-- Contributions are descriptors, not raw views. The host owns layout, theme, insets,
-  accessibility and RTL.
+- Declarative contributions are descriptors, not raw views. The host owns layout, theme,
+  insets, accessibility and RTL.
+- Screen replacements and slots are raw framework views hosted inside an opaque overlay
+  or a host insertion point. The host still owns lifecycle, navigation and insets.
 - A contribution has a stable ID within its plugin. Duplicate IDs are rejected.
 - Visibility predicates run only when the containing surface is built, never during
   scroll or draw.
@@ -490,6 +540,7 @@ Safe mode triggers:
 Safe mode:
 
 - disables all external plugins;
+- resets the active appearance and removes screen/slot providers;
 - keeps system plugins and core UI working;
 - shows the last crash summary and the plugin that caused it;
 - lets the user re-enable plugins one by one;
@@ -538,15 +589,18 @@ adapter, not feature logic.
 | `SendMessagesHelper` | `OutgoingMessageSeam` | Outgoing interceptor |
 | `MessagesController` | `PluginMessageEvents` | Message events |
 | `UserConfig` | `PluginAccountEvents` | Account activation events |
-| `Theme` | `PluginThemeEvents` | Theme change events |
+| `Theme` | `PluginThemeEvents` | Appearance and theme change events |
+| `BaseFragment` | `PluginScreenSeams` | Screen overlay attach, lifecycle, back, fast path |
+| `MainTabsActivity` | `PluginScreenSeams` | Main navigation tab-bar overlay |
 | `NotificationsController` | `NotificationSeams` | Notification interceptor (phase 2) |
 | `DialogsActivity` / `ChatsAdapter` | `ChatListSeams` | Chat list actions/decorators (phase 2) |
 | `ProfileActivity` | `ProfileSeams` | Profile actions (phase 2) |
-| `PasscodeActivity`, `LoginActivity`, `PaymentFormActivity`, secret chat UI | none | Protected surfaces |
+| `PasscodeActivity`, `LoginActivity`, `PaymentFormActivity`, secret chat UI | none | Protected surfaces, never resolve a plugin screen |
 
 Seam rules:
 
 - The first line is a static `if (!PluginRuntime.hasX()) return;` check.
+- The screen seam is one boolean fast path before any mapping or allocation.
 - The seam maps upstream objects to immutable snapshots in the same package; SDK
   never sees `TLRPC` or `MessageObject`.
 - The seam catches all plugin exceptions through `PluginGuard`.
@@ -583,7 +637,7 @@ without changing the plugin API.
 The first migration targets:
 
 1. NextGram settings screen and plugin manager entry.
-2. Theme manager and `.attheme` import.
+2. Appearance reset and `.attheme` import.
 3. Privacy and chat utility toggles that currently live as direct code.
 4. Translation and other replaceable services.
 
@@ -634,9 +688,13 @@ a new package format.
 - The kernel and its recovery path.
 - Authentication, MTProto, storage, crypto, calls, media decoding.
 - Android components: activities, services, receivers, providers.
-- The plugin installer and permission consent UI.
+- The plugin installer, permission consent UI and catalog trust UI.
 - Secret chats, passcode, payments and Telegram Passport.
+- The plugin manager and safe mode.
 - Native libraries.
+- Theme packages: themes are a code-plugin capability through `ui.appearance`.
+- Plugin-owned `BaseFragment` classes, routes or navigation stacks.
+- Script and desktop screen replacement.
 
 Anything in this list can still call plugin services, but cannot be replaced by a
 plugin in v1.
@@ -647,9 +705,14 @@ plugin in v1.
 2. A broken plugin must never prevent the app from starting twice in a row.
 3. A plugin update cannot change its signing key silently.
 4. No plugin code runs in a protected surface.
-5. The no-plugin path is byte-for-byte the upstream behavior at the seam level.
+5. The no-plugin path is unchanged from upstream behavior at the seam level; the screen
+   seam allocates nothing when no provider exists.
 6. The public SDK never exposes upstream objects.
 7. Every SDK breaking change requires a new API major version.
 8. A plugin cannot declare an Android component.
 9. A plugin cannot add native code.
-10. Secret chat content never reaches a third-party plugin.
+10. Secret chats never reach third-party plugin views, contexts, events or actions.
+11. Missing, disabled, revoked or unloaded plugins cannot keep a theme or a screen.
+12. The previous theme is restored on reset, disable, uninstall, revocation and safe
+    mode.
+13. The stock screen remains the fallback for every screen key and every failure.

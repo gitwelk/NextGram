@@ -22,16 +22,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import dev.nextgram.plugin.appearance.AppearanceRuntime;
 import dev.nextgram.plugin.repository.RepositoryEndpoints;
 import dev.nextgram.plugin.v1.AppEvent;
 import dev.nextgram.plugin.v1.Event;
 import dev.nextgram.plugin.v1.NextGramPlugin;
+import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginKind;
 import dev.nextgram.plugin.v1.events.AccountEvent;
 import dev.nextgram.plugin.v1.events.AppLifecycleEvent;
 import dev.nextgram.plugin.v1.events.PluginStateEvent;
-import dev.nextgram.plugin.theme.PluginThemeRuntime;
 
 public final class PluginRuntime {
 
@@ -51,7 +52,7 @@ public final class PluginRuntime {
     private final PluginRegistry registry;
     private final PluginInstaller installer;
     private final PluginRevocationStore revocationStore;
-    private final PluginThemeRuntime themeRuntime;
+    private final AppearanceRuntime appearanceRuntime;
     private final ContributionRegistry contributionRegistry = new ContributionRegistry();
     private final EventBus eventBus = new EventBus();
     private final ServiceRegistry serviceRegistry = new ServiceRegistry();
@@ -81,7 +82,7 @@ public final class PluginRuntime {
         this.installer = new PluginInstaller(pluginsRoot, dataRoot, registry);
         this.revocationStore = new PluginRevocationStore(new File(pluginsRoot, "revocations.json"));
         this.safeMode = prefs.getBoolean(KEY_SAFE_MODE, false);
-        this.themeRuntime = new PluginThemeRuntime(this, appContext);
+        this.appearanceRuntime = new AppearanceRuntime(this, appContext);
         ensureBuiltIns();
     }
 
@@ -165,15 +166,13 @@ public final class PluginRuntime {
 
     private void loadAndStart() {
         loadAll();
+        appearanceRuntime.onBoot();
         bootFinished = true;
         dispatchAppEvent(AppEvent.Type.START);
         if (lifecycleGate.enterStarted()) {
             notifyPluginStart();
         }
         PluginAccountEvents.publishActiveAccounts(this);
-        if (safeMode) {
-            themeRuntime.onSafeModeEnabled();
-        }
     }
 
     public void onFirstFrame() {
@@ -242,7 +241,7 @@ public final class PluginRuntime {
                     Log.e("ngp/" + plugin.id(), "Cannot persist the revocation state", error);
                 }
             }
-            themeRuntime.onPluginDisabled(plugin.id());
+            appearanceRuntime.onPluginDisabled(plugin.id());
             Log.w("ngp/" + plugin.id(), "Disabled by revocation: " + status.revocation().reason());
         }
     }
@@ -287,7 +286,7 @@ public final class PluginRuntime {
                     Log.e("ngp/" + plugin.id(), "Cannot persist the revocation state", error);
                 }
             }
-            themeRuntime.onPluginDisabled(plugin.id());
+            appearanceRuntime.onPluginDisabled(plugin.id());
             Log.w("ngp/" + plugin.id(), "Disabled by revocation: " + status.revocation().reason());
         }
     }
@@ -439,6 +438,7 @@ public final class PluginRuntime {
             eventBus.removeAll(pluginId);
             interceptors.removeAll(pluginId);
             serviceRegistry.removeAll(pluginId);
+            PluginScreenRuntime.onPluginUnloaded(pluginId);
             return;
         }
         PluginGuard.call(pluginId, "onUnload", () -> loadedPlugin.plugin.onUnload());
@@ -449,6 +449,7 @@ public final class PluginRuntime {
         serviceRegistry.removeAll(pluginId);
         BlurIntensity.reset(pluginId);
         AvatarShape.reset(pluginId);
+        PluginScreenRuntime.onPluginUnloaded(pluginId);
     }
 
     public void shutdown() {
@@ -516,6 +517,10 @@ public final class PluginRuntime {
         if (loadedPlugin != null) {
             loadedPlugin.context.onPermissionRevoked(permission);
         }
+        if (Permissions.UI_APPEARANCE.equals(permission)) {
+            appearanceRuntime.onPluginDisabled(pluginId);
+        }
+        PluginScreenRuntime.onPermissionsChanged();
         InstalledPlugin descriptor = registry.get(pluginId);
         if (descriptor != null) {
             Set<String> grants = new LinkedHashSet<>(descriptor.granted());
@@ -537,6 +542,7 @@ public final class PluginRuntime {
         if (updated != null && updated.crashCount() >= 3) {
             try {
                 installer.setEnabled(pluginId, false);
+                appearanceRuntime.onPluginDisabled(pluginId);
                 unload(pluginId);
             } catch (Exception ignored) {
             }
@@ -633,7 +639,7 @@ public final class PluginRuntime {
             throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
         }
         if (!enabled) {
-            themeRuntime.onPluginDisabled(pluginId);
+            appearanceRuntime.onPluginDisabled(pluginId);
         }
         unloadIfDisabling(pluginId, enabled);
         installer.setEnabled(pluginId, enabled);
@@ -670,7 +676,7 @@ public final class PluginRuntime {
         if (plugin != null && plugin.builtIn()) {
             throw new PluginFormatException("E_PERMISSION", "Built-in plugins cannot be uninstalled");
         }
-        themeRuntime.onPluginUninstalled(pluginId);
+        appearanceRuntime.onPluginUninstalled(pluginId);
         unload(pluginId);
         installer.uninstall(pluginId, keepData);
         publish(new PluginStateEvent(pluginId, false, System.currentTimeMillis()));
@@ -684,6 +690,7 @@ public final class PluginRuntime {
                 onPermissionRevoked(pluginId, permission);
             }
         }
+        PluginScreenRuntime.onPermissionsChanged();
     }
 
     public List<InstalledPlugin> installedPlugins() {
@@ -742,7 +749,7 @@ public final class PluginRuntime {
             }
             BlurIntensity.resetAll();
             AvatarShape.resetAll();
-            themeRuntime.onSafeModeEnabled();
+            appearanceRuntime.onSafeModeEnabled();
         }
     }
 
@@ -793,6 +800,7 @@ public final class PluginRuntime {
             for (String id : loadedIds()) {
                 InstalledPlugin plugin = registry.get(id);
                 if (plugin != null && !plugin.builtIn()) {
+                    appearanceRuntime.onPluginDisabled(id);
                     unload(id);
                 }
             }
@@ -815,8 +823,8 @@ public final class PluginRuntime {
         return registry;
     }
 
-    public PluginThemeRuntime themeRuntime() {
-        return themeRuntime;
+    public AppearanceRuntime appearanceRuntime() {
+        return appearanceRuntime;
     }
 
     public ContributionRegistry contributionRegistry() {

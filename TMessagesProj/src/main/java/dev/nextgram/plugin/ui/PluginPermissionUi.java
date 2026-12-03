@@ -18,6 +18,8 @@ public final class PluginPermissionUi {
             case Permissions.UI_PROFILE: return R.string.NextGramPluginPermissionUiProfile;
             case Permissions.UI_DRAWER: return R.string.NextGramPluginPermissionUiDrawer;
             case Permissions.UI_COMPOSER: return R.string.NextGramPluginPermissionUiComposer;
+            case Permissions.UI_SCREENS: return R.string.NextGramPluginPermissionUiScreens;
+            case Permissions.UI_CUSTOM_SCREENS: return R.string.NextGramPluginPermissionUiCustomScreens;
             case Permissions.MESSAGES_READ: return R.string.NextGramPluginPermissionMessagesRead;
             case Permissions.MESSAGES_SEND: return R.string.NextGramPluginPermissionMessagesSend;
             case Permissions.MESSAGES_MODIFY: return R.string.NextGramPluginPermissionMessagesModify;
@@ -50,6 +52,8 @@ public final class PluginPermissionUi {
             case Permissions.UI_PROFILE: return R.string.NextGramPluginPermissionUiProfileDesc;
             case Permissions.UI_DRAWER: return R.string.NextGramPluginPermissionUiDrawerDesc;
             case Permissions.UI_COMPOSER: return R.string.NextGramPluginPermissionUiComposerDesc;
+            case Permissions.UI_SCREENS: return R.string.NextGramPluginPermissionUiScreensDesc;
+            case Permissions.UI_CUSTOM_SCREENS: return R.string.NextGramPluginPermissionUiCustomScreensDesc;
             case Permissions.MESSAGES_READ: return R.string.NextGramPluginPermissionMessagesReadDesc;
             case Permissions.MESSAGES_SEND: return R.string.NextGramPluginPermissionMessagesSendDesc;
             case Permissions.MESSAGES_MODIFY: return R.string.NextGramPluginPermissionMessagesModifyDesc;

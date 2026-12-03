@@ -1,0 +1,29 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.example.screens",
+  "name": "Screen Demo",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "code",
+  "api": 1,
+  "minHost": ">=13.4.0",
+  "platforms": [
+    "android"
+  ],
+  "entrypoints": {
+    "android": "dev.example.screens.ScreenDemoPlugin"
+  },
+  "description": "A code plugin that replaces the chat list and the main navigation with custom views.",
+  "author": {
+    "name": "Example Author",
+    "telegram": "@example"
+  },
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/icon.png",
+  "permissions": [
+    "ui.screens",
+    "ui.appearance"
+  ],
+  "dependencies": []
+}

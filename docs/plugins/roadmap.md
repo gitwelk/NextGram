@@ -7,43 +7,51 @@ that each slice is testable without a working plugin marketplace.
 
 - Android client: Telegram for Android 13.4.0, package `app.nextgram.dev`, Java 17,
   `minSdk 23`.
-- Implemented: `nextgram-plugin-sdk` core contracts, `.ngp` manifest and signature
-  verification, atomic installer and registry, DEX loading, built-in plugin loading,
-  safe mode, plugin manager and install consent UI, declarative settings, message
-  actions, chat toolbar actions, a sample Java plugin and JVM verifier/installer
-  tests. Plugin Manager and Community are compiled-in plugins loaded through the same
-  context and contribution APIs; Plugin Manager is core and locked, Community can be
-  disabled and re-enabled live.
-- Implemented in the latest slice: color theme plugins (`PluginThemeParser`,
-  `ThemeMapper`, `PluginThemeRuntime`, preview/apply/revert, Themes section, safe-mode
-  handling), plugin updates with permission diff and changelog, signed revocations with
-  critical disable and warning overrides, signed GitHub repository client and UI
-  (strict index parser, ECDSA P-256 verification, ETag cache, search/categories/details,
-  verified download and install through the existing consent screen), read API v1
-  (`accounts()`, `chats()` and `messages()` with permission checks and secret-chat
-  filtering), message events (`RECEIVED`, `SENT`, `EDITED`, `DELETED`, send failed),
-  account, chat and theme events, `STOP`/`onStop` pairing, first-frame boot counter,
-  outgoing text interceptor, `ACTION_SEND` package install and `clipboard.write`
-  enforcement.
-- Release hardening delivered: the release build passes with R8, SDK and built-in
-  classes are kept, Gson registry/revocation state survives shrinking, archive and
-  parser fuzz tests cover `.ngp`, catalog and revocation input, script packages are
-  rejected with `E_UNSUPPORTED`, developer mode is compiled out of release builds,
-  plugin log lines are capped, and performance smoke tests cover the pure-Java hot
-  paths. See [security.md](security.md) for the final verifier and revocation rules.
-- Not implemented yet: `nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-test`,
-  Gradle plugin and TypeScript CLI, script runtime, theme wallpapers/fonts/icons,
-  custom repositories, remaining host APIs (contacts, media, notifications, Telegram
-  actions, send/edit/delete), custom plugin screens, and the broad instrumentation
-  suite. A focused on-device package test exists.
-- Verified on this tree: `:TMessagesProj_App:assembleDebug`,
-  `:TMessagesProj:testDebugUnitTest --tests 'dev.nextgram.plugin.*'` and
-  `:TMessagesProj_App:assembleRelease` pass. The JVM suite has 198 tests and covers the
-  plugin host, repository parsers, theme parser, archive attacks, deterministic fuzzing
-  and performance smoke checks. The instrumentation test verifies signed code and theme
-  packages on Android. On a physical device running Android 16, a locally served
-  signed catalog was verified end to end: repository install, update with permission
-  diff, warning and critical revocations, and theme apply, revert and persistence.
+- Implementation status:
+  - Implemented: `nextgram-plugin-sdk` core contracts, `nextgram-plugin-sdk-android`
+    screen/slot contracts, `.ngp` manifest and signature verification, atomic installer
+    and registry, DEX loading, built-in plugin loading, safe mode, plugin manager and
+    install consent UI, declarative settings, message actions, chat toolbar actions, a
+    sample Java plugin and JVM verifier/installer tests. Plugin Manager and Community
+    are compiled-in plugins loaded through the same context and contribution APIs;
+    Plugin Manager is core and locked, Community can be disabled and re-enabled live.
+  - Implemented in the latest slice: code-plugin appearance (`AppearanceTheme`,
+    `AppearanceHost.applyTheme`, semantic tokens, raw upstream keys, plugin-scoped custom
+    colors, reset, persistence and safe mode), the five screen keys and contexts, the
+    host-owned overlay on `BaseFragment` and `MainTabsActivity`, screen/slot registries,
+    `CHAT_LIST_HEADER` and `SETTINGS_HEADER` slots, `AndroidHost.openScreen`, the
+    "Allow screen replacement plugins" kill switch and the kernel **Reset appearance**
+    action. Theme packages and the theme kind are removed.
+  - Implemented earlier: plugin updates with permission diff and changelog, signed
+    revocations with critical disable and warning overrides, signed GitHub repository
+    client and UI (strict index parser, ECDSA P-256 verification, ETag cache,
+    search/categories/details, verified download and install through the existing
+    consent screen), read API v1 (`accounts()`, `chats()` and `messages()` with
+    permission checks and secret-chat filtering), message events (`RECEIVED`, `SENT`,
+    `EDITED`, `DELETED`, send failed), account, chat and theme events,
+    `STOP`/`onStop` pairing, first-frame boot counter, outgoing text interceptor,
+    `ACTION_SEND` package install and `clipboard.write` enforcement.
+  - Release hardening delivered: the release build passes with R8, SDK and built-in
+    classes are kept, Gson registry/revocation state survives shrinking, archive and
+    parser fuzz tests cover `.ngp`, catalog and revocation input, script packages are
+    rejected with `E_UNSUPPORTED`, developer mode is compiled out of release builds,
+    plugin log lines are capped, and performance smoke tests cover the pure-Java hot
+    paths. See [security.md](security.md) for the final verifier and revocation rules.
+  - Not implemented yet: `nextgram-plugin-sdk-test`, the Gradle plugin and TypeScript
+    CLI, script runtime, custom repositories, remaining host APIs (contacts, media,
+    notifications, Telegram actions, send/edit/delete), per-screen theme isolation,
+    media/calls in a replaced chat, more slots and screens, and the broad
+    instrumentation suite. A focused on-device package test exists.
+  - Verified on this tree: `:TMessagesProj_App:assembleDebug`,
+    `:TMessagesProj:testDebugUnitTest --tests 'dev.nextgram.plugin.*'`,
+    `:nextgram-plugin-sdk-android:assembleDebug` and
+    `:TMessagesProj_App:assembleRelease` pass. The JVM suite covers the plugin host,
+    appearance mapping, screen/slot registries, repository parsers, archive attacks,
+    deterministic fuzzing and performance smoke checks. The instrumentation test
+    verifies signed code, appearance and screen packages on Android. On a physical
+    device running Android 16, a locally served signed catalog was verified end to end:
+    repository install, update with permission diff, warning and critical revocations,
+    appearance apply/reset/persistence, and chat-list replacement with a slot.
 
 ## 2. Recommended execution order
 
@@ -57,19 +65,21 @@ and avoids adding API surface that the host cannot enforce.
    received/sent/edited/deleted and send failed. The outgoing text interceptor is also
    wired.
 3. **Add the read API.** Accounts, chats and message snapshots are delivered with
-   permission checks and secret-chat filtering. Contacts, media and custom screens are
-   pending; keep the API stable before adding the Android UI host.
-4. **Complete themes.** Color themes are delivered: `PluginThemeRuntime`, preview,
-   apply, revert, the Themes section in the plugin manager and safe-mode handling.
-   Wallpapers, fonts, icons and per-chat themes remain.
+   permission checks and secret-chat filtering. Contacts, media and notification APIs
+   are pending.
+4. **Appearance and screens.** Code-plugin appearance and the five-screen overlay
+   framework are delivered: `AppearanceTheme`, `AppearanceRuntime`,
+   `nextgram-plugin-sdk-android`, screen/slot registries, the `BaseFragment` and
+   `MainTabsActivity` seams, contexts, slots, `openScreen` and the kill switch.
+   Follow-ups: per-screen theme isolation, chat media/calls, more screens and slots.
 5. **Script runtime.** QuickJS behind `ScriptRuntime`, TypeScript SDK/CLI, sandbox
    limits and a TypeScript sample.
 6. **GitHub repository and updates.** Repository scaffold, signed index, publishing
    workflow, Repository screen, install, update checks, permission diff and revocation
    are delivered. Custom repositories and share-to-chat remain. Follow
    [distribution.md](distribution.md).
-7. **Platform tooling.** `nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-test`, a
-   Gradle plugin and the TypeScript CLI.
+7. **Platform tooling.** `nextgram-plugin-sdk-android` is delivered;
+   `nextgram-plugin-sdk-test`, a Gradle plugin and the TypeScript CLI remain.
 8. **Hardening.** Instrumentation tests, fuzzing, security review, performance budgets
    and the release gates in section 6.
 9. **Desktop.** Reuse the container and manifest with a desktop payload and loader.
@@ -78,19 +88,19 @@ and avoids adding API surface that the host cannot enforce.
 
 ### Phase 0 — Foundations
 
-Status: partially delivered. The core SDK, manifest schema, verifier fixtures and
-sample plugin exist. The Android SDK, test SDK, Gradle plugin and TypeScript CLI do
-not.
+Status: partially delivered. The core SDK, Android screen SDK, manifest schema,
+verifier fixtures and sample plugin exist. The test SDK, Gradle plugin and TypeScript
+CLI do not.
 
 Deliverables:
 
 - Plugin SDK modules:
   - `nextgram-plugin-sdk` — platform-neutral core contracts (`java-library`);
-  - `nextgram-plugin-sdk-android` — Android UI contracts;
+  - `nextgram-plugin-sdk-android` — Android screen, slot and host contracts;
   - `nextgram-plugin-sdk-test` — fake host and fixtures.
 - `plugin.schema.json` and a manifest validator.
-- `.ngp` reader/writer test fixtures: valid code, script and theme packages; invalid
-  signature, traversal, duplicate entry, zip bomb, wrong API and wrong platform.
+- `.ngp` reader/writer test fixtures: valid code and script packages; invalid signature,
+  traversal, duplicate entry, zip bomb, wrong API and wrong platform.
 - `nextgram-plugin-tools` Gradle plugin skeleton and a TypeScript CLI skeleton.
 - A sample code plugin repository layout and CI job that builds it against the SDK.
 
@@ -137,8 +147,9 @@ Acceptance:
 
 Status: partially delivered. Declarative settings, message actions, toolbar actions,
 lifecycle, account, chat, theme and message events, the outgoing text interceptor, the
-accounts/chats/messages read API and color themes exist. Contacts, media, notifications,
-Telegram actions, custom screens and the remaining built-in migrations are pending.
+accounts/chats/messages read API and the appearance/screen framework exist. Contacts,
+media, notifications, Telegram actions and the remaining built-in migrations are
+pending.
 
 Deliverables:
 
@@ -149,10 +160,9 @@ Deliverables:
 - Events: app lifecycle, account, chat opened/closed, message received/sent/edited/
   deleted, theme changed.
 - Outgoing message interceptor.
-- Theme plugin kind and theme preview/apply/revert.
+- Appearance API for code plugins and screen replacement/slots.
 - Built-in plugins:
   - `app.nextgram.builtin.settings` — NextGram settings entry;
-  - `app.nextgram.builtin.themes` — theme manager and `.attheme` import;
   - `app.nextgram.builtin.pluginmanager` — plugin manager (core, locked).
 - Sample plugin exercising settings, message action, toolbar action, permission denial
   and storage.
@@ -162,12 +172,43 @@ Acceptance:
 - The sample plugin adds a settings screen, a message action and a chat toolbar action.
 - Settings are stored per plugin and survive restart.
 - Permission revocation makes API calls fail with a clear error; the app does not crash.
-- A theme plugin applies without a restart and can be reverted.
+- A code plugin applies an appearance theme and resets it without a restart.
+- A code plugin replaces the chat list and adds a header slot; disabling it restores
+  stock.
 - Events arrive with correct account and snapshot data; secret chats never appear.
 - Outgoing interceptor can modify and cancel a message; secret chats are excluded.
 - Built-in plugins appear in the manager and can be disabled where allowed.
 - No plugin registered: menus and settings are identical to upstream.
 - UI is theme-aware, RTL-safe, and accessible.
+
+### Phase 2.5 — Appearance and screen framework
+
+Status: delivered. Theme packages are removed; appearance is a code-plugin capability.
+
+Deliverables:
+
+- `AppearanceTheme`, `AppearanceHost.applyTheme/resetTheme/hasTheme/themeColor/
+  customColor`, compatibility wrappers and `AppearanceRuntime`.
+- Semantic palette, raw upstream color keys, plugin-scoped custom colors, validation,
+  persistence, previous-theme restore and safe-mode reset.
+- `nextgram-plugin-sdk-android` with `AndroidHost`, `Screens`, `ScreenKey`, `SlotKey`,
+  `PluginScreen`, `PluginScreenFactory`, the five contexts, `Navigation`,
+  `MainTab` and `ScreenInsets`.
+- Host-owned overlay at `BaseFragment`, `MAIN_NAVIGATION` at `MainTabsActivity`, the
+  protected resolver, `ui.screens`/`ui.custom_screens` permissions, header slots,
+  `openScreen` and the kill switch.
+- Appearance section with the active provider and the kernel **Reset appearance**
+  action. No theme catalog or preview.
+
+Acceptance:
+
+- A code plugin applies semantic, raw and custom colors and resets them.
+- The five screen keys render plugin views; disabling the plugin restores stock.
+- Secret chats, login, passcode, payments, installer and safe mode never receive plugin
+  views or contexts.
+- Status bar, navigation bar, cutouts, IME, RTL and font scale remain usable.
+- The kill switch removes all overlays without uninstalling plugins.
+- Zero-provider startup and frame time do not regress.
 
 ### Phase 3 — Script runtime
 
@@ -191,7 +232,7 @@ Acceptance:
 - A script that exceeds memory is terminated.
 - The TypeScript types match the v1 bridge; the CLI produces a signed `.ngp`.
 
-Phase 3 is scheduled after the core code/installer/theme release. The manifest and
+Phase 3 is scheduled after the core code/installer/appearance release. The manifest and
 package format already reserve `kind: "script"`, so the runtime can land without a
 format break.
 
@@ -321,9 +362,23 @@ nextgram-plugin-sdk/
 nextgram-plugin-sdk-android/
   src/main/java/dev/nextgram/plugin/v1/android/
     AndroidHost.java
-    AndroidPluginScreen.java
-    AndroidScreenContext.java
-    AndroidViewFactory.java
+    Screens.java
+    ScreenKey.java
+    SlotKey.java
+    PluginScreen.java
+    PluginScreenFactory.java
+    ScreenContext.java
+    ChatListScreenContext.java
+    ChatScreenContext.java
+    SettingsScreenContext.java
+    ProfileScreenContext.java
+    MainNavigationScreenContext.java
+    MainTab.java
+    Navigation.java
+    ScreenInsets.java
+    SlotContribution.java
+    SlotContext.java
+    SlotSpec.java
 ```
 
 The SDK modules must not depend on `TMessagesProj`.
@@ -336,10 +391,9 @@ TMessagesProj/src/main/java/dev/nextgram/plugin/host/
   PluginRegistry.java
   InstalledPlugin.java
   PluginManifest.java
-  PluginVerifier.java
+  NgpVerifier.java
   PluginInstaller.java
   PluginClassLoader.java
-  PluginLifecycle.java
   PluginGuard.java
   PluginPermissions.java
   PluginStorage.java
@@ -347,29 +401,43 @@ TMessagesProj/src/main/java/dev/nextgram/plugin/host/
   PluginLogger.java
   ContributionRegistry.java
   EventBus.java
-  InterceptorChain.java
+  PluginInterceptorChain.java
   ServiceRegistry.java
-  SafeMode.java
-  CrashAttribution.java
-  ScriptRuntime.java
-  ScriptBridge.java
-  ThemeRuntime.java
+  PluginThemeEvents.java
+  AppearanceHostImpl.java
+  AndroidHostImpl.java
+  PluginScreensImpl.java
+  PluginScreenRegistry.java
+  PluginScreenRuntime.java
+  PluginScreenPolicy.java
+  PluginScreenContextImpl.java
+  PluginScreenOverlay.java
+  PluginScreenHostFragment.java
+  PluginSlotRegistry.java
+  PluginSlotHost.java
+
+TMessagesProj/src/main/java/dev/nextgram/plugin/appearance/
+  AppearanceRuntime.java
+  AppearanceSpec.java
+  AppearanceMapper.java
+  AppearanceState.java
+
+TMessagesProj/src/main/java/dev/nextgram/plugin/ui/
+  PluginScreenSeams.java
 ```
 
 ### 3.3 Seams
 
 ```
-TMessagesProj/src/main/java/dev/nextgram/seams/
-  PluginBootSeam.java
-  UiHostSeam.java
-  ChatSeam.java
-  MessageMenuSeam.java
-  SettingsSeam.java
-  DocumentSeam.java
-  SendSeam.java
-  EventSeam.java
-  ThemeSeam.java
-  NotificationSeam.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java
+TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+TMessagesProj/src/main/java/dev/nextgram/plugin/ui/
+  PluginScreenSeams.java
+TMessagesProj/src/main/java/dev/nextgram/plugin/host/
+  PluginScreenOverlay.java
+  PluginScreenHostFragment.java
+  PluginSlotHost.java
 ```
 
 Upstream files changed in Phase 1–2:
@@ -381,7 +449,9 @@ Upstream files changed in Phase 1–2:
 - `AndroidUtilities.java` — `.ngp` document detection.
 - `SendMessagesHelper.java` — outgoing interceptor.
 - `MessagesController.java` / `NotificationCenter.java` — event bridge.
-- `Theme.java` — theme provider.
+- `Theme.java` — appearance/theme provider.
+- `BaseFragment.java` — screen overlay attach, lifecycle, back and fast path.
+- `MainTabsActivity.java` — main navigation tab-bar overlay.
 - `TMessagesProj/src/main/AndroidManifest.xml` — installer intent filters.
 
 ### 3.4 Built-in plugins
@@ -391,7 +461,6 @@ TMessagesProj/src/main/java/dev/nextgram/builtin/
   community/CommunityPlugin.java
   pluginmanager/PluginManagerPlugin.java
   settings/NextGramSettingsPlugin.java
-  themes/ThemeManagerPlugin.java
   ...
 ```
 
@@ -439,6 +508,10 @@ The TypeScript CLI must:
 - Snapshot mappers with fake data.
 - Event ordering and interceptor chain.
 - Safe-mode state machine.
+- `AppearanceTheme` builder limits, semantic/raw/custom validation, raw-key precedence,
+  contrast warnings and appearance state transitions.
+- `PluginScreenRegistry` stacks, duplicate rejection, protected resolver, permission
+  gates, slot ordering and unload cleanup.
 
 ### Instrumentation tests
 
@@ -448,7 +521,9 @@ The TypeScript CLI must:
 - Plugin manager enable/disable/uninstall.
 - Settings screen rendering with `UniversalFragment`.
 - Message menu and toolbar contributions.
-- Theme apply/revert.
+- Appearance apply/reset, previous-theme restore and safe mode.
+- Screen replacement, slot insertion, back, rotation and the kill switch.
+- Protected surfaces: login, passcode, payment, installer and secret chat.
 - Crash during `onLoad` and safe mode.
 - Permission revocation.
 - Secret chat filtering.
@@ -462,7 +537,9 @@ The TypeScript CLI must:
 - Signature stripping and duplicate entries.
 - Zip bomb and nested archive.
 - Script infinite loop, memory bomb and bridge type confusion.
-- Theme path traversal and oversized images/fonts.
+- Screen provider registration without `ui.screens`, factory exceptions and unload
+  during view creation.
+- Appearance apply failure, invalid semantic/raw/custom keys and protected raw keys.
 - Key mismatch update.
 - Catalog signature forgery.
 - Permission bypass attempts through the host API.
@@ -474,7 +551,8 @@ The TypeScript CLI must:
 - Memory per idle plugin.
 - Message menu build with no actions and with 20 actions.
 - Chat list scroll with decorators off and on.
-- Theme switch time.
+- Zero-provider screen seam allocations.
+- Appearance apply time and screen creation time.
 - Script callback latency.
 - Install time for a 20 MB package.
 
@@ -482,10 +560,11 @@ The TypeScript CLI must:
 
 Verified on this tree:
 
-- [x] Package format v1 is frozen for code and theme payloads; script payloads are
-      reserved but rejected by the installer in this release.
+- [x] Package format v1 is frozen for code payloads; script payloads are reserved but
+      rejected by the installer in this release. Theme packages are removed and return
+      `E_UNSUPPORTED_KIND`.
 - [x] SDK API v1 is frozen in `dev.nextgram.plugin.v1`; the release build keeps the
-      package names intact.
+      package names intact. The pre-release hard break is documented.
 - [x] Archive attacks, parser limits, duplicate keys, deep nesting and malformed
       signatures are rejected by tests.
 - [x] Script packages are rejected with `E_UNSUPPORTED`; the install screen explains
@@ -494,9 +573,10 @@ Verified on this tree:
       applied; warning overrides stay bounded by the revoked version range.
 - [x] A failed update leaves the previous version installed and enabled.
 - [x] Safe-mode state, first-frame boot reset, revocation matching, permission diff,
-      snapshot mapping and the 50-plugin registry budget are covered by pure-Java
-      tests.
-- [x] A debug build and a release build with R8 pass; the release APK is produced.
+      snapshot mapping, appearance state and screen registry state are covered by
+      pure-Java tests.
+- [x] A debug build, the Android SDK module and a release build with R8 pass; the release
+      APK is produced.
 - [x] The SDK, built-ins and Gson state classes are kept from shrinking and
       obfuscation.
 - [x] Plugin log lines are capped and host code does not log message contents or phone
@@ -506,17 +586,19 @@ Verified on this tree:
 Emulator verification (Android 16, API 36):
 
 - [x] Safe mode after a real crash loop: repeated launch crashes enabled safe mode and
-      the theme screen blocked apply with the safe-mode notice.
+      appearance apply and screen providers stayed inactive.
 - [x] Signed release APK installs and launches.
-- [x] A signed code package and a signed theme package open the install preview.
-- [x] Theme live preview applies app-wide and stop preview restores the previous theme.
-- [x] On-device instrumentation verifies both signed sample packages and the theme
-      token mapping (`PluginPackageDeviceTest`).
+- [x] A signed code appearance package and a signed screen package install and open the
+      install preview.
+- [x] A theme package is rejected with `E_UNSUPPORTED_KIND` and no preview.
+- [x] On-device instrumentation verifies signed code, appearance and screen packages
+      (`PluginPackageDeviceTest`).
 
 Verified on a physical device running Android 16 with an active account:
 
 - [x] Repository browse, search, verified badge and download from a local signed catalog.
-- [x] Theme apply, revert and persistence across restart.
+- [x] Appearance apply, reset and persistence across restart.
+- [x] Chat-list replacement, header slot and stock restore on disable.
 - [x] Update permission diff, consent and install of the new version.
 - [x] Warning revocation with override and critical revocation with disable.
 
@@ -532,7 +614,7 @@ Still requires a specific device or account:
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| DEX plugins are trusted code | High | Clear UX, signatures, catalog review, script/theme tiers, future process isolation |
+| DEX plugins are trusted code | High | Clear UX, signatures, catalog review, script tier when shipped, future process isolation |
 | Upstream merges break seams | Medium | Small seams, adapter tests, merge checklist |
 | Android 14 dynamic code restrictions | Medium | Read-only extraction, API 34 tests, no native libs |
 | DEX method limit | Medium | R8, single-dex limit, dependency guidance |
@@ -545,7 +627,9 @@ Still requires a specific device or account:
 | Repository binary bloat | Low | Artifacts in GitHub Releases, not in the source tree |
 | Account bans from automation | High | No raw MTProto, rate limits, confirmations, policy |
 | Plugin UI clutter | Medium | Actions in "More", host-owned layout, review |
-| Scope creep to full screen replacement | High | Explicit non-goal for v1; service/screen plan for later |
+| Screen spoofing of unprotected UI | High | `ui.screens` high risk and off by default, protected resolver, kill switch, consent warning |
+| Stock screen runs under the overlay | Medium | Opaque overlay, zero-provider fast path, measure 0/10 plugins, future child detaching |
+| Global appearance tints protected surfaces | Medium | Documented residual; no data access; reset and safe mode; per-screen isolation is a follow-up |
 | GPL licensing ambiguity | Medium | Decide SDK linking exception before public SDK release |
 | User confusion about permissions | Medium | Plain-language explanations and the trusted-code warning |
 | Plugin abandonment | Low | Compatibility policy, source links, uninstall |
@@ -555,8 +639,13 @@ Still requires a specific device or account:
 Decided:
 
 - DEX code plugins are trusted code and are allowed by default with an explicit
-  warning. Script and theme plugins are the safer tiers.
-- The TypeScript runtime ships in Phase 3, after the core code/installer/themes work.
+  warning. Script plugins are the safer tier when the runtime ships.
+- Theme packages are removed. Appearance is a code-plugin capability through
+  `ui.appearance`; there is no separate theme tier.
+- Screen replacement is a code-plugin capability through `ui.screens`, limited to five
+  host screens with protected surfaces excluded.
+- The TypeScript runtime ships in Phase 3, after the core code/installer/appearance
+  work.
 - The SDK is published under GPL-3.0 with a plugin-linking exception, subject to legal
   review of the wording.
 - Distribution uses a GitHub repository with a signed index; GitHub is transport, not
@@ -573,16 +662,17 @@ Still open:
 3. The custom repository trust model. Custom repositories are deferred to the next
    release and use trust-on-first-use or an explicit key import when added.
 4. Whether plugin-to-plugin typed services are worth the shared-class complexity.
-5. Theme token set and whether themes can override Telegram's base light/dark palettes
-   or only add variants.
-6. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
+5. Per-screen theme isolation for login, passcode and payment surfaces.
+6. Whether chat media, calls and payments should ever be exposed to a replaced `CHAT`
+   screen. The current default is no.
+7. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
    against the app's supported ABIs.
 
 ## 9. Suggested pull request sequence
 
 1. **Docs and schema** — this document set, JSON Schema, examples. Delivered.
-2. **SDK skeleton** — core and Android modules, no runtime. Core module delivered;
-   Android and test modules pending.
+2. **SDK skeleton** — core and Android modules, no runtime. Both modules delivered;
+   test module pending.
 3. **Verifier** — ZIP, manifest, signature, key pinning, tests and fixtures. Delivered.
 4. **Registry and installer** — staging, atomic install, package store, errors. Delivered.
 5. **Class loader and lifecycle** — DEX load, `onLoad`, guard, safe mode. Delivered for
@@ -591,11 +681,12 @@ Still open:
 7. **Chat/file integration** — document seam, intent filters, share. Document and
    `ACTION_VIEW` and `ACTION_SEND` delivered; share-from-manager pending.
 8. **First contributions** — settings, message action, toolbar action. Delivered.
-9. **Theme runtime** — theme kind, preview, apply, revert. Delivered.
-10. **Built-in migration** — NextGram settings and theme manager as system plugins.
-    Plugin Manager, Community and the Themes section in the plugin manager are
-    delivered; separate settings and theme built-ins are pending.
-11. **Tooling** — Gradle plugin, sample plugin, CI. Sample and shell script delivered;
+9. **Appearance and screens** — `AppearanceTheme`, `AppearanceRuntime`, five screen
+   keys, overlay, protected resolver, slots, `openScreen`, kill switch. Delivered;
+   theme packages removed.
+10. **Built-in migration** — NextGram settings and plugin manager entry. Plugin Manager
+    and Community delivered; separate settings built-in is pending.
+11. **Tooling** — Gradle plugin, sample plugins, CI. Sample and shell script delivered;
     Gradle plugin and TypeScript CLI pending.
 12. **Script runtime** — QuickJS, TypeScript SDK/CLI, sample. Pending.
 13. **Repository and updates** — `nextgram-plugins`, signed index, Repository screen,

@@ -90,6 +90,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Collections;
 
+import dev.nextgram.plugin.ui.PluginScreenSeams;
+
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
@@ -431,6 +433,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+        PluginScreenSeams.attachMainNavigation(this, tabsViewWrapper,
+                dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -893,6 +897,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             GlassTabView tab = tabs[a];
             tab.setSelected(indexToPosition(a) == position, animated);
         }
+    }
+
+    public int getMainTabPosition() {
+        return viewPager.getCurrentPosition();
+    }
+
+    public void selectMainTab(int position, boolean animated) {
+        if (tabs == null || viewPager == null) {
+            return;
+        }
+        selectTab(position, animated);
+        viewPager.scrollToPosition(position);
     }
 
     public void setGestureSelectedOverride(float animatedPosition, boolean allow) {

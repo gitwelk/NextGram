@@ -3,17 +3,14 @@ package dev.nextgram.plugin.host;
 import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
-import dev.nextgram.plugin.theme.PluginTheme;
-import dev.nextgram.plugin.theme.ThemeBase;
-import dev.nextgram.plugin.theme.ThemeColorUtil;
-import dev.nextgram.plugin.theme.ThemeTokens;
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginPermissions;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.AppearancePalette;
+import dev.nextgram.plugin.v1.host.AppearanceTheme;
 
 final class AppearanceHostImpl implements AppearanceHost {
 
@@ -64,44 +61,68 @@ final class AppearanceHostImpl implements AppearanceHost {
     }
 
     @Override
+    public CompletableFuture<Void> applyTheme(AppearanceTheme theme) {
+        permissions.require(Permissions.UI_APPEARANCE);
+        if (theme == null) {
+            throw new IllegalArgumentException("Theme is required");
+        }
+        return runtime.appearanceRuntime().apply(pluginId, theme);
+    }
+
+    @Override
+    public void resetTheme() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        runtime.appearanceRuntime().resetIfActive(pluginId);
+    }
+
+    @Override
+    public boolean hasTheme() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return runtime.appearanceRuntime().isActive(pluginId);
+    }
+
+    @Override
+    public int themeColor(String token, int fallback) {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return runtime.appearanceRuntime().themeColor(token, fallback);
+    }
+
+    @Override
+    public int customColor(String key, int fallback) {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return runtime.appearanceRuntime().customColor(pluginId, key, fallback);
+    }
+
+    @Override
     public void applyPalette(AppearancePalette palette) {
         permissions.require(Permissions.UI_APPEARANCE);
         if (palette == null) {
             throw new IllegalArgumentException("Palette is required");
         }
-        Map<String, String> colors = new LinkedHashMap<>();
+        AppearanceTheme.Builder builder = AppearanceTheme.builder(base(palette.base()));
         for (Map.Entry<String, Integer> entry : palette.colors().entrySet()) {
-            if (!ThemeTokens.isKnown(entry.getKey())) {
-                throw new IllegalArgumentException("Unknown palette token: " + entry.getKey());
-            }
-            colors.put(entry.getKey(), ThemeColorUtil.toHex(entry.getValue()));
+            builder.color(entry.getKey(), entry.getValue());
         }
-        InstalledPlugin installed = runtime.registry().get(pluginId);
-        String name = installed != null ? installed.name() : pluginId;
-        PluginTheme theme = PluginTheme.of(pluginId, name, base(palette.base()), colors);
-        runtime.themeRuntime().applyAppearance(pluginId, name, theme, (success, error) -> {
-        });
+        runtime.appearanceRuntime().apply(pluginId, builder.build());
     }
 
     @Override
     public void resetPalette() {
-        permissions.require(Permissions.UI_APPEARANCE);
-        runtime.themeRuntime().revertAppearance(pluginId);
+        resetTheme();
     }
 
     @Override
     public boolean hasPalette() {
-        permissions.require(Permissions.UI_APPEARANCE);
-        return runtime.themeRuntime().isAppearanceActive(pluginId);
+        return hasTheme();
     }
 
-    private static ThemeBase base(AppearancePalette.Base base) {
+    private static AppearanceTheme.Base base(AppearancePalette.Base base) {
         if (base == AppearancePalette.Base.DARK) {
-            return ThemeBase.DARK;
+            return AppearanceTheme.Base.DARK;
         }
         if (base == AppearancePalette.Base.AMOLED) {
-            return ThemeBase.AMOLED;
+            return AppearanceTheme.Base.AMOLED;
         }
-        return ThemeBase.LIGHT;
+        return AppearanceTheme.Base.LIGHT;
     }
 }

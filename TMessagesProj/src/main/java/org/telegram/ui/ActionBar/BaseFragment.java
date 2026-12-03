@@ -79,6 +79,8 @@ import org.telegram.ui.bots.BotWebViewAttachedSheet;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.GlassEngine;
 
+import dev.nextgram.plugin.ui.PluginScreenSeams;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -320,6 +322,7 @@ public abstract class BaseFragment {
         }
 
         onViewCreated(view);
+        PluginScreenSeams.attach(this, view);
         return view;
     }
 
@@ -641,6 +644,7 @@ public abstract class BaseFragment {
 
     @CallSuper
     public void onFragmentDestroy() {
+        PluginScreenSeams.destroy(this);
         getConnectionsManager().cancelRequestsForGuid(classGuid);
         getMessagesStorage().cancelTasksForGuid(classGuid);
         isFinished = true;
@@ -687,10 +691,12 @@ public abstract class BaseFragment {
             getLastStoryViewer().onResume();
             getLastStoryViewer().updatePlayingMode();
         }
+        PluginScreenSeams.onResume(this);
     }
 
     @CallSuper
     public void onPause() {
+        PluginScreenSeams.onPause(this);
         if (actionBar != null) {
             actionBar.onPause();
         }
@@ -752,6 +758,9 @@ public abstract class BaseFragment {
     }
 
     public boolean onBackPressed(boolean invoked) {
+        if (PluginScreenSeams.onBackPressed(this)) {
+            return false;
+        }
         if (closeOpenMenuOverlay(invoked)) {
             return false;
         }

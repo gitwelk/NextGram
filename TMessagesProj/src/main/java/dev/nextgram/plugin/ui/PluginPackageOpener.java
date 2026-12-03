@@ -10,6 +10,7 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
@@ -52,8 +53,13 @@ public final class PluginPackageOpener {
         if (activity == null || file == null || !file.exists() || !isNgpName(file.getName())) {
             return false;
         }
-        activity.presentFragment(new NextGramPluginInstallActivity(file));
+        showSheet(activity, file);
         return true;
+    }
+
+    private static void showSheet(LaunchActivity activity, File file) {
+        BaseFragment host = LaunchActivity.getSafeLastFragment();
+        PluginInstallSheet.show(activity, host != null ? host.getResourceProvider() : null, file);
     }
 
     public static boolean handle(LaunchActivity activity, Intent intent) {
@@ -166,7 +172,7 @@ public final class PluginPackageOpener {
                     return;
                 }
                 if (!activity.isFinishing() && !activity.isDestroyed()) {
-                    activity.presentFragment(new NextGramPluginInstallActivity(target));
+                    showSheet(activity, target);
                 }
             });
         }, "ngp-open-" + (name != null ? name : "package")).start();

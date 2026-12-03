@@ -11,13 +11,13 @@ public final class ThemeColorUtil {
 
     public static int parse(String value) throws PluginFormatException {
         if (value == null || (value.length() != 7 && value.length() != 9) || value.charAt(0) != '#') {
-            throw new PluginFormatException("E_THEME", "Invalid color: " + value);
+            throw new PluginFormatException("E_FORMAT", "Invalid color: " + value);
         }
         long parsed = 0;
         for (int i = 1; i < value.length(); i++) {
             int digit = Character.digit(value.charAt(i), 16);
             if (digit < 0) {
-                throw new PluginFormatException("E_THEME", "Invalid color: " + value);
+                throw new PluginFormatException("E_FORMAT", "Invalid color: " + value);
             }
             parsed = (parsed << 4) | digit;
         }

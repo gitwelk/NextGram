@@ -39,9 +39,6 @@ android/
 script/
   main.js                       required for kind=script
 
-theme/
-  theme.json                    required for kind=theme
-
 assets/
   icon.png                      required, referenced by manifest
   screenshots/...               optional, referenced by manifest
@@ -57,13 +54,13 @@ META-INF/
 ```
 
 Allowed root entries are exactly: `plugin.json`, `LICENSE`, `CHANGELOG.md`,
-`README.md`, `android/`, `script/`, `theme/`, `assets/`, `i18n/`, `META-INF/`.
+`README.md`, `android/`, `script/`, `assets/`, `i18n/`, `META-INF/`.
 Anything else is rejected. Future format versions may add entries; a v1 client rejects
 unknown entries instead of guessing.
 
-A package contains exactly one payload kind. A code package must not contain `script/`
-or `theme/`; a theme package must not contain code. This keeps the trust decision
-simple: a theme cannot hide code.
+A package contains exactly one payload kind. A code package must not contain `script/`;
+a script package must not contain `android/`. This keeps the trust decision simple: a
+script cannot hide code.
 
 ### 1.2 Limits
 
@@ -77,11 +74,8 @@ simple: a theme cannot hide code.
 | `plugin.json` | 256 KB |
 | `classes.dex` | 32 MB |
 | `script/main.js` | 4 MB |
-| `theme/theme.json` | 256 KB |
 | Icon | 2 MB, max 1024x1024 |
 | Screenshot | 4 MB each, max 6 |
-| Font file | 8 MB each |
-| Wallpaper | 16 MB |
 | `i18n` file | 128 KB each, max 20 locales |
 
 The verifier checks these limits against the central directory before extracting a
@@ -118,9 +112,9 @@ rejected. The formal schema is
 | `name` | string | 1–64 chars, English/default name |
 | `version` | string | Semver, for example `1.2.0` |
 | `versionCode` | integer | Positive, monotonic per plugin ID |
-| `kind` | string | `code`, `script` or `theme` |
+| `kind` | string | `code` or `script` |
 | `api` | integer | Public SDK major version, `1` in this spec |
-| `platforms` | array | `["android"]`, `["desktop"]` or `["*"]` for script/theme |
+| `platforms` | array | `["android"]`, `["desktop"]` or `["*"]` for script |
 | `description` | string | 1–2000 chars |
 | `author` | object | `name` required, `telegram` and `url` optional |
 | `license` | string | SPDX identifier or `LicenseRef-Proprietary` |
@@ -133,7 +127,6 @@ Kind-specific fields:
 | --- | --- | --- |
 | `code` | `entrypoints` | Object with `android` class name |
 | `script` | `script` | `script/main.js` |
-| `theme` | `theme` | `theme/theme.json` |
 
 ### 2.2 Optional fields
 
@@ -212,29 +205,7 @@ Kind-specific fields:
 }
 ```
 
-### 2.5 Example: theme plugin
-
-```json
-{
-  "format": "ngp",
-  "formatVersion": 1,
-  "id": "dev.example.midnight",
-  "name": "Midnight",
-  "version": "1.0.0",
-  "versionCode": 1,
-  "kind": "theme",
-  "api": 1,
-  "platforms": ["*"],
-  "theme": "theme/theme.json",
-  "description": "A dark theme with a blue accent and a custom wallpaper.",
-  "author": {"name": "Example Author"},
-  "license": "CC-BY-4.0",
-  "icon": "assets/icon.png",
-  "permissions": []
-}
-```
-
-### 2.6 ID rules
+### 2.5 ID rules
 
 `id` matches:
 
@@ -355,6 +326,10 @@ reinstall with data loss.
 
 ### 4.3 Script
 
+Status in this release: the install, enable and update paths reject script packages with
+`E_UNSUPPORTED`. The rules below describe the reserved format and the planned runtime,
+not a shipped capability.
+
 - `script/main.js` is parsed by QuickJS at install time. A syntax error rejects the
   package.
 - The bundle must not import files, use `fetch`, `XMLHttpRequest`, `WebSocket` or
@@ -363,17 +338,19 @@ reinstall with data loss.
   screen shows a timeout error otherwise.
 - Source maps are not loaded by the client.
 
-### 4.4 Theme
+### 4.4 Unsupported kinds
 
-The theme payload is specified in [themes.md](themes.md).
+`kind: "theme"` is not a package kind in format version 1. The manifest parser and the
+verifier reject it with `E_UNSUPPORTED_KIND` and the message:
 
-- `theme/theme.json` is validated against the theme token schema.
-- Colors are `#RRGGBB` or `#AARRGGBB`.
-- Referenced assets exist and pass image/font validation.
-- Unknown token names are ignored with a warning.
-- Fonts are loaded with Android's font parser; a font that fails to load is skipped and
-  reported, not allowed to crash the app.
-- No XML drawables, SVG or remote URLs.
+> Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission.
+
+A code plugin declares `ui.appearance` and applies an `AppearanceTheme` at runtime. There
+is no `theme/` payload root and no `theme` manifest field. A code plugin may combine
+appearance, screen replacement, settings and actions in one package.
+
+Existing packages with `kind: "code"` or `kind: "script"` keep their layout. A plugin
+source that referenced `PluginKind.THEME` must be rebuilt against the current SDK.
 
 ### 4.5 Assets
 
@@ -470,7 +447,7 @@ Steps:
 4. Move the staging directory to `files/plugins/<id>/<versionCode>/`.
 5. Write a new registry file to a temporary path, `fsync`, then rename it over
    `plugins/index.json`.
-6. Mark the plugin "pending restart" for code/script; themes may apply immediately.
+6. Mark the plugin "pending restart" for code packages.
 7. If any step fails, delete the staging directory and leave the old version active.
 
 The registry is app-private and not signed. It stores the installed hashes, key
@@ -481,7 +458,7 @@ reason to execute the changed code.
 
 ### 5.5 Enable, disable, uninstall
 
-- **Enable** requires a restart for code/script. The plugin is marked pending until the
+- **Enable** requires a restart for code packages. The plugin is marked pending until the
   next boot.
 - **Disable** unregisters contributions and services immediately and prevents the
   plugin from loading on the next boot. The class loader stays until the process dies.
@@ -533,6 +510,9 @@ Package-level invariants:
 
 - `formatVersion` describes the container. The v1 client supports exactly `1`.
 - `api` describes the public SDK. A v1 client supports exactly API major `1`.
+- The appearance and screen API is a pre-release hard break: `formatVersion` and `api`
+  remain `1`, `PluginKind.THEME` and `kind: "theme"` are removed, and a source that
+  referenced them must be rebuilt. Existing code packages remain installable.
 - `minHost`/`maxHost` describe the NextGram app version. They are optional but
   recommended.
 - Additive manifest fields are ignored by older clients.
@@ -559,7 +539,7 @@ Package-level invariants:
 | `E_PAYLOAD` | The payload is missing or invalid |
 | `E_DEX` | The code payload is not valid DEX |
 | `E_SCRIPT` | The script failed to compile or initialize |
-| `E_THEME` | The theme file is invalid |
+| `E_UNSUPPORTED_KIND` | `kind: "theme"` was removed; the message says `Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission.` |
 | `E_DEPENDENCY` | A required plugin is missing or has the wrong version |
 | `E_CONFLICT` | The plugin conflicts with an installed plugin |
 | `E_PERMISSION` | The plugin requests an unknown permission |

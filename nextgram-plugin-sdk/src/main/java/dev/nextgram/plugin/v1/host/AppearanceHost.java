@@ -2,8 +2,10 @@ package dev.nextgram.plugin.v1.host;
 
 import dev.nextgram.plugin.v1.PlatformHost;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
- * Appearance controls that are not tied to a color theme.
+ * Appearance controls, including blur, avatar shape and code-plugin themes.
  */
 public interface AppearanceHost extends PlatformHost {
 
@@ -27,6 +29,16 @@ public interface AppearanceHost extends PlatformHost {
     void setAvatarShape(int shape);
 
     void resetAvatarShape();
+
+    CompletableFuture<Void> applyTheme(AppearanceTheme theme);
+
+    void resetTheme();
+
+    boolean hasTheme();
+
+    int themeColor(String token, int fallback);
+
+    int customColor(String key, int fallback);
 
     void applyPalette(AppearancePalette palette);
 
