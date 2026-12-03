@@ -1,7 +1,7 @@
 # Plugin Platform Release Notes
 
 This note describes the plugin platform as it ships in the NextGram Android build based
-on Telegram 13.4.0. It is the changelog and the verification checklist for the release.
+on Telegram 13.4.3. It is the changelog and the verification checklist for the release.
 
 ## Features
 

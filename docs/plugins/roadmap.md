@@ -5,7 +5,7 @@ that each slice is testable without a working plugin marketplace.
 
 ## 1. Current state
 
-- Android client: Telegram for Android 13.4.0, package `app.nextgram.dev`, Java 17,
+- Android client: Telegram for Android 13.4.3, package `app.nextgram.dev`, Java 17,
   `minSdk 23`.
 - Implementation status:
   - Implemented: `nextgram-plugin-sdk` core contracts, `nextgram-plugin-sdk-android`

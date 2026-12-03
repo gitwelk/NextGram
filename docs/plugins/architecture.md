@@ -6,7 +6,7 @@ Telegram code is modified only at named seams.
 
 ## 1. Constraints
 
-- Base: Telegram for Android 13.4.0, Java 17 source, `minSdk 23`, `compileSdk 36`.
+- Base: Telegram for Android 13.4.3, Java 17 source, `minSdk 23`, `compileSdk 36`.
 - Package: `app.nextgram.dev`. Upstream code lives in `org.telegram.*`.
 - The app is a single Android process. DEX plugins run in that process.
 - The upstream project is merged regularly. Plugin integration must not turn every

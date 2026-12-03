@@ -24,7 +24,7 @@ NextGram starts from the client you already know and pushes it further:
 
 ## Status
 
-NextGram is still young. The current build is Telegram for Android 13.4.0 with NextGram branding and its own package name. The customization work and the rest of the roadmap are in progress. This README will grow with the app.
+NextGram is still young. The current build is Telegram for Android 13.4.3 with NextGram branding and its own package name. The customization work and the rest of the roadmap are in progress. This README will grow with the app.
 
 The code-plugin path is implemented and release-hardened: signed `.ngp` packages, the Java/Kotlin runtime, atomic install and update, permissions, declarative settings, message and chat toolbar actions, and the plugin manager UI. Plugin Manager and Community are built-in plugins, so the settings entries come from the plugin runtime rather than hardcoded rows. The signed GitHub plugin repository, install flow, update checks and revocations are implemented; the catalog is published at `gitwelk/nextgram-plugins`. Color themes with preview, apply and revert are implemented. Script packages are rejected as unsupported, so they never appear enabled but inert. Theme wallpapers, fonts, icons, the script runtime, custom repositories, the remaining host API, Android/test SDK modules, Gradle and TypeScript tooling, and the broad instrumentation suite are not shipped; a focused on-device package test is included. Debug and R8 release builds pass. Details: [docs/plugins/README.md](docs/plugins/README.md).
 
@@ -32,7 +32,7 @@ The code-plugin path is implemented and release-hardened: signed `.ngp` packages
 
 | Area | Today | Next |
 | --- | --- | --- |
-| Interface | NextGram name, icon and package; upstream 13.4.0 UI | Deeper theme control, layout options, custom accents |
+| Interface | NextGram name, icon and package; upstream 13.4.3 UI | Deeper theme control, layout options, custom accents |
 | Privacy | No analytics, trackers or ads added | Privacy hardening and stricter defaults |
 | Speed | Upstream performance, unchanged | Startup and memory tuning, leaner builds |
 
@@ -106,7 +106,7 @@ NextGram начинается с клиента, который вы уже зн
 
 ## Статус
 
-NextGram ещё молод. Текущая сборка — это Telegram для Android 13.4.0 с брендингом NextGram и собственным именем пакета. Работа над кастомизацией и остальным роадмапом в процессе. Этот README будет расти вместе с приложением.
+NextGram ещё молод. Текущая сборка — это Telegram для Android 13.4.3 с брендингом NextGram и собственным именем пакета. Работа над кастомизацией и остальным роадмапом в процессе. Этот README будет расти вместе с приложением.
 
 Базовый движок плагинов уже реализован: подписанные пакеты `.ngp`, рантайм Java/Kotlin, атомарная установка и обновление, права, вкладки в настройках и меню чатов, а также интерфейс управления плагинами. Plugin Manager и Community — встроенные плагины, поэтому пункты настроек берутся из рантайма плагинов, а не из жёстко заданных строк. Темы уже работают, рантайм скриптов пока не выпущен. Подробности: [docs/plugins/README.md](docs/plugins/README.md).
 
@@ -114,7 +114,7 @@ NextGram ещё молод. Текущая сборка — это Telegram дл
 
 | Область | Сейчас | Дальше |
 | --- | --- | --- |
-| Интерфейс | Имя, иконка и пакет NextGram; интерфейс апстрима 13.4.0 | Более глубокая настройка тем, варианты раскладки, свои акценты |
+| Интерфейс | Имя, иконка и пакет NextGram; интерфейс апстрима 13.4.3 | Более глубокая настройка тем, варианты раскладки, свои акценты |
 | Приватность | Не добавлены аналитика, трекеры и реклама | Усиление приватности и более строгие настройки по умолчанию |
 | Скорость | Производительность апстрима без изменений | Оптимизация запуска и памяти, более лёгкие сборки |
 
