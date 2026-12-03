@@ -32,7 +32,7 @@ TypeScript tooling, and the broad instrumentation suite. A focused on-device pac
 test covers signed code and theme packages. Script packages parse for preview but
 cannot be installed, enabled or updated and are labelled unsupported. The
 GitHub-based repository tooling lives in [distribution.md](distribution.md) and the
-`nextgram-plugins/` scaffold.
+separate `nextgram-plugins` repository.
 
 The platform is usable for testing Java/Kotlin and theme plugins. `assembleRelease`
 with R8 passes; the remaining release gates in [roadmap.md](roadmap.md) are

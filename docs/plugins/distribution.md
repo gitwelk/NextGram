@@ -6,7 +6,8 @@ It replaces the earlier "signed catalog on `plugins.nextgram.dev`" sketch.
 
 Status: **app client, UI, updates, revocations and publishing tooling implemented and
 verified against a signed catalog**. The repository scaffold, index builder, signing
-tools and publishing workflow live in `nextgram-plugins/`; the catalog repository is
+tools and publishing workflow live in the separate `nextgram-plugins` repository;
+the catalog repository is
 public and the official public key is pinned in the app. No plugin is published yet and
 the CI signing secret still has to be configured. Custom repositories are deferred to
 the next release.
