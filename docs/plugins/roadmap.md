@@ -41,9 +41,9 @@ that each slice is testable without a working plugin marketplace.
   `:TMessagesProj_App:assembleRelease` pass. The JVM suite has 198 tests and covers the
   plugin host, repository parsers, theme parser, archive attacks, deterministic fuzzing
   and performance smoke checks. The instrumentation test verifies signed code and theme
-  packages on Android. On a Vivo device running Android 16, a locally served signed
-  catalog was verified end to end: repository install, update with permission diff,
-  warning and critical revocations, and theme apply, revert and persistence.
+  packages on Android. On a physical device running Android 16, a locally served
+  signed catalog was verified end to end: repository install, update with permission
+  diff, warning and critical revocations, and theme apply, revert and persistence.
 
 ## 2. Recommended execution order
 
@@ -513,7 +513,7 @@ Emulator verification (Android 16, API 36):
 - [x] On-device instrumentation verifies both signed sample packages and the theme
       token mapping (`PluginPackageDeviceTest`).
 
-Verified on a Vivo device running Android 16 with an active account:
+Verified on a physical device running Android 16 with an active account:
 
 - [x] Repository browse, search, verified badge and download from a local signed catalog.
 - [x] Theme apply, revert and persistence across restart.

@@ -120,10 +120,10 @@ testing; release builds require HTTPS and compile the override out.
 - On the emulator, repeated launch crashes from an earlier build put the app into safe
   mode, and the theme install screen correctly blocked preview and apply with the safe
   mode notice.
-- On a Vivo device running Android 16 with an active account, a locally served signed
-  catalog was verified end to end: browse, search, verified badge, download, install,
-  update check, permission diff and consent, warning revocation with override, critical
-  revocation with disable, and theme apply, revert and persistence.
+- On a physical device running Android 16 with an active account, a locally served
+  signed catalog was verified end to end: browse, search, verified badge, download,
+  install, update check, permission diff and consent, warning revocation with override,
+  critical revocation with disable, and theme apply, revert and persistence.
 - The theme now maps the main glass tab bar to the palette, so a dark theme no longer
   leaves a light navigation bar.
 - The install preview and plugin details report the declared color count consistently.
