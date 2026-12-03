@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable;
 import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
@@ -199,7 +200,7 @@ public class BlurBehindDrawable {
     }
 
     private int getBlurRadius() {
-        return 15; // Math.max(7, Math.max(lastH, lastW) / 180);
+        return Math.max(1, Math.round(15 * BlurIntensity.scale()));
     }
 
     public void clear() {

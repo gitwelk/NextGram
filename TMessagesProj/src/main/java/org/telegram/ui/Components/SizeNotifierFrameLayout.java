@@ -43,6 +43,7 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LiteMode;
@@ -947,14 +948,15 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     public static float getBlurRadius() {
+        final float scale = BlurIntensity.scale();
         switch (SharedConfig.getDevicePerformanceClass()) {
             case SharedConfig.PERFORMANCE_CLASS_HIGH:
-                return 60;
+                return 60 * scale;
             case SharedConfig.PERFORMANCE_CLASS_AVERAGE:
-                return 4;
+                return 4 * scale;
             default:
             case SharedConfig.PERFORMANCE_CLASS_LOW:
-                return 3;
+                return 3 * scale;
         }
     }
 

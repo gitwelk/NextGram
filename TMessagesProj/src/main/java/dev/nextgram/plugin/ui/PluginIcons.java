@@ -29,6 +29,9 @@ public final class PluginIcons {
                 return R.drawable.msg_stats;
             case "msg_share":
                 return R.drawable.msg_share;
+            case "msg_help":
+            case "msg_question":
+                return R.drawable.msg_help;
             case "msg_translate":
                 return R.drawable.msg_translate;
             case "msg_premium_translate":

@@ -72,6 +72,21 @@ final class BuiltInPlugins {
                     "dev.nextgram.builtin.community.CommunityPlugin",
                     false,
                     Permissions.UI_SETTINGS
+            ),
+            new Definition(
+                    "app.nextgram.builtin.messageinfo",
+                    "Message Info",
+                    "1.0.0",
+                    1,
+                    "NextGram",
+                    "Shows message details in the message menu.",
+                    "GPL-3.0",
+                    "dev.nextgram.builtin.messageinfo.MessageInfoPlugin",
+                    false,
+                    Permissions.UI_CHAT,
+                    Permissions.MESSAGES_READ,
+                    Permissions.CHATS_READ,
+                    Permissions.CLIPBOARD_WRITE
             )
     );
 

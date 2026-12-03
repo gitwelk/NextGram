@@ -24,6 +24,7 @@ import androidx.annotation.RequiresApi;
 import androidx.viewpager.widget.ViewPager;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
@@ -626,14 +627,15 @@ public class ProfileGalleryBlurView extends View {
     }
 
     private float getBlurRadius() {
+        final float scale = BlurIntensity.scale();
         switch (SharedConfig.getDevicePerformanceClass()) {
             case SharedConfig.PERFORMANCE_CLASS_HIGH:
-                return 20;
+                return 20 * scale;
             case SharedConfig.PERFORMANCE_CLASS_AVERAGE:
-                return 12;
+                return 12 * scale;
             default:
             case SharedConfig.PERFORMANCE_CLASS_LOW:
-                return 8;
+                return 8 * scale;
         }
     }
 }

@@ -56,7 +56,12 @@ public class PluginHeaderView extends FrameLayout {
     }
 
     public void setPlugin(InstalledPlugin plugin, CharSequence subtitle) {
-        avatar.setPlugin(plugin.id(), plugin.name(), plugin.iconPath());
+        int builtInIcon = BuiltInIcons.resolve(plugin.id());
+        if (builtInIcon != 0) {
+            avatar.setStaticIcon(builtInIcon);
+        } else {
+            avatar.setPlugin(plugin.id(), plugin.name(), plugin.iconPath());
+        }
         titleView.setText(plugin.name());
         subtitleView.setText(subtitle);
     }

@@ -11,6 +11,7 @@ public final class SettingsRow {
         TEXT,
         NUMBER,
         SELECTOR,
+        SLIDER,
         BUTTON,
         INFO,
         DIVIDER
@@ -23,6 +24,8 @@ public final class SettingsRow {
     private final boolean defaultValue;
     private final String defaultText;
     private final int defaultNumber;
+    private final int minNumber;
+    private final int maxNumber;
     private final List<String> options;
     private final SettingsAction action;
     private final boolean multiline;
@@ -35,6 +38,8 @@ public final class SettingsRow {
             boolean defaultValue,
             String defaultText,
             int defaultNumber,
+            int minNumber,
+            int maxNumber,
             List<String> options,
             SettingsAction action,
             boolean multiline
@@ -46,6 +51,8 @@ public final class SettingsRow {
         this.defaultValue = defaultValue;
         this.defaultText = defaultText;
         this.defaultNumber = defaultNumber;
+        this.minNumber = minNumber;
+        this.maxNumber = maxNumber;
         this.options = options != null ? Collections.unmodifiableList(options) : Collections.emptyList();
         this.action = action;
         this.multiline = multiline;
@@ -77,6 +84,14 @@ public final class SettingsRow {
 
     public int defaultNumber() {
         return defaultNumber;
+    }
+
+    public int minNumber() {
+        return minNumber;
+    }
+
+    public int maxNumber() {
+        return maxNumber;
     }
 
     public List<String> options() {

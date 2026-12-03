@@ -86,7 +86,12 @@ public class PluginCell extends FrameLayout {
         this.plugin = plugin;
         this.divider = divider;
         this.onChanged = onChanged;
-        avatar.setPlugin(plugin.id(), plugin.name(), plugin.iconPath());
+        int builtInIcon = BuiltInIcons.resolve(plugin.id());
+        if (builtInIcon != 0) {
+            avatar.setStaticIcon(builtInIcon);
+        } else {
+            avatar.setPlugin(plugin.id(), plugin.name(), plugin.iconPath());
+        }
         titleView.setText(plugin.name());
         PluginRuntime runtime = PluginRuntime.peek();
         PluginRevocationStatus revocation = runtime != null

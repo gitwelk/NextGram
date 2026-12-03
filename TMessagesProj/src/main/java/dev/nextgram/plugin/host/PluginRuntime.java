@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.BuildVars;
 
 import java.io.File;
@@ -373,6 +374,7 @@ public final class PluginRuntime {
         descriptor.loadTimeMs = (int) (SystemClock.elapsedRealtime() - start);
         descriptor.crashCount = 0;
         descriptor.lastError = null;
+        descriptor.pendingRestart = false;
         registry.put(descriptor);
         try {
             registry.save();
@@ -444,6 +446,7 @@ public final class PluginRuntime {
         eventBus.removeAll(pluginId);
         interceptors.removeAll(pluginId);
         serviceRegistry.removeAll(pluginId);
+        BlurIntensity.reset(pluginId);
     }
 
     public void shutdown() {
@@ -695,6 +698,10 @@ public final class PluginRuntime {
         return result;
     }
 
+    public InstalledPlugin installedPlugin(String pluginId) {
+        return registry.get(pluginId);
+    }
+
     public List<ContributionRegistry.SettingsContribution> settingsContributions() {
         return contributionRegistry.settings();
     }
@@ -731,6 +738,7 @@ public final class PluginRuntime {
                     unload(id);
                 }
             }
+            BlurIntensity.resetAll();
             themeRuntime.onSafeModeEnabled();
         }
     }

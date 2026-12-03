@@ -12,6 +12,7 @@ public final class PluginPermissionUi {
     public static int titleRes(String permission) {
         switch (permission) {
             case Permissions.UI_SETTINGS: return R.string.NextGramPluginPermissionUiSettings;
+            case Permissions.UI_APPEARANCE: return R.string.NextGramPluginPermissionUiAppearance;
             case Permissions.UI_CHAT: return R.string.NextGramPluginPermissionUiChat;
             case Permissions.UI_CHATLIST: return R.string.NextGramPluginPermissionUiChatlist;
             case Permissions.UI_PROFILE: return R.string.NextGramPluginPermissionUiProfile;
@@ -43,6 +44,7 @@ public final class PluginPermissionUi {
     public static int descriptionRes(String permission) {
         switch (permission) {
             case Permissions.UI_SETTINGS: return R.string.NextGramPluginPermissionUiSettingsDesc;
+            case Permissions.UI_APPEARANCE: return R.string.NextGramPluginPermissionUiAppearanceDesc;
             case Permissions.UI_CHAT: return R.string.NextGramPluginPermissionUiChatDesc;
             case Permissions.UI_CHATLIST: return R.string.NextGramPluginPermissionUiChatlistDesc;
             case Permissions.UI_PROFILE: return R.string.NextGramPluginPermissionUiProfileDesc;

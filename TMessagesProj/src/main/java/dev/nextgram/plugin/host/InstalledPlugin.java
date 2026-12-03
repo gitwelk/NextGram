@@ -166,10 +166,14 @@ public final class InstalledPlugin {
     }
 
     public String iconPath() {
-        if (iconEntry == null || payloadPath == null) {
+        return assetPath(iconEntry);
+    }
+
+    public String assetPath(String entry) {
+        if (entry == null || payloadPath == null) {
             return null;
         }
-        return new java.io.File(payloadPath, iconEntry).getAbsolutePath();
+        return new java.io.File(payloadPath, entry).getAbsolutePath();
     }
 
     public InstalledPlugin copy() {

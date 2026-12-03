@@ -31,6 +31,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
@@ -447,7 +448,7 @@ public class BlurringShader {
             if (renderNode != null && Build.VERSION.SDK_INT >= 31) {
                 RenderNode parent = (RenderNode) renderNode;
                 RenderNode node = new RenderNode("blurRenderNode");
-                node.setRenderEffect(RenderEffect.createBlurEffect(dp(35), dp(35), Shader.TileMode.CLAMP));
+                node.setRenderEffect(RenderEffect.createBlurEffect(dp(35 * BlurIntensity.scale()), dp(35 * BlurIntensity.scale()), Shader.TileMode.CLAMP));
                 node.setPosition(0, 0, parent.getWidth(), parent.getHeight());
                 Canvas renderNodeCanvas = node.beginRecording();
                 renderNodeCanvas.drawColor(bgColor);

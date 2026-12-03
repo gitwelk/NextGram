@@ -19,7 +19,8 @@ Available now:
 - `accounts()`, `chats()` and `messages()` read-only, with explicit account ids;
 - snapshots for accounts, messages and dialogs;
 - outgoing text interceptor, wired through `SendMessagesHelper`;
-- host UI helpers: toast, dialog, confirm, clipboard.
+- host UI helpers: toast, dialog, confirm, clipboard;
+- `require(AppearanceHost.class)` for blur strength.
 
 Target only:
 
@@ -177,8 +178,8 @@ public interface PluginContext {
 
 The current `PluginContext` exposes `accounts()`, `chats()` and `messages()` read-only.
 `contacts()`, `media()`, `notifications()` and `telegram()` do not exist in the SDK
-yet. `require(...)` always throws `UnsupportedOperationException` until a platform host
-is implemented. Plugin code must not call the target-only methods.
+yet. `require(...)` currently supports `AppearanceHost`; any other platform host throws
+`UnsupportedOperationException`. Plugin code must not call the target-only methods.
 
 The current context is:
 
@@ -261,6 +262,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | Permission | Risk | Grants |
 | --- | --- | --- |
 | `ui.settings` | low | Add a settings entry/screen |
+| `ui.appearance` | low | Adjust blur strength through `AppearanceHost` |
 | `ui.chat` | medium | Chat toolbar actions, message actions |
 | `ui.chatlist` | medium | Chat list actions and decorations |
 | `ui.profile` | medium | Profile actions |
@@ -595,8 +597,8 @@ IconRef.asset("assets/translate.webp")
 - `LocalizedText` resolves from `i18n/<locale>.json`, then the fallback, then English.
   The file is a flat JSON object of string keys to strings, up to 128 KB.
 - `IconRef.host` uses a host icon name. The set is documented and stable.
-- `IconRef.asset` must be a PNG or WebP under `assets/`; the host tints it to the
-  current theme.
+- `IconRef.asset` must be a PNG or WebP under `assets/`. Use the plugin's own catalog
+  icon so the same artwork appears in the plugin manager and in the settings entry.
 - `Registration.close()` removes the contribution immediately.
 - IDs are stable within a plugin. Duplicate IDs are rejected.
 
@@ -607,7 +609,7 @@ context.contributions().addSettingsEntry(
     SettingsEntry.builder("general")
         .title(LocalizedText.of("Hello settings"))
         .subtitle(LocalizedText.of("Greeting options"))
-        .icon(IconRef.host("settings"))
+        .icon(IconRef.asset("assets/icon.png"))
         .screen(HelloSettings::new)
         .build()
 );
@@ -643,6 +645,7 @@ public final class HelloSettings extends AbstractSettingsScreen {
             .switchRow("enabled", "Enabled", true)
             .textRow("name", "Your name", "World", false)
             .selectorRow("language", "Language", "English", List.of("English", "Русский"))
+            .sliderRow("scale", "Scale", 1, 50, 100)
             .buttonRow("preview", "Preview", ctx -> ctx.ui().showToast("Hello"))
             .infoRow("Changes apply immediately.")
             .build();
@@ -662,6 +665,7 @@ Supported rows in v1:
 - text input (opens a host input dialog);
 - number input;
 - single-choice selector (opens a host bottom sheet);
+- integer slider with a minimum, maximum and default value;
 - button;
 - info text;
 - divider;
@@ -695,7 +699,23 @@ toolbar, insets, lifecycle and back handling. The plugin returns only the conten
 It must not assume that its view survives a configuration change; state must be saved
 in plugin storage or the view's saved state.
 
-### 11.3 Message actions
+### 11.3 Appearance
+
+The blur permission is declared as `ui.appearance`. Values are integers from 1 to 100,
+where 50 is the default look, values below 50 weaken the blur and values above 50
+strengthen it.
+
+```java
+int strength = context.storage().global().getInt("blur_strength", 50);
+context.require(AppearanceHost.class).setBlurStrength(strength);
+```
+
+`AppearanceHost` exposes `blurStrength()`, `setBlurStrength(int)` and
+`resetBlurStrength()`. Existing screens keep the blur they were built with; new screens
+use the new value, and the main panels refresh after the next app restart. Disabling or
+uninstalling the plugin restores the default.
+
+### 11.4 Message actions
 
 ```java
 context.contributions().addMessageAction(
@@ -724,7 +744,7 @@ context.contributions().addMessageAction(
 - An action that opens a screen uses `AndroidHost.openScreen`.
 - A plugin cannot reorder or remove core actions.
 
-### 11.4 Chat toolbar actions
+### 11.5 Chat toolbar actions
 
 ```java
 context.contributions().addChatToolbarAction(
@@ -740,7 +760,7 @@ context.contributions().addChatToolbarAction(
 They appear in the chat overflow menu in v1. A pinned toolbar slot is a later feature;
 it needs a conflict policy when several plugins want the same slot.
 
-### 11.5 Phase 2 contributions
+### 11.6 Phase 2 contributions
 
 - `ChatListAction` and `DialogDecorator` add long-press actions and badges/subtitles.
 - `ProfileAction` adds overflow actions on profiles.

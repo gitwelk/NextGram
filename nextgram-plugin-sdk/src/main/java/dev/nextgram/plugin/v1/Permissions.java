@@ -9,6 +9,7 @@ import java.util.Set;
 public final class Permissions {
 
     public static final String UI_SETTINGS = "ui.settings";
+    public static final String UI_APPEARANCE = "ui.appearance";
     public static final String UI_CHAT = "ui.chat";
     public static final String UI_CHATLIST = "ui.chatlist";
     public static final String UI_PROFILE = "ui.profile";
@@ -47,6 +48,7 @@ public final class Permissions {
     static {
         Map<String, Risk> risks = new LinkedHashMap<>();
         risks.put(UI_SETTINGS, Risk.LOW);
+        risks.put(UI_APPEARANCE, Risk.LOW);
         risks.put(UI_CHAT, Risk.MEDIUM);
         risks.put(UI_CHATLIST, Risk.MEDIUM);
         risks.put(UI_PROFILE, Risk.MEDIUM);

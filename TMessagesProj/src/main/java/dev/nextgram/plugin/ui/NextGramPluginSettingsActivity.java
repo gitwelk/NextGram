@@ -149,6 +149,23 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                     items.add(item);
                     break;
                 }
+                case SLIDER: {
+                    int min = row.minNumber();
+                    int max = Math.max(min, row.maxNumber());
+                    int value = Math.max(min, Math.min(max,
+                            preferences.getInt(row.key(), row.defaultNumber())));
+                    UItem item = UItem.asIntSlideView(0, min, value, max,
+                            number -> number + "%",
+                            number -> {
+                                preferences.put(row.key(), number);
+                                if (screen != null) {
+                                    screen.onChanged(row.key());
+                                }
+                            });
+                    item.id = id;
+                    items.add(item);
+                    break;
+                }
                 case BUTTON: {
                     UItem item = UItem.asButton(id, row.title());
                     item.object = row;
@@ -222,6 +239,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                 try {
                     if (row.action() != null) {
                         row.action().onClick(settingsContext(pluginContext));
+                        listView.adapter.update(true);
                     }
                 } catch (Exception error) {
                     Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
