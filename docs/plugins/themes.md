@@ -1,8 +1,8 @@
 # Theme Plugins
 
-Themes are the safest kind of plugin: they contain data, not code. A theme can change
-colors, fonts, wallpapers and in-app icons. It cannot execute code, load native
-libraries or access messages.
+Themes are the safest kind of plugin: they contain data, not code. The format can
+describe colors, fonts, wallpapers and in-app icons; this release applies color
+palettes only. A theme cannot execute code, load native libraries or access messages.
 
 Status: **color themes delivered**. The package format and verifier accept
 `kind: "theme"`, `PluginThemeRuntime` applies a single active color theme through the

@@ -176,10 +176,9 @@ public interface PluginContext {
 ```
 
 The current `PluginContext` exposes `accounts()`, `chats()` and `messages()` read-only.
-`contacts()`, `media()`, `notifications()` and `telegram()` are target-only.
-`require(...)` always throws `UnsupportedOperationException`
-until a platform host is implemented. Plugin code must not call the target-only
-methods.
+`contacts()`, `media()`, `notifications()` and `telegram()` do not exist in the SDK
+yet. `require(...)` always throws `UnsupportedOperationException` until a platform host
+is implemented. Plugin code must not call the target-only methods.
 
 The current context is:
 
@@ -192,6 +191,9 @@ public interface PluginContext {
     PluginLogger logger();
     PluginUi ui();
     PluginPermissions permissions();
+    Accounts accounts();
+    Chats chats();
+    Messages messages();
     Contributions contributions();
     Events events();
     Interceptors interceptors();
@@ -210,9 +212,9 @@ Plugins never receive `TLRPC.*`, `MessageObject`, `TLObject`, `BaseFragment`,
 `ChatActivity` or any other upstream class. The host maps data to immutable snapshots.
 This keeps the public API stable when Telegram changes its internals.
 
-Current snapshots: `MessageSnapshot` and `DialogSnapshot` are built for message and
-toolbar actions. `AccountSnapshot`, `UserSnapshot` and the message media/reply types in
-the target below are not produced by the host yet.
+Current snapshots: `AccountSnapshot`, `DialogSnapshot` and `MessageSnapshot`.
+`UserSnapshot` exists as a type but is not produced by the host, and media/reply
+snapshots are design targets.
 
 ```java
 public interface MessageSnapshot {
@@ -227,14 +229,13 @@ public interface MessageSnapshot {
     String text();               // nullable; requires messages.read
     String caption();            // nullable
     List<MessageEntity> entities();
-    MediaSnapshot media();       // metadata only
-    MessageReplySnapshot replyTo();
-    boolean isSecret();          // always false for third-party plugins
+    boolean secret();            // always false for third-party plugins
 }
 ```
 
-Similar snapshots exist for accounts, dialogs, users, chats, notifications and media.
-They are defensive copies. A plugin cannot mutate Telegram state through a snapshot.
+Account and dialog snapshots follow the same defensive-copy rule. Media, reply, user,
+chat and notification snapshots are targets. A plugin cannot mutate Telegram state
+through a snapshot.
 
 Snapshots do not contain phone numbers, access hashes, auth keys, raw file paths or
 secret chat data unless the relevant permission explicitly allows the field.
@@ -767,7 +768,7 @@ public interface Services {
 }
 ```
 
-Initial public service keys:
+Planned public service key (no host provider is registered yet):
 
 | Key | Interface | Default |
 | --- | --- | --- |
@@ -819,7 +820,8 @@ public interface PluginPreferences {
 - Global and per-account values are separate.
 - `commit()` is synchronous and must not be called on the main thread for large writes.
 - Files live under the app's no-backup directory. They are not included in Android
-  auto-backup. The plugin manager offers explicit export/import.
+  auto-backup. Data export and import are not implemented yet; uninstall can keep the
+  plugin data on the device.
 - A future `SecretStorage` will use the Android Keystore. In v1, plugins that store API
   keys must warn the user that the preference file is private but not encrypted.
 
@@ -872,8 +874,8 @@ This covers small interactions that do not need a custom view. Anything larger u
 `AndroidHost.openScreen` on Android. UI calls must run on the main thread. The host
 applies the current theme and accessibility rules.
 
-Status: only toast, dialog, confirm and clipboard are implemented. Custom screens,
-`AndroidHost` and `require(...)` are not.
+Status: toast, bulletin, dialog, confirm and clipboard are implemented. Custom
+screens, `AndroidHost` and `require(...)` are not.
 
 ## 16. UI host (Android)
 
@@ -1019,8 +1021,8 @@ It does not silently marshal, because silent marshalling hides performance probl
 - Deprecated API stays for at least two host minor releases.
 - The SDK uses `@Stable`, `@Experimental` and `@Internal` annotations.
   `@Experimental` may change in a minor release; `@Internal` is not for plugins.
-- CI runs binary compatibility checks and builds the sample plugins against the oldest
-  supported SDK.
+- Before the first public SDK release, CI should run binary compatibility checks and
+  build the sample plugins against the oldest supported SDK.
 
 Manifest compatibility:
 

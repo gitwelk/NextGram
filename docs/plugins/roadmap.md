@@ -136,9 +136,9 @@ Acceptance:
 ### Phase 2 — API v1 and first extension points
 
 Status: partially delivered. Declarative settings, message actions, toolbar actions,
-lifecycle, account, chat, theme and message events, the outgoing text interceptor and
-the accounts/chats/messages read API exist. Contacts, media, notifications, Telegram
-actions, themes and the settings/theme built-ins are pending.
+lifecycle, account, chat, theme and message events, the outgoing text interceptor, the
+accounts/chats/messages read API and color themes exist. Contacts, media, notifications,
+Telegram actions, custom screens and the remaining built-in migrations are pending.
 
 Deliverables:
 
@@ -197,10 +197,10 @@ format break.
 
 ### Phase 4 — GitHub repository and distribution
 
-Status: app client, UI, install, updates, revocations and publishing tooling delivered
-and verified end to end on a local signed catalog. The official public key is pinned in
-the app; the CI signing secret and the first published index are pending. Custom
-repositories and share-to-chat are pending.
+Status: app client, UI, install, updates, revocations and publishing tooling delivered.
+The catalog repository is public and the official public key is pinned in the app; the
+CI signing secret and the first published index are pending. Custom repositories are
+deferred to the next release; share-to-chat is pending.
 
 Deliverables:
 
@@ -513,15 +513,20 @@ Emulator verification (Android 16, API 36):
 - [x] On-device instrumentation verifies both signed sample packages and the theme
       token mapping (`PluginPackageDeviceTest`).
 
-Still requires a device with an account:
+Verified on a Vivo device running Android 16 with an active account:
 
-- [ ] Install from a chat, a file manager and the GitHub repository on the same build.
-- [ ] Android 14+ read-only DEX loading.
-- [ ] Theme apply and revert from the plugin manager after installation.
-- [ ] Update permission diff and revocation UI.
+- [x] Repository browse, search, verified badge and download from a local signed catalog.
+- [x] Theme apply, revert and persistence across restart.
+- [x] Update permission diff, consent and install of the new version.
+- [x] Warning revocation with override and critical revocation with disable.
+
+Still requires a specific device or account:
+
+- [ ] Install from a chat document and a file manager on a production build.
+- [ ] Android 14+ read-only DEX loading on a physical device.
 - [ ] Startup and scroll performance budgets on low-end hardware.
 - [ ] External security review of the verifier and signature code.
-- [ ] Published plugin policy and templates.
+- [ ] First published catalog index and the CI signing secret.
 
 ## 7. Risks and mitigations
 
@@ -565,14 +570,12 @@ Still open:
 
 1. The exact legal wording of the plugin-linking exception.
 2. Repository governance and who can mark plugins verified.
-3. Whether unsigned developer packages are allowed in release builds behind a hidden
-   setting.
-4. Whether custom repositories use trust-on-first-use or an explicit key import flow.
-5. The exact format of optional presentation metadata (cover, accent, background).
-6. Whether plugin-to-plugin typed services are worth the shared-class complexity.
-7. Theme token set and whether themes can override Telegram's base light/dark palettes
+3. The custom repository trust model. Custom repositories are deferred to the next
+   release and use trust-on-first-use or an explicit key import when added.
+4. Whether plugin-to-plugin typed services are worth the shared-class complexity.
+5. Theme token set and whether themes can override Telegram's base light/dark palettes
    or only add variants.
-8. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
+6. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
    against the app's supported ABIs.
 
 ## 9. Suggested pull request sequence
@@ -588,15 +591,17 @@ Still open:
 7. **Chat/file integration** — document seam, intent filters, share. Document and
    `ACTION_VIEW` and `ACTION_SEND` delivered; share-from-manager pending.
 8. **First contributions** — settings, message action, toolbar action. Delivered.
-9. **Theme runtime** — theme kind, preview, apply, revert. Pending.
+9. **Theme runtime** — theme kind, preview, apply, revert. Delivered.
 10. **Built-in migration** — NextGram settings and theme manager as system plugins.
-    Plugin Manager and Community delivered; settings shell and theme manager pending.
+    Plugin Manager, Community and the Themes section in the plugin manager are
+    delivered; separate settings and theme built-ins are pending.
 11. **Tooling** — Gradle plugin, sample plugin, CI. Sample and shell script delivered;
     Gradle plugin and TypeScript CLI pending.
 12. **Script runtime** — QuickJS, TypeScript SDK/CLI, sample. Pending.
 13. **Repository and updates** — `nextgram-plugins`, signed index, Repository screen,
-    update checks, revocation. Delivered; official key and custom repositories pending.
-    See [distribution.md](distribution.md).
+    update checks, revocation. Delivered; the signing secret and first published index
+    are pending, and custom repositories are deferred. See
+    [distribution.md](distribution.md).
 14. **Hardening** — fuzzing, performance, security review, release gates. Pending.
 
 Each PR must keep the no-plugin path working and must not add plugin logic to upstream

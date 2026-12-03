@@ -1,16 +1,18 @@
 # NextGram Plugin System
 
-Design draft for the plugin platform of NextGram Android. This document set is the
-source of truth for implementation. It describes the runtime, the `.ngp` package
-format, the SDK, the permission model, the security stance and the rollout plan.
+Documentation for the plugin platform of NextGram Android. This document set is the
+source of truth for the shipped runtime. It describes the `.ngp` package format, the
+SDK, the permission model, the security stance, distribution and the remaining
+roadmap.
 
-Status: **code and theme plugin path implemented, release-hardened**. The current
-Android client is Telegram for Android 13.4.0 with NextGram branding (`app.nextgram.dev`,
-Java 17, `minSdk 23`). The v1 code-plugin path is implemented end to end: signed `.ngp`
-verification, atomic install/update/uninstall, DEX loading, declarative settings,
-message and chat toolbar actions, the plugin manager and install consent UI, and JVM
-tests. A built-in plugin loader is also in place; Plugin Manager is core and locked,
-Community is a normal feature plugin that can be disabled live.
+Status: **code, theme and repository paths implemented and device-tested**. The
+current Android client is Telegram for Android 13.4.0 with NextGram branding
+(`app.nextgram.dev`, Java 17, `minSdk 23`). The v1 path is implemented end to end:
+signed `.ngp` verification, atomic install/update/uninstall, DEX loading, declarative
+settings, message and chat toolbar actions, the plugin manager and install consent UI,
+color themes, the signed repository with updates and revocations, and JVM plus focused
+on-device tests. Plugin Manager is core and locked; Community is a normal feature
+plugin that can be disabled live.
 
 The release feature set is exactly:
 
@@ -32,9 +34,9 @@ cannot be installed, enabled or updated and are labelled unsupported. The
 GitHub-based repository tooling lives in [distribution.md](distribution.md) and the
 `nextgram-plugins/` scaffold.
 
-The platform is usable for internal testing of Java/Kotlin and theme plugins. `assembleRelease`
-with R8 passes; the remaining release gates in [roadmap.md](roadmap.md) need a device or
-an external security review.
+The platform is usable for testing Java/Kotlin and theme plugins. `assembleRelease`
+with R8 passes; the remaining release gates in [roadmap.md](roadmap.md) are
+device-specific checks, the first published catalog and an external security review.
 
 ## Trying the current implementation
 
@@ -107,7 +109,7 @@ The client does not ship a TypeScript compiler.
 | Built-in features | Compiled into the APK, registered through the same plugin contracts |
 | Code format | DEX, one `classes.dex` per plugin in v1, no native libraries |
 | Script format | TypeScript compiled to a single JavaScript bundle, executed by QuickJS; runtime ships in Phase 3 |
-| Themes | Declarative `.ngp` kind, no code; runtime planned, hot-apply is the target |
+| Themes | Declarative `.ngp` kind, no code; color themes apply without a restart |
 | API style | Typed extension points, events, contributions and services; no reflection hooks |
 | API versioning | Versioned package `dev.nextgram.plugin.v1`, semver, binary compatibility |
 | Package format | ZIP container, `.ngp`, MIME `application/vnd.nextgram.plugin+zip` |
@@ -117,7 +119,7 @@ The client does not ship a TypeScript compiler.
 | DEX default | Code plugins are allowed by default with an explicit trusted-code warning |
 | Secret chats | API-filtered for third-party plugins; a malicious DEX plugin can still reflect |
 | SDK license | GPL-3.0 with a plugin-linking exception; exact legal wording under review |
-| Install/update | Restart required for code plugins in v1; theme hot-apply is planned |
+| Install/update | Restart required for code plugins; themes apply immediately |
 | Distribution | GitHub repository with a signed index; chat and file install remain supported |
 | Updates | Opt-in manual or daily check against the index; never silent |
 | Artifacts | `.ngp` files in GitHub Releases; the repository keeps source, metadata and icons |
@@ -180,13 +182,7 @@ See [security.md](security.md) for the full threat model.
 
 ## Open questions
 
-These do not block the design, but must be settled before the corresponding release:
-
-1. The exact legal wording of the GPL-3.0 plugin-linking exception.
-2. Catalog governance: who reviews "verified" plugins, how takedowns work, and whether
-   community indexes are first-class.
-3. Whether the official artifacts live in GitHub Releases only or also in the
-   repository for small packages. Releases are the default.
-4. Whether custom repositories use trust-on-first-use or a stricter key import flow.
-5. The final MIME type; `application/vnd.nextgram.plugin+zip` remains the working
-   value.
+- The exact legal wording of the GPL-3.0 plugin-linking exception.
+- Catalog governance: who reviews "verified" plugins and how takedowns are handled.
+- Custom repositories: trust-on-first-use or an explicit key import flow. Deferred to
+  the next release; v1 uses the official catalog only.

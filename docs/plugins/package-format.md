@@ -149,7 +149,7 @@ Kind-specific fields:
 | `dependencies` | array | Plugin dependencies with semver ranges |
 | `conflicts` | array | Plugin IDs that cannot be enabled together |
 | `provides` | array | Service keys for documentation and dependency checks |
-| `update` | object | Reserved. The repository index is the update source; a per-plugin endpoint is not used in v1 |
+| `update` | object | Reserved and ignored in v1. The repository index is the update source |
 | `localization` | object | Locale overrides for `name` and `description` |
 | `experimental` | boolean | Show an "experimental" badge |
 | `deprecated` | boolean | Show a deprecation warning |
@@ -399,9 +399,8 @@ The theme payload is specified in [themes.md](themes.md).
    sniffs the ZIP and manifest. This is the fallback when another app sends
    `application/octet-stream` and the share sheet does not match.
 5. **GitHub repository** — the Repository screen downloads a package from a signed
-   index. Not implemented yet.
-6. **Update check** — a package downloaded from the repository index. Not implemented
-   yet.
+   index. Implemented.
+6. **Update check** — a package downloaded from the repository index. Implemented.
 
 Every source goes through the same verifier and consent screen. There is no
 "install silently" path except a developer-mode adb command. Chat documents, file
@@ -517,8 +516,8 @@ Package-level invariants:
 
 - `index.json` is accompanied by `index.sig`, an ECDSA P-256 signature over the exact
   bytes of `index.json`.
-- The official repository key is pinned in the app. Custom repositories use
-  trust-on-first-use and show the key fingerprint.
+- The official repository key is pinned in the app. Custom repositories are not part
+  of v1; the app uses the official catalog only.
 - Only the official index can mark a plugin `verified`. The badge means "reviewed by
   the NextGram maintainers", not "safe".
 - The app refreshes the index on user action or on an opt-in schedule. It sends no

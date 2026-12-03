@@ -25,14 +25,14 @@ Telegram code is modified only at named seams.
 └───────────────────────────────┬────────────────────────────────────┘
                                 │ one-way
 ┌───────────────────────────────▼────────────────────────────────────┐
-│ Seams (dev.nextgram.seams.*)                                       │
+│ Seams (dev.nextgram.plugin.host.*, dev.nextgram.plugin.ui.*)       │
 │   snapshot mapping, boolean fast paths, menu/UI adapters           │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
 ┌───────────────────────────────▼────────────────────────────────────┐
 │ Kernel (dev.nextgram.plugin.host.*)                                │
-│   boot, registry, installer, class loaders, permissions, events,    │
-│   contributions, services, storage, recovery                        │
+│   boot, registry, installer, class loaders, permissions, events,   │
+│   contributions, services, storage, recovery                       │
 └───────────────┬───────────────────────────────────┬────────────────┘
                 │                                   │
 ┌───────────────▼─────────────────┐   ┌─────────────▼────────────────┐
@@ -189,15 +189,19 @@ Callbacks:
 ```java
 public interface NextGramPlugin {
     void onLoad(PluginContext context);
-    default void onStart() {}
-    default void onStop() {}
-    default void onUnload() {}
-    default void onAccountStart(int account) {}
-    default void onAccountStop(int account) {}
-    default void onAppEvent(AppEvent event) {}
-    default void onPermissionRevoked(String permission) {}
+    void onStart();
+    void onStop();
+    void onUnload();
+    void onAccountStart(int account);
+    void onAccountStop(int account);
+    void onAppEvent(AppEvent event);
+    void onPermissionRevoked(String permission);
 }
 ```
+
+Optional callbacks have no-op implementations in `AbstractNextGramPlugin`. The
+interface itself avoids default methods: a plugin class loaded from a separate DEX
+cannot dispatch a default method inherited from the host class loader on API 23.
 
 - `onLoad` — register contributions, services, listeners, read configuration. No UI
   access. Called once per process.
@@ -217,8 +221,10 @@ Rules:
   plugin that repeatedly blocks the main thread is disabled.
 - `onLoad` may be called before any account exists. Do not assume an account.
 - `onUnload` is best effort. Persistent state must be written before it.
-- Enable, disable and update require a process restart in v1. Disabling unregisters
-  contributions immediately, but the class loader stays until the process dies.
+- Enabling, disabling or updating an external code plugin takes effect after a process
+  restart in v1. Disabling unregisters contributions immediately, but the class loader
+  stays until the process dies. Built-in plugins toggle live and themes apply without a
+  restart.
 
 ## 7. Class loading (code plugins)
 
@@ -451,8 +457,8 @@ Initial service keys are defined in [sdk.md](sdk.md). The set is intentionally s
   - all external `onLoad`: < 1.5 s;
   - memory per idle code plugin: < 3 MB;
   - no frame time regression when no plugin is installed.
-- The plugin manager shows load time and memory estimate per plugin. Measurements are
-  approximate but make bad plugins visible.
+- The plugin manager shows the measured load time per plugin. Measurements are
+  approximate but make slow plugins visible.
 
 ## 14. Failure isolation and safe mode
 
@@ -524,14 +530,15 @@ adapter, not feature logic.
 | Upstream file | Seam | Purpose |
 | --- | --- | --- |
 | `ApplicationLoader` | `PluginRuntime.install`, app lifecycle, crash handler | Boot, safe mode, events |
-| `LaunchActivity` | `PluginUiHost.attach/detach`, new intents | UI lifecycle, install intents |
-| `SettingsActivity` | built-in settings entry provider | Entry to NextGram settings and plugin manager |
-| `ChatActivity` | `ChatSeams` for message menu, toolbar overflow, composer | Actions |
+| `LaunchActivity` | `PluginRuntime` events, `PluginPackageOpener` | UI lifecycle, install intents |
+| `NextGramSettingsActivity` | `ContributionRegistry`, `PluginGuard` | NextGram settings and plugin manager entry |
+| `ChatActivity` | `PluginChatSeams` | Message menu, toolbar overflow, chat events |
 | `AndroidUtilities.openDocument` | `.ngp` detection before generic `ACTION_VIEW` | Install from a chat |
 | `AndroidUtilities.openForView` | `.ngp` detection for shared files | Install from a file manager |
-| `SendMessagesHelper` | `SendSeams.beforeSend` | Outgoing interceptor |
-| `MessagesController` / `NotificationCenter` | `EventSeams` | App data events |
-| `Theme` | `ThemeSeams` | Theme token provider |
+| `SendMessagesHelper` | `OutgoingMessageSeam` | Outgoing interceptor |
+| `MessagesController` | `PluginMessageEvents` | Message events |
+| `UserConfig` | `PluginAccountEvents` | Account activation events |
+| `Theme` | `PluginThemeEvents` | Theme change events |
 | `NotificationsController` | `NotificationSeams` | Notification interceptor (phase 2) |
 | `DialogsActivity` / `ChatsAdapter` | `ChatListSeams` | Chat list actions/decorators (phase 2) |
 | `ProfileActivity` | `ProfileSeams` | Profile actions (phase 2) |
@@ -546,7 +553,7 @@ Seam rules:
 - The seam is tested with zero plugins. The no-plugin path must be identical to
   upstream behavior.
 - Keep the diff in upstream files to a few lines. Put the logic in
-  `dev.nextgram.seams.*`.
+  `dev.nextgram.plugin.host` or `dev.nextgram.plugin.ui` adapters.
 
 ## 17. Built-in plugins
 

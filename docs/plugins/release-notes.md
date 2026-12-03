@@ -84,7 +84,9 @@ non-developer mode. Do not publish these sample artifacts.
 
 ## Publish the catalog
 
-The `nextgram-plugins` repository builds the catalog from entries and release assets:
+The `nextgram-plugins` repository builds the catalog from entries and release assets.
+Its `plugins/` directory starts empty; `templates/entry.json` is the starting point for
+a submission. The generated index is published by the `publish-index` workflow:
 
 ```bash
 python3 tools/build_index.py --repository gitwelk/nextgram-plugins \

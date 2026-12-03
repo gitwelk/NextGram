@@ -15,6 +15,9 @@ docs/plugins/tools/build-ngp.sh docs/plugins/examples/theme-plugin midnight.ngp
 The script compiles Java 17 sources for code plugins, produces DEX with D8 at
 `--min-api 23`, writes a ZIP without directory entries and signs it with JAR signing.
 Theme packages are copied without compilation and still require the same signature.
+The package contains `plugin.json`, `assets/`, the kind payload and the optional root
+`LICENSE`, `CHANGELOG.md`, `README.md`; `i18n/` is copied when present, but the current
+host does not resolve those strings yet.
 Pass `--unsigned` only for developer-mode testing. Set `NGP_KEYSTORE`, `NGP_KEY_ALIAS`,
 `NGP_STORE_PASS` and `NGP_KEY_PASS` to sign with a real key; otherwise a temporary
 development key is created under the example's `build/` directory.

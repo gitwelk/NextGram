@@ -220,8 +220,8 @@ flow.
 - The official index key is pinned in the app.
 - It is kept offline or in an HSM-backed signing service.
 - The index signing key is separate from any plugin key.
-- Community indexes are signed too, but trust is on first use and the key fingerprint is
-  shown to the user.
+- Custom repositories are not part of v1; the app trusts only the pinned official
+  index key.
 - A compromised index key can mark bad plugins as verified, but cannot sign packages.
   The package signature remains the install gate.
 - The index key lives only in the release workflow. Pull request workflows run
@@ -230,7 +230,7 @@ flow.
   read-only except for the release job.
 - Artifacts are referenced by immutable URL (GitHub Release asset or commit-pinned raw
   path) and checked against the SHA-256 from the signed index.
-- Branch protection requires review for changes to `catalog/`, `.github/` and signing
+- Branch protection is recommended for changes to `catalog/`, `.github/` and signing
   configuration.
 
 ### 8.3 Revocation
@@ -283,8 +283,9 @@ The catalog can publish a signed revocation list:
   renaming a nested archive does not bypass the extension check.
 - The signature is verified before `plugin.json` is parsed; every non-`META-INF` entry
   must carry a SHA-256 digest and exactly one signer is allowed.
-- JSON parsing has depth, string, number, array and object-size limits; duplicate keys
-  and unknown fields are rejected.
+- JSON parsing has depth, string, number, array and object-size limits. Duplicate keys
+  and oversized structures are rejected; unknown fields are ignored, while unknown
+  permissions and payload paths are rejected.
 - Assets are not decoded until after install; icons are bounds-checked, including a
   minimum PNG header length, before dimensions are read.
 - `script/main.js` is limited to 4 MB; script packages are not installable.
@@ -357,7 +358,8 @@ and gives the catalog a reason to remove abusive plugins.
 
 ## 13. Supply chain
 
-- SDK artifacts are published with checksums and signatures.
+- SDK artifacts will be published with checksums and signatures at the first public
+  SDK release.
 - The Gradle plugin and CLI pin their dependencies and verify downloads.
 - Plugin templates lock the SDK version and use a dependency verification file.
 - Release builds use a clean environment and a documented toolchain.

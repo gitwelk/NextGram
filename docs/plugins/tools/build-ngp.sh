@@ -31,6 +31,9 @@ cp "$SOURCE_DIR/plugin.json" "$WORK/package/"
 if [ -d "$SOURCE_DIR/assets" ]; then
     cp -R "$SOURCE_DIR/assets" "$WORK/package/"
 fi
+if [ -d "$SOURCE_DIR/i18n" ]; then
+    cp -R "$SOURCE_DIR/i18n" "$WORK/package/"
+fi
 for extra in LICENSE CHANGELOG.md README.md; do
     if [ -f "$SOURCE_DIR/$extra" ]; then
         cp "$SOURCE_DIR/$extra" "$WORK/package/"
