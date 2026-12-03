@@ -89,7 +89,7 @@ final class PluginContextImpl implements PluginContext {
                 .unsigned(descriptor.unsigned())
                 .build();
         this.hostInfo = readHostInfo(appContext);
-        this.appearance = new AppearanceHostImpl(descriptor.id(), permissions);
+        this.appearance = new AppearanceHostImpl(runtime, descriptor.id(), permissions);
         this.services = new Services() {
             @Override
             public <T> Registration register(ServiceKey<T> key, T provider) {

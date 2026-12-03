@@ -11,9 +11,26 @@ public interface AppearanceHost extends PlatformHost {
     int MIN_BLUR_STRENGTH = 1;
     int MAX_BLUR_STRENGTH = 100;
 
+    int AVATAR_SHAPE_CIRCLE = 0;
+    int AVATAR_SHAPE_SQUIRCLE = 1;
+    int AVATAR_SHAPE_ROUNDED = 2;
+    int AVATAR_SHAPE_SQUARE = 3;
+
     int blurStrength();
 
     void setBlurStrength(int strength);
 
     void resetBlurStrength();
+
+    int avatarShape();
+
+    void setAvatarShape(int shape);
+
+    void resetAvatarShape();
+
+    void applyPalette(AppearancePalette palette);
+
+    void resetPalette();
+
+    boolean hasPalette();
 }

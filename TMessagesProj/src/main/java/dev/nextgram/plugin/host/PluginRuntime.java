@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.BuildVars;
 
@@ -447,6 +448,7 @@ public final class PluginRuntime {
         interceptors.removeAll(pluginId);
         serviceRegistry.removeAll(pluginId);
         BlurIntensity.reset(pluginId);
+        AvatarShape.reset(pluginId);
     }
 
     public void shutdown() {
@@ -739,6 +741,7 @@ public final class PluginRuntime {
                 }
             }
             BlurIntensity.resetAll();
+            AvatarShape.resetAll();
             themeRuntime.onSafeModeEnabled();
         }
     }

@@ -20,7 +20,7 @@ Available now:
 - snapshots for accounts, messages and dialogs;
 - outgoing text interceptor, wired through `SendMessagesHelper`;
 - host UI helpers: toast, dialog, confirm, clipboard;
-- `require(AppearanceHost.class)` for blur strength.
+- `require(AppearanceHost.class)` for blur strength, avatar shape and code palettes.
 
 Target only:
 
@@ -262,7 +262,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | Permission | Risk | Grants |
 | --- | --- | --- |
 | `ui.settings` | low | Add a settings entry/screen |
-| `ui.appearance` | low | Adjust blur strength through `AppearanceHost` |
+| `ui.appearance` | low | Blur strength, avatar shape and code palettes through `AppearanceHost` |
 | `ui.chat` | medium | Chat toolbar actions, message actions |
 | `ui.chatlist` | medium | Chat list actions and decorations |
 | `ui.profile` | medium | Profile actions |
@@ -701,9 +701,9 @@ in plugin storage or the view's saved state.
 
 ### 11.3 Appearance
 
-The blur permission is declared as `ui.appearance`. Values are integers from 1 to 100,
-where 50 is the default look, values below 50 weaken the blur and values above 50
-strengthen it.
+The appearance permission is declared as `ui.appearance`. Blur values are integers
+from 1 to 100, where 50 is the default look, values below 50 weaken the blur and values
+above 50 strengthen it.
 
 ```java
 int strength = context.storage().global().getInt("blur_strength", 50);
@@ -714,6 +714,38 @@ context.require(AppearanceHost.class).setBlurStrength(strength);
 `resetBlurStrength()`. Existing screens keep the blur they were built with; new screens
 use the new value, and the main panels refresh after the next app restart. Disabling or
 uninstalling the plugin restores the default.
+
+Avatar shape is global and uses `AVATAR_SHAPE_CIRCLE`, `AVATAR_SHAPE_SQUIRCLE`,
+`AVATAR_SHAPE_ROUNDED` and `AVATAR_SHAPE_SQUARE`:
+
+```java
+AppearanceHost host = context.require(AppearanceHost.class);
+host.setAvatarShape(AppearanceHost.AVATAR_SHAPE_SQUIRCLE);
+int current = host.avatarShape();
+host.resetAvatarShape();
+```
+
+`avatarShape()` returns the effective shape, including a shape set by another plugin.
+Only one plugin owns the shape at a time; the last writer wins and reset affects only
+that writer.
+
+A code plugin can apply a semantic palette without a theme package:
+
+```java
+context.require(AppearanceHost.class).applyPalette(
+    AppearancePalette.builder(AppearancePalette.Base.DARK)
+        .color(AppearancePalette.WINDOW_BACKGROUND, 0xFF141218)
+        .color(AppearancePalette.TEXT_PRIMARY, 0xFFE6E0E9)
+        .color(AppearancePalette.ACCENT, 0xFFD0BCFF)
+        .build()
+);
+```
+
+Tokens are the same semantic names as `theme/theme.json`. The host maps them through
+the theme engine. `resetPalette()` reverts to the theme that was active before the
+palette; `hasPalette()` reports whether this plugin's palette is currently applied.
+Applying a palette and applying a theme plugin are mutually exclusive: the most recent
+apply wins.
 
 ### 11.4 Message actions
 

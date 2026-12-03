@@ -5,34 +5,36 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import dev.nextgram.plugin.v1.host.AppearancePalette;
+
 public final class ThemeTokens {
 
-    public static final String WINDOW_BACKGROUND = "window.background";
-    public static final String WINDOW_BACKGROUND_GRAY = "window.backgroundGray";
-    public static final String ACTION_BAR_BACKGROUND = "actionBar.background";
-    public static final String ACTION_BAR_TEXT = "actionBar.text";
-    public static final String CHAT_BACKGROUND = "chat.background";
-    public static final String CHAT_BUBBLE_IN = "chat.bubbleIn";
-    public static final String CHAT_BUBBLE_OUT = "chat.bubbleOut";
-    public static final String CHAT_BUBBLE_TEXT_IN = "chat.bubbleTextIn";
-    public static final String CHAT_BUBBLE_TEXT_OUT = "chat.bubbleTextOut";
-    public static final String TEXT_PRIMARY = "text.primary";
-    public static final String TEXT_SECONDARY = "text.secondary";
-    public static final String TEXT_DISABLED = "text.disabled";
-    public static final String ACCENT = "accent";
-    public static final String DIVIDER = "divider";
-    public static final String LINK = "link";
-    public static final String BUTTON_BACKGROUND = "button.background";
-    public static final String BUTTON_TEXT = "button.text";
-    public static final String BADGE = "badge";
-    public static final String DIALOG_BACKGROUND = "dialog.background";
-    public static final String DIALOG_TEXT = "dialog.text";
-    public static final String SELECTION_BACKGROUND = "selection.background";
-    public static final String CHAT_SERVICE = "chat.service";
-    public static final String NOTIFICATION_BACKGROUND = "notification.background";
-    public static final String DANGER = "danger";
-    public static final String WARNING = "warning";
-    public static final String SUCCESS = "success";
+    public static final String WINDOW_BACKGROUND = AppearancePalette.WINDOW_BACKGROUND;
+    public static final String WINDOW_BACKGROUND_GRAY = AppearancePalette.WINDOW_BACKGROUND_GRAY;
+    public static final String ACTION_BAR_BACKGROUND = AppearancePalette.ACTION_BAR_BACKGROUND;
+    public static final String ACTION_BAR_TEXT = AppearancePalette.ACTION_BAR_TEXT;
+    public static final String CHAT_BACKGROUND = AppearancePalette.CHAT_BACKGROUND;
+    public static final String CHAT_BUBBLE_IN = AppearancePalette.CHAT_BUBBLE_IN;
+    public static final String CHAT_BUBBLE_OUT = AppearancePalette.CHAT_BUBBLE_OUT;
+    public static final String CHAT_BUBBLE_TEXT_IN = AppearancePalette.CHAT_BUBBLE_TEXT_IN;
+    public static final String CHAT_BUBBLE_TEXT_OUT = AppearancePalette.CHAT_BUBBLE_TEXT_OUT;
+    public static final String TEXT_PRIMARY = AppearancePalette.TEXT_PRIMARY;
+    public static final String TEXT_SECONDARY = AppearancePalette.TEXT_SECONDARY;
+    public static final String TEXT_DISABLED = AppearancePalette.TEXT_DISABLED;
+    public static final String ACCENT = AppearancePalette.ACCENT;
+    public static final String DIVIDER = AppearancePalette.DIVIDER;
+    public static final String LINK = AppearancePalette.LINK;
+    public static final String BUTTON_BACKGROUND = AppearancePalette.BUTTON_BACKGROUND;
+    public static final String BUTTON_TEXT = AppearancePalette.BUTTON_TEXT;
+    public static final String BADGE = AppearancePalette.BADGE;
+    public static final String DIALOG_BACKGROUND = AppearancePalette.DIALOG_BACKGROUND;
+    public static final String DIALOG_TEXT = AppearancePalette.DIALOG_TEXT;
+    public static final String SELECTION_BACKGROUND = AppearancePalette.SELECTION_BACKGROUND;
+    public static final String CHAT_SERVICE = AppearancePalette.CHAT_SERVICE;
+    public static final String NOTIFICATION_BACKGROUND = AppearancePalette.NOTIFICATION_BACKGROUND;
+    public static final String DANGER = AppearancePalette.DANGER;
+    public static final String WARNING = AppearancePalette.WARNING;
+    public static final String SUCCESS = AppearancePalette.SUCCESS;
 
     private static final Set<String> KNOWN = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
             WINDOW_BACKGROUND,

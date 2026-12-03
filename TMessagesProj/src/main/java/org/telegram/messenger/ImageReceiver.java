@@ -1290,6 +1290,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             roundRadius = this.roundRadius;
         }
         if (!useRoundRadius) roundRadius = emptyRoundRadius;
+        roundRadius = shapedRadii(roundRadius, imageW, imageH);
         if (drawable instanceof BitmapDrawable) {
             BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
             if (drawable instanceof RLottieDrawable) {
@@ -2604,6 +2605,15 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void setCurrentAccount(int value) {
         currentAccount = value;
+    }
+
+    private int[] shapedRadii(int[] radii, float width, float height) {
+        if (AvatarShape.shape() == AvatarShape.CIRCLE || width <= 0 || height <= 0) {
+            return radii;
+        }
+        ImageLocation location = currentImageLocation != null ? currentImageLocation : currentMediaLocation;
+        boolean avatar = location != null && location.photoPeer != null;
+        return AvatarShape.applyToRadii(radii, (int) width, (int) height, avatar);
     }
 
     public int[] getRoundRadius() {

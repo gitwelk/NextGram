@@ -31,7 +31,10 @@ public final class PluginThemeRuntime {
     private static final String PREFS = "nextgram_plugin_runtime";
     private static final String KEY_ACTIVE = "active_theme_plugin_id";
     private static final String KEY_PREVIOUS = "previous_theme_key";
+    private static final String KEY_ACTIVE_APPEARANCE = "active_appearance_plugin_id";
+    private static final String KEY_APPEARANCE_PREVIOUS = "previous_appearance_theme_key";
     private static final String THEME_PREFIX = "plugin:";
+    private static final String APPEARANCE_PREFIX = "plugin-appearance:";
     private static final String TAG = "ngp/theme";
 
     private final PluginRuntime runtime;
@@ -237,6 +240,96 @@ public final class PluginThemeRuntime {
         return true;
     }
 
+    public boolean isAppearanceActive(String pluginId) {
+        String active = prefs.getString(KEY_ACTIVE_APPEARANCE, null);
+        return pluginId != null
+                && pluginId.equals(active)
+                && appearanceName(pluginId).equals(Theme.getCurrentThemeName());
+    }
+
+    public void applyAppearance(String pluginId, String name, PluginTheme theme, Callback callback) {
+        if (!isMainThread()) {
+            mainHandler.post(() -> applyAppearance(pluginId, name, theme, callback));
+            return;
+        }
+        if (runtime.isSafeMode()) {
+            callback.onResult(false, "Safe mode is on; appearances are not applied");
+            return;
+        }
+        if (previewPluginId != null) {
+            stopPreview();
+        }
+        File source = appearanceFile(pluginId);
+        try {
+            MappedTheme mapped = ThemeMapper.map(theme);
+            writeTheme(source, mapped);
+            String previousKey = resolveAppearancePreviousKey(pluginId);
+            Theme.ThemeInfo applied = Theme.applyThemeFile(
+                    source, appearanceName(pluginId), null, false);
+            if (applied == null) {
+                callback.onResult(false, "Theme engine rejected the appearance");
+                return;
+            }
+            prefs.edit()
+                    .putString(KEY_ACTIVE_APPEARANCE, pluginId)
+                    .putString(KEY_APPEARANCE_PREVIOUS, previousKey)
+                    .apply();
+            callback.onResult(true, null);
+        } catch (Exception error) {
+            Log.e(TAG, "Cannot apply appearance " + pluginId, error);
+            callback.onResult(false, error.getMessage() != null
+                    ? error.getMessage() : error.getClass().getSimpleName());
+        } finally {
+            if (source.exists()) {
+                source.delete();
+            }
+        }
+    }
+
+    public void revertAppearance(String pluginId) {
+        if (!isMainThread()) {
+            mainHandler.post(() -> revertAppearance(pluginId));
+            return;
+        }
+        String active = prefs.getString(KEY_ACTIVE_APPEARANCE, null);
+        if (pluginId == null || !pluginId.equals(active)) {
+            return;
+        }
+        boolean applied = appearanceName(pluginId).equals(Theme.getCurrentThemeName());
+        String previousKey = prefs.getString(KEY_APPEARANCE_PREVIOUS, null);
+        prefs.edit()
+                .remove(KEY_ACTIVE_APPEARANCE)
+                .remove(KEY_APPEARANCE_PREVIOUS)
+                .apply();
+        if (!applied) {
+            return;
+        }
+        if (!applyPreviousKey(previousKey)) {
+            Theme.applyPreviousTheme();
+        }
+    }
+
+    private String resolveAppearancePreviousKey(String pluginId) {
+        String active = prefs.getString(KEY_ACTIVE_APPEARANCE, null);
+        if (pluginId.equals(active)) {
+            return prefs.getString(KEY_APPEARANCE_PREVIOUS, Theme.getCurrentTheme().getKey());
+        }
+        return Theme.getCurrentTheme().getKey();
+    }
+
+    private String appearanceName(String pluginId) {
+        return APPEARANCE_PREFIX + pluginId;
+    }
+
+    private File appearanceFile(String pluginId) {
+        return new File(context.getCacheDir(), "appearance-" + safeId(pluginId) + ".attheme");
+    }
+
+    private void deleteAppearanceFile(String pluginId) {
+        deleteQuietly(new File(ApplicationLoader.getFilesDirFixed(), appearanceName(pluginId) + ".attheme"));
+        deleteQuietly(appearanceFile(pluginId));
+    }
+
     public void onPluginDisabled(String pluginId) {
         if (!isMainThread()) {
             mainHandler.post(() -> onPluginDisabled(pluginId));
@@ -248,7 +341,11 @@ public final class PluginThemeRuntime {
         if (isActive(pluginId)) {
             revert();
         }
+        if (isAppearanceActive(pluginId)) {
+            revertAppearance(pluginId);
+        }
         removeGeneratedTheme(pluginId);
+        deleteAppearanceFile(pluginId);
     }
 
     public void onPluginUninstalled(String pluginId) {
@@ -259,6 +356,7 @@ public final class PluginThemeRuntime {
         onPluginDisabled(pluginId);
         deleteQuietly(previewFile(pluginId));
         deleteQuietly(sourceFile(pluginId));
+        deleteAppearanceFile(pluginId);
     }
 
     private void removeGeneratedTheme(String pluginId) {
@@ -272,6 +370,10 @@ public final class PluginThemeRuntime {
         stopPreview();
         if (activePluginId() != null) {
             revert();
+        }
+        String appearance = prefs.getString(KEY_ACTIVE_APPEARANCE, null);
+        if (appearance != null) {
+            revertAppearance(appearance);
         }
     }
 

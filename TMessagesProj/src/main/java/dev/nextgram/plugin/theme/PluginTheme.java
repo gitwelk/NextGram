@@ -19,6 +19,11 @@ public final class PluginTheme {
     private final String sourcePath;
     private final List<String> warnings;
 
+    public static PluginTheme of(String id, String name, ThemeBase base, Map<String, String> colors) {
+        return new PluginTheme(id, name, base, colors, null,
+                Collections.emptyMap(), Collections.emptyMap(), "", Collections.emptyList());
+    }
+
     PluginTheme(String id, String name, ThemeBase base, Map<String, String> colors,
                 Wallpaper wallpaper, Map<String, String> fonts, Map<String, String> icons,
                 String sourcePath, List<String> warnings) {
