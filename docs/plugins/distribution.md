@@ -6,11 +6,10 @@ It replaces the earlier "signed catalog on `plugins.nextgram.dev`" sketch.
 
 Status: **app client, UI, updates, revocations and publishing tooling implemented and
 verified against a signed catalog**. The repository scaffold, index builder, signing
-tools and publishing workflow live in the separate `nextgram-plugins` repository;
-the catalog repository is
-public and the official public key is pinned in the app. No plugin is published yet and
-the CI signing secret still has to be configured. Custom repositories are deferred to
-the next release.
+tools and release workflows live in the separate `nextgram-plugins` repository;
+the catalog repository is public and the official public key is pinned in the app.
+Better Blur is ready to publish; the first release is waiting for the first-party
+signing secrets. Custom repositories are deferred to the next release.
 
 ## 1. Principles
 
@@ -58,6 +57,8 @@ nextgram-plugins/
   .github/
     pull_request_template.md
     workflows/validate.yml
+    workflows/auto-release.yml
+    workflows/release-plugin.yml
     workflows/publish.yml
   catalog/
     index.json
@@ -79,6 +80,8 @@ nextgram-plugins/
     revocations.schema.json
   tools/
     validate_catalog.py
+    prepare_release.py
+    detect_pending_releases.py
     build_index.py
     sign_index.py
     verify_index.py
@@ -308,9 +311,12 @@ into the installed package.
 2. **Schema, validator and pull request workflow** — delivered, including tooling
    tests and revocation validation.
 3. **Release workflow** — delivered in `publish.yml`: build the index from entries,
-   read artifacts, sign `index.json`, commit the catalog. The matching public key is
-   pinned in the app; the protected CI secret still has to be configured before the
-   first index build.
+   read artifacts, sign `index.json`, commit the catalog. `release-plugin.yml` builds
+   and signs first-party `dev.nextgram.*` packages, creates the GitHub Release and
+   calls `publish-index`; `auto-release.yml` dispatches it when a merged
+   `plugin.json` raises `versionCode`. The matching public key is pinned in the app;
+   the protected index and first-party signing secrets still have to be configured
+   before the first release.
 4. **App index client** — delivered: fetch, ETag cache, signature verification, strict
    parsing and a developer-mode unsigned fallback.
 5. **Repository UI** — delivered: list, search, categories, details, download and
