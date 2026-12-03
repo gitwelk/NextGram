@@ -31,6 +31,7 @@ import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.repository.PluginUpdateChecker;
 import dev.nextgram.plugin.repository.RepositoryEntry;
 import dev.nextgram.plugin.repository.RepositoryException;
+import dev.nextgram.plugin.repository.RepositoryIconLoader;
 import dev.nextgram.plugin.repository.RepositoryIndex;
 import dev.nextgram.plugin.repository.RepositoryIndexClient;
 import dev.nextgram.plugin.repository.RepositoryRevocationClient;
@@ -44,6 +45,7 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
     private final List<RepositoryEntry> visible = new ArrayList<>();
     private RepositoryIndexClient client;
     private RepositoryRevocationClient revocationClient;
+    private RepositoryIconLoader iconLoader;
     private RepositoryIndex index;
     private RepositoryException error;
     private RepositoryException revocationError;
@@ -65,15 +67,16 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
-        fragmentView = super.createView(context);
-        listView.setSections();
-        listView.setSectionsDrawBackground(true);
         searchField = buildSearchField(context);
         searchRow = buildSearchRow(context);
         PluginRuntime runtime = PluginRuntime.peek();
         File cacheDir = runtime != null ? runtime.appContext().getCacheDir() : context.getCacheDir();
+        iconLoader = new RepositoryIconLoader(cacheDir);
         client = new RepositoryIndexClient(cacheDir, RepositoryTrust.pinned());
         revocationClient = new RepositoryRevocationClient(cacheDir, RepositoryTrust.pinned());
+        fragmentView = super.createView(context);
+        listView.setSections();
+        listView.setSectionsDrawBackground(true);
         load();
         return fragmentView;
     }
@@ -143,7 +146,7 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
 
     private View buildSearchRow(Context context) {
         FrameLayout row = new FrameLayout(context);
-        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), 0);
+        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(16));
         FrameLayout card = new FrameLayout(context);
         ThemeBind.fillBackground(
                 card,
@@ -265,7 +268,7 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
         PluginRuntime runtime = PluginRuntime.peek();
         for (int i = 0; i < visible.size(); i++) {
             RepositoryEntry entry = visible.get(i);
-            RepositoryCardCell cell = new RepositoryCardCell(getContext());
+            RepositoryCardCell cell = new RepositoryCardCell(getContext(), iconLoader);
             InstalledPlugin installed = runtime != null ? runtime.registry().get(entry.id()) : null;
             boolean update = installed != null && runtime != null
                     && PluginUpdateChecker.check(entry, installed, runtime.hostVersion()).available();

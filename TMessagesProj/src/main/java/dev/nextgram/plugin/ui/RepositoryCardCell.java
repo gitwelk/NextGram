@@ -18,6 +18,7 @@ import org.telegram.ui.Components.LayoutHelper;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.repository.RepositoryEntry;
+import dev.nextgram.plugin.repository.RepositoryIconLoader;
 
 public class RepositoryCardCell extends FrameLayout {
 
@@ -26,10 +27,13 @@ public class RepositoryCardCell extends FrameLayout {
     private final TextView summaryView;
     private final TextView metaView;
     private final Paint dividerPaint;
+    private final RepositoryIconLoader iconLoader;
     private boolean divider;
+    private String iconUrl;
 
-    public RepositoryCardCell(Context context) {
+    public RepositoryCardCell(Context context, RepositoryIconLoader iconLoader) {
         super(context);
+        this.iconLoader = iconLoader;
         setWillNotDraw(false);
 
         avatar = new PluginAvatarView(context, 48);
@@ -77,6 +81,15 @@ public class RepositoryCardCell extends FrameLayout {
                          boolean update, boolean divider) {
         this.divider = divider;
         avatar.setInitial(entry.id(), entry.name(), RepositoryColors.accent(entry.accent()));
+        String requestedUrl = entry.iconUrl();
+        iconUrl = requestedUrl;
+        if (iconLoader != null && requestedUrl != null && !requestedUrl.isEmpty()) {
+            iconLoader.load(requestedUrl, bytes -> {
+                if (bytes != null && TextUtils.equals(iconUrl, requestedUrl)) {
+                    avatar.setIconBytes(entry.id(), entry.name(), bytes);
+                }
+            });
+        }
         titleView.setText(entry.name());
         summaryView.setText(entry.summary());
 

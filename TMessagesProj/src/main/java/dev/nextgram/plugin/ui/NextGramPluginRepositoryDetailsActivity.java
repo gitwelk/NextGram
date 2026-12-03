@@ -26,6 +26,7 @@ import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.repository.PluginUpdateChecker;
 import dev.nextgram.plugin.repository.RepositoryArtifactDownloader;
 import dev.nextgram.plugin.repository.RepositoryEntry;
+import dev.nextgram.plugin.repository.RepositoryIconLoader;
 import dev.nextgram.plugin.repository.RepositoryRelease;
 
 public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
@@ -41,6 +42,7 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
 
     private final RepositoryEntry entry;
     private final boolean verifiedIndex;
+    private RepositoryIconLoader iconLoader;
     private boolean downloading;
     private boolean destroyed;
 
@@ -57,6 +59,7 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        iconLoader = new RepositoryIconLoader(context.getCacheDir());
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
@@ -120,12 +123,26 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
         items.add(UItem.asSettingsCell(ID_AUTHOR, LocaleController.getString(R.string.NextGramPluginInstallAuthor), authors()));
         items.add(UItem.asSettingsCell(ID_SIZE, LocaleController.getString(R.string.NextGramPluginInstallSize), PluginFormat.size(release.size())));
         items.add(UItem.asSettingsCell(ID_LICENSE, LocaleController.getString(R.string.NextGramRepositoryLicense), entry.license()));
-        items.add(UItem.asSettingsCell(ID_SOURCE, LocaleController.getString(R.string.NextGramRepositorySource), entry.source()));
-        items.add(UItem.asSettingsCell(
-                ID_FINGERPRINT,
+
+        RepositoryInfoCell sourceCell = new RepositoryInfoCell(getContext());
+        sourceCell.setInfo(
+                LocaleController.getString(R.string.NextGramRepositorySource),
+                entry.source(),
+                false,
+                2,
+                true
+        );
+        items.add(UItem.asCustom(sourceCell, LayoutHelper.WRAP_CONTENT).setId(ID_SOURCE));
+
+        RepositoryInfoCell fingerprintCell = new RepositoryInfoCell(getContext());
+        fingerprintCell.setInfo(
                 LocaleController.getString(R.string.NextGramRepositoryFingerprint),
-                PluginFormat.shortHash(release.signatureFingerprint())
-        ));
+                fingerprint(release.signatureFingerprint()),
+                true,
+                4,
+                false
+        );
+        items.add(UItem.asCustom(fingerprintCell, LayoutHelper.WRAP_CONTENT).setId(ID_FINGERPRINT));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallPermissions)));
         items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryPermissionsNote)));
@@ -154,11 +171,20 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
         );
         row.addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         PluginHeaderView header = new PluginHeaderView(getContext(), true);
-        String subtitle = release.version();
+        String subtitleValue = release.version();
         if (!entry.authors().isEmpty()) {
-            subtitle += " · " + entry.authors().get(0).name();
+            subtitleValue += " · " + entry.authors().get(0).name();
         }
+        final String subtitle = subtitleValue;
         header.setInitial(entry.id(), entry.name(), subtitle, RepositoryColors.accent(entry.accent()));
+        String requestedUrl = entry.iconUrl();
+        if (iconLoader != null && requestedUrl != null && !requestedUrl.isEmpty()) {
+            iconLoader.load(requestedUrl, bytes -> {
+                if (!destroyed && bytes != null) {
+                    header.setPreview(entry.id(), entry.name(), subtitle, bytes);
+                }
+            });
+        }
         card.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         return row;
     }
@@ -170,6 +196,20 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
                 builder.append(", ");
             }
             builder.append(entry.authors().get(i).name());
+        }
+        return builder.toString();
+    }
+
+    private static String fingerprint(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < value.length(); i += 16) {
+            if (builder.length() > 0) {
+                builder.append('\n');
+            }
+            builder.append(value, i, Math.min(value.length(), i + 16));
         }
         return builder.toString();
     }
