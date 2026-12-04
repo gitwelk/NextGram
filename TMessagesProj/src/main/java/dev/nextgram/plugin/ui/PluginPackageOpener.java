@@ -50,7 +50,7 @@ public final class PluginPackageOpener {
     }
 
     public static boolean open(LaunchActivity activity, File file) {
-        if (activity == null || file == null || !file.exists() || !isNgpName(file.getName())) {
+        if (activity == null || file == null || !file.exists()) {
             return false;
         }
         showSheet(activity, file);

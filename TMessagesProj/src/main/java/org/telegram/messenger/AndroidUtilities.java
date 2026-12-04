@@ -4289,9 +4289,11 @@ public class AndroidUtilities {
         if (f != null && f.exists()) {
             String displayName = message.getDocumentName();
             String packageName = displayName != null && !displayName.isEmpty() ? displayName : f.getName();
-            if (!message.isSecret() && parentFragment != null
-                    && dev.nextgram.plugin.ui.PluginPackageOpener.isNgpName(packageName)) {
-                parentFragment.presentFragment(new dev.nextgram.plugin.ui.NextGramPluginInstallActivity(f));
+            if (!message.isSecret()
+                    && dev.nextgram.plugin.ui.PluginPackageOpener.isNgpName(packageName)
+                    && dev.nextgram.plugin.ui.PluginPackageOpener.open(
+                            activity instanceof LaunchActivity ? (LaunchActivity) activity : LaunchActivity.instance,
+                            f)) {
                 return;
             }
             if (parentFragment != null && f.getName().toLowerCase().endsWith("attheme")) {
