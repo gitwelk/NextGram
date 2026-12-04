@@ -2,9 +2,11 @@ package dev.nextgram.plugin.host;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.android.ScreenKey;
@@ -14,6 +16,7 @@ public final class PluginScreenCatalogue {
 
     private static final Map<ScreenKey, List<String>> SCREENS;
     private static final Map<SlotKey, List<String>> SLOTS;
+    private static final Set<SlotKey> ATTACHED_SLOTS;
 
     static {
         Map<ScreenKey, List<String>> screens = new LinkedHashMap<>();
@@ -48,6 +51,18 @@ public final class PluginScreenCatalogue {
         slots.put(SlotKey.MAIN_NAVIGATION_END, Arrays.asList(Permissions.UI_SCREENS));
         slots.put(SlotKey.NOTIFICATION_FOOTER, Arrays.asList(Permissions.NOTIFICATIONS_MANAGE));
         SLOTS = Collections.unmodifiableMap(slots);
+
+        Set<SlotKey> attached = new HashSet<>();
+        attached.add(SlotKey.CHAT_LIST_HEADER);
+        attached.add(SlotKey.CHAT_LIST_FOOTER);
+        attached.add(SlotKey.SETTINGS_HEADER);
+        attached.add(SlotKey.SETTINGS_FOOTER);
+        attached.add(SlotKey.CHAT_HEADER);
+        attached.add(SlotKey.CHAT_COMPOSER);
+        attached.add(SlotKey.PROFILE_HEADER);
+        attached.add(SlotKey.MAIN_NAVIGATION_START);
+        attached.add(SlotKey.MAIN_NAVIGATION_END);
+        ATTACHED_SLOTS = Collections.unmodifiableSet(attached);
     }
 
     private PluginScreenCatalogue() {
@@ -71,5 +86,13 @@ public final class PluginScreenCatalogue {
 
     public static boolean isCatalogued(ScreenKey key) {
         return key != null && SCREENS.containsKey(key);
+    }
+
+    public static boolean isAttached(SlotKey key) {
+        return key != null && ATTACHED_SLOTS.contains(key);
+    }
+
+    public static Set<SlotKey> attachedSlots() {
+        return ATTACHED_SLOTS;
     }
 }

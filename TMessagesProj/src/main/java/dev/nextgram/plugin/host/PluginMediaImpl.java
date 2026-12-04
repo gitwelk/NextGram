@@ -3,9 +3,13 @@ package dev.nextgram.plugin.host;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.nextgram.plugin.v1.Media;
 import dev.nextgram.plugin.v1.Messages;
@@ -33,6 +37,8 @@ public final class PluginMediaImpl implements Media {
     private final PluginAuditLog audit;
     private final PluginRuntime runtime;
     private final ExecutorService executor;
+    private final Set<CompletableFuture<byte[]>> pending = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean closed = new AtomicBoolean();
     private volatile Picker picker;
 
     public PluginMediaImpl(
@@ -77,8 +83,22 @@ public final class PluginMediaImpl implements Media {
         this.picker = picker;
     }
 
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        for (CompletableFuture<byte[]> future : pending) {
+            future.completeExceptionally(shutdownFailure());
+        }
+        pending.clear();
+        executor.shutdownNow();
+    }
+
     @Override
     public CompletableFuture<PickedFile> pickFile(PickFileRequest request) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
         if (!permissions.isGranted(Permissions.MEDIA_READ)) {
             return failed("E_PERMISSION", "Permission is required: media.read");
         }
@@ -94,6 +114,9 @@ public final class PluginMediaImpl implements Media {
 
     @Override
     public CompletableFuture<byte[]> readAsset(String path) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
         if (!permissions.isGranted(Permissions.MEDIA_READ)) {
             return failed("E_PERMISSION", "Permission is required: media.read");
         }
@@ -102,25 +125,40 @@ public final class PluginMediaImpl implements Media {
             return failed("E_INVALID_ARGUMENT", "Asset path must stay inside assets/");
         }
         CompletableFuture<byte[]> future = new CompletableFuture<>();
-        executor.execute(() -> {
-            try {
-                if (!asset.isFile()) {
-                    future.completeExceptionally(new PluginFormatException(
-                            "E_INVALID_ARGUMENT", "Asset not found"));
-                    return;
-                }
-                if (asset.length() > MAX_ASSET_BYTES) {
-                    future.completeExceptionally(new PluginFormatException(
-                            "E_INVALID_ARGUMENT", "Asset exceeds 16 MB"));
-                    return;
-                }
-                future.complete(Files.readAllBytes(asset.toPath()));
-            } catch (IOException error) {
-                future.completeExceptionally(new PluginFormatException(
-                        "E_INVALID_ARGUMENT", "Asset is not readable", error));
-            }
-        });
+        pending.add(future);
+        if (closed.get()) {
+            pending.remove(future);
+            future.completeExceptionally(shutdownFailure());
+            return future;
+        }
+        try {
+            executor.execute(() -> readAsset(asset, future));
+        } catch (RejectedExecutionException error) {
+            pending.remove(future);
+            future.completeExceptionally(shutdownFailure());
+        }
         return future;
+    }
+
+    private void readAsset(File asset, CompletableFuture<byte[]> future) {
+        try {
+            if (!asset.isFile()) {
+                future.completeExceptionally(new PluginFormatException(
+                        "E_INVALID_ARGUMENT", "Asset not found"));
+                return;
+            }
+            if (asset.length() > MAX_ASSET_BYTES) {
+                future.completeExceptionally(new PluginFormatException(
+                        "E_INVALID_ARGUMENT", "Asset exceeds 16 MB"));
+                return;
+            }
+            future.complete(Files.readAllBytes(asset.toPath()));
+        } catch (IOException error) {
+            future.completeExceptionally(new PluginFormatException(
+                    "E_INVALID_ARGUMENT", "Asset is not readable", error));
+        } finally {
+            pending.remove(future);
+        }
     }
 
     @Override
@@ -144,6 +182,9 @@ public final class PluginMediaImpl implements Media {
     }
 
     private CompletableFuture<MessageSnapshot> sendMedia(SendMediaRequest request) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
         if (!permissions.isGranted(Permissions.MEDIA_WRITE)) {
             return failed("E_PERMISSION", "Permission is required: media.write");
         }
@@ -224,6 +265,10 @@ public final class PluginMediaImpl implements Media {
                 result,
                 System.currentTimeMillis()
         );
+    }
+
+    private static PluginFormatException shutdownFailure() {
+        return new PluginFormatException("E_UNSUPPORTED", "Plugin is unloaded");
     }
 
     private static <T> CompletableFuture<T> failed(String code, String message) {

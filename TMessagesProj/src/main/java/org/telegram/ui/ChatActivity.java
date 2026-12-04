@@ -9,6 +9,7 @@
 package org.telegram.ui;
 
 import dev.nextgram.plugin.ui.PluginMessageMenuView;
+import dev.nextgram.plugin.ui.PluginScreenSeams;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuAction;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuSpec;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
@@ -9180,6 +9181,7 @@ public class ChatActivity extends BaseFragment implements
             });
         }
 
+        PluginScreenSeams.bindChatSlots(this, chatInputBubbleContainer);
         return fragmentView;
     }
 
@@ -32709,10 +32711,14 @@ public class ChatActivity extends BaseFragment implements
 
             updateScrimSourceBitmap();
 
-            popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
-                .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
-                .setRadius(dp(pluginMenuSpec != null ? 28 : 12))
-                .setPadding(dp(pluginMenuSpec != null ? 6 : 8)));
+            if (pluginMenuSpec != null) {
+                popupLayout.setBackground(new ColorDrawable(Color.TRANSPARENT));
+            } else {
+                popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
+                    .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
+                    .setRadius(dp(12))
+                    .setPadding(dp(8)));
+            }
 
             boolean addGap = false;
 
@@ -47898,7 +47904,8 @@ public class ChatActivity extends BaseFragment implements
         List<PluginMessageMenuView.Entry> primary = pluginMessageMenuEntries(spec.primary(), items, icons, options);
         List<PluginMessageMenuView.Entry> secondary = pluginMessageMenuEntries(spec.secondary(), items, icons, options);
         return PluginMessageMenuView.create(
-                getParentActivity(), getResourceProvider(), primary, secondary, this::processSelectedOption);
+                getParentActivity(), getResourceProvider(), scrimBlur3Factory,
+                primary, secondary, this::processSelectedOption);
     }
 
     private List<PluginMessageMenuView.Entry> pluginMessageMenuEntries(
@@ -47912,7 +47919,7 @@ public class ChatActivity extends BaseFragment implements
             int option = pluginMessageMenuOption(action, options);
             if (option == OPTION_SELECT) {
                 entries.add(new PluginMessageMenuView.Entry(
-                        OPTION_SELECT, LocaleController.getString(R.string.Select), R.drawable.msg_select));
+                        OPTION_SELECT, LocaleController.getString(R.string.Select), R.drawable.msg_select, true));
                 continue;
             }
             int index = options.indexOf(option);

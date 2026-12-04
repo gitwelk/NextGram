@@ -70,14 +70,21 @@ The bundle is a single IIFE. No CommonJS `module.exports`, no runtime ESM `impor
 
 ## 4. Lifecycle
 
-`onLoad` may return a promise and is awaited up to 1 s. Other callbacks run on the
-plugin's JavaScript thread, never the UI thread:
+`onLoad` may return a promise and is awaited up to 1 s. `onUnload` runs during teardown
+with a 3 s bound. The remaining callbacks are queued to the plugin's JavaScript thread
+and never block the UI thread:
 
-`onStart`, `onStop`, `onUnload`, `onAccountStart`, `onAccountStop`, `onAppEvent`,
+`onStart`, `onStop`, `onAccountStart`, `onAccountStop`, `onAppEvent`,
 `onPermissionRevoked`.
 
+Render, action, event and lifecycle callbacks have a 1 s budget; interceptors have
+50 ms. Declarative screen and slot trees are acquired on a host worker thread, so a
+`create()` callback may call `chats` or `messages` without blocking the UI thread. The
+host shows a loading container and swaps in the rendered view when the tree is ready.
+
 Ordinary callback, factory and interceptor exceptions count toward a three-failure
-budget. Fatal failures disable immediately with a clear log.
+budget. A plugin is disabled after three recorded crashes; a failed `onLoad` also counts
+as a crash.
 
 ## 5. Sandbox
 
@@ -94,13 +101,15 @@ interface NgpBridge {
 }
 ```
 
-Payloads are UTF-8 JSON, max 1 MB per request and 4 MB per response. Errors are
-`{ code, message, data }`. No host object, function, file handle or thread crosses the
+Payloads are UTF-8 JSON, max 1 MB per request and 4 MB per response. The host rejects a
+larger request with `E_INVALID_ARGUMENT` and a larger response with `E_PROTOCOL`. Errors
+are `{ code, message, data }`. No host object, function, file handle or thread crosses the
 bridge; binary fields are base64 with an explicit MIME type and a size limit.
 
-Host event listeners are delivered through the same bridge. A slow listener is queued
-and counted; an overflowing queue drops events and logs a warning. Timers are
-host-managed and cancelled on unload.
+Host event listeners are delivered through the same bridge. Event callbacks are posted to
+the plugin's JavaScript thread. At most 1,000 posted callbacks are queued; an overflowing
+queue drops new callbacks and logs a warning. Timers are host-managed, limited to 256 per
+plugin, and cancelled on unload.
 
 ## 6. Context
 
@@ -146,8 +155,7 @@ const result = await ctx.native.call("applyPatch", { value: 1 });
 The Java module registers method names and JSON schemas. The manifest `nativeMethods`
 array and `methods()` must intersect; a method present in only one list is unavailable.
 Arguments and returns are JSON values with size, depth and count limits. Calls time out
-after 5 s; a timeout is fatal for the hybrid plugin. `ctx.native.call` grants no extra
-permissions.
+after 5 s and fail with `E_TIMEOUT`. `ctx.native.call` grants no extra permissions.
 
 ```java
 public final class MyNativeModule implements NextGramNativeModule {
@@ -185,12 +193,14 @@ Templates live under `nextgram-plugin-ts/templates/`; examples under
 | Package | 64 MB |
 | Uncompressed total | 192 MB |
 | QuickJS heap | 32 MB per plugin |
-| Concurrent contexts | 10, 128 MB total script heap |
 | Bridge request / response | 1 MB / 4 MB |
-| Queued bridge calls | 1,000 |
-| UI callback | 250 ms |
-| Background callback | 2 s |
+| Queued callbacks | 1,000, excess dropped |
+| Timers | 256 per plugin |
+| Render, action, event, lifecycle callback | 1 s |
+| Interceptor | 50 ms |
 | `onLoad` | 1 s |
+| `native.call` | 5 s |
+| Host bridge call wait | 60 s |
 
 ## 10. Compatibility
 

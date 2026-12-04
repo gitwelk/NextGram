@@ -19,6 +19,11 @@ final class ScriptScreen extends DeclarativeScreenAdapter {
     }
 
     @Override
+    public boolean offloadTreeCreation() {
+        return true;
+    }
+
+    @Override
     public UiNode createTree(ScreenContext context) {
         adapter.rememberScreenContext(context);
         return parse(adapter.renderScreen(key, context(context)));

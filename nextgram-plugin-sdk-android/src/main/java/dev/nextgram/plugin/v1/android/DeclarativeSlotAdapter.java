@@ -5,6 +5,14 @@ package dev.nextgram.plugin.v1.android;
  */
 public abstract class DeclarativeSlotAdapter implements DeclarativeSlot {
 
+    /**
+     * When true the host acquires the tree on a worker thread and attaches the built
+     * view when it is ready. The main thread is never blocked by {@link #createTree}.
+     */
+    public boolean offloadTreeCreation() {
+        return false;
+    }
+
     @Override
     public void onAction(String action, String nodeKey, Object value) {
     }

@@ -76,6 +76,7 @@ public final class PluginRuntime {
     private final ResourceStateMachine resourceStateMachine;
     private final AndroidResourceApplier resourceApplier;
     private final Map<String, LoadedPlugin> loaded = new LinkedHashMap<>();
+    private final Map<String, PluginContextImpl> loadingContexts = new LinkedHashMap<>();
     private final Object loadedLock = new Object();
     private final Map<String, List<String>> permissionDenials = new LinkedHashMap<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -410,32 +411,43 @@ public final class PluginRuntime {
         PluginLoggerImpl logger = new PluginLoggerImpl(descriptor.id());
         PluginContextImpl context = new PluginContextImpl(
                 this, appContext, descriptor, plugin, scheduler, logger);
+        synchronized (loadedLock) {
+            loadingContexts.put(descriptor.id(), context);
+        }
 
         long start = SystemClock.elapsedRealtime();
         try {
             plugin.onLoad(context);
+            if (context.isClosed()) {
+                throw new IllegalStateException("Plugin was unloaded during load");
+            }
+            descriptor.loadTimeMs = (int) (SystemClock.elapsedRealtime() - start);
+            descriptor.crashCount = 0;
+            descriptor.lastError = null;
+            descriptor.pendingRestart = false;
+            registry.put(descriptor);
+            try {
+                registry.save();
+            } catch (IOException ignored) {
+            }
+            synchronized (loadedLock) {
+                if (context.isClosed()) {
+                    throw new IllegalStateException("Plugin was unloaded during load");
+                }
+                loadingContexts.remove(descriptor.id());
+                loaded.put(descriptor.id(), new LoadedPlugin(
+                        descriptor, plugin, loader, context, logger));
+            }
         } catch (RuntimeException | Error error) {
             try {
                 plugin.onUnload();
             } catch (Throwable cleanupError) {
                 Log.e("ngp/" + descriptor.id(), "Cleanup after a failed load failed", cleanupError);
+            } finally {
+                context.close();
             }
             unload(descriptor.id());
-            scheduler.cancelAll();
             throw error;
-        }
-        descriptor.loadTimeMs = (int) (SystemClock.elapsedRealtime() - start);
-        descriptor.crashCount = 0;
-        descriptor.lastError = null;
-        descriptor.pendingRestart = false;
-        registry.put(descriptor);
-        try {
-            registry.save();
-        } catch (IOException ignored) {
-        }
-        synchronized (loadedLock) {
-            loaded.put(descriptor.id(), new LoadedPlugin(
-                    descriptor, plugin, loader, context, scheduler, logger));
         }
         logger.info("Plugin %s v%s loaded in %d ms", descriptor.name(), descriptor.version(), descriptor.loadTimeMs);
     }
@@ -475,28 +487,31 @@ public final class PluginRuntime {
         }
     }
 
-    private List<String> loadedIds() {
+    private List<String> activeIds() {
         synchronized (loadedLock) {
-            return new ArrayList<>(loaded.keySet());
+            List<String> ids = new ArrayList<>(loaded.keySet());
+            ids.addAll(loadingContexts.keySet());
+            return ids;
         }
     }
 
     private void unload(String pluginId) {
         LoadedPlugin loadedPlugin;
+        PluginContextImpl loadingContext;
         synchronized (loadedLock) {
             loadedPlugin = loaded.remove(pluginId);
+            loadingContext = loadingContexts.remove(pluginId);
         }
-        if (loadedPlugin == null) {
-            contributionRegistry.removeAll(pluginId);
-            eventBus.removeAll(pluginId);
-            interceptors.removeAll(pluginId);
-            notificationInterceptors.removeAll(pluginId);
-            serviceRegistry.removeAll(pluginId);
-            PluginScreenRuntime.onPluginUnloaded(pluginId);
-            return;
+        if (loadedPlugin != null) {
+            try {
+                PluginGuard.call(pluginId, "onUnload", () -> loadedPlugin.plugin.onUnload());
+            } finally {
+                loadedPlugin.context.close();
+            }
         }
-        PluginGuard.call(pluginId, "onUnload", () -> loadedPlugin.plugin.onUnload());
-        loadedPlugin.scheduler.cancelAll();
+        if (loadingContext != null) {
+            loadingContext.close();
+        }
         contributionRegistry.removeAll(pluginId);
         eventBus.removeAll(pluginId);
         interceptors.removeAll(pluginId);
@@ -522,7 +537,7 @@ public final class PluginRuntime {
     }
 
     public void shutdown() {
-        for (String id : loadedIds()) {
+        for (String id : activeIds()) {
             unload(id);
         }
         mainHandler.removeCallbacksAndMessages(null);
@@ -825,7 +840,7 @@ public final class PluginRuntime {
         safeMode = enabled;
         prefs.edit().putBoolean(KEY_SAFE_MODE, enabled).apply();
         if (enabled) {
-            for (String id : loadedIds()) {
+            for (String id : activeIds()) {
                 InstalledPlugin plugin = registry.get(id);
                 if (plugin != null && !plugin.builtIn()) {
                     unload(id);
@@ -882,7 +897,7 @@ public final class PluginRuntime {
     public void setExternalCodeEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_EXTERNAL_CODE, enabled).apply();
         if (!enabled) {
-            for (String id : loadedIds()) {
+            for (String id : activeIds()) {
                 InstalledPlugin plugin = registry.get(id);
                 if (plugin != null && !plugin.builtIn()) {
                     appearanceRuntime.onPluginDisabled(id);

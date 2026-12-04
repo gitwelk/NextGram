@@ -65,9 +65,8 @@ desugaring, matching the host. The Gradle plugin configures D8 with `--min-api 2
 Plugin authors must test on API 23; the SDK does not guarantee APIs that are missing
 from the oldest supported Android version.
 
-The SDK is Java-first. Kotlin plugins use the same interfaces and may bundle their own
-Kotlin runtime. No Kotlin-specific type crosses the API boundary, so two plugins can
-use different Kotlin versions without conflicts.
+The SDK is Java-only. The host provides the Java API, and plugins compile against it
+without another language runtime.
 
 ## 2. Entry point
 
@@ -260,11 +259,11 @@ Names are stable strings exposed as constants in `Permissions`.
 
 | Permission | Risk | Grants |
 | --- | --- | --- |
-| `ui.settings` | low | Add a settings entry/screen and the settings header slot |
+| `ui.settings` | low | Add a settings entry/screen and the settings header/footer slots |
 | `ui.appearance` | low | Blur strength, avatar shape, code themes and custom colors through `AppearanceHost` |
-| `ui.chat` | medium | Chat toolbar and message actions; chat slots are reserved |
-| `ui.chatlist` | medium | Chat list actions, decorations and the chat list header slot |
-| `ui.profile` | medium | Profile actions; profile slots are reserved |
+| `ui.chat` | medium | Chat toolbar, message actions and the chat header/composer slots |
+| `ui.chatlist` | medium | Chat list actions, decorations and the chat list header/footer slots |
+| `ui.profile` | medium | Profile actions and the profile header slot |
 | `ui.drawer` | low | Reserved; this tree has no classic drawer |
 | `ui.composer` | medium | Attachment/composer actions |
 | `ui.screens` | high | Replace `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION` with plugin views |
@@ -1051,8 +1050,10 @@ public interface Screens {
   it across screens.
 - `screens().replace` requires `ui.screens` and accepts exactly `ScreenKey.CHAT_LIST`,
   `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION`.
-- `screens().addSlot` requires the slot permission: `ui.chatlist` for
-  `SlotKey.CHAT_LIST_HEADER` and `ui.settings` for `SlotKey.SETTINGS_HEADER`.
+- `screens().addSlot` requires the slot permission from the catalogue in
+  [screens.md](screens.md): `ui.chatlist` for the chat-list slots, `ui.settings` for the
+  settings slots, `ui.chat` for the chat slots, `ui.profile` for the profile slot and
+  `ui.screens` for the main-navigation slots.
 - `openScreen` requires `ui.custom_screens` and presents a host-owned full-screen
   fragment. The plugin does not control the action bar, insets, transitions or back
   stack. `ScreenContext.screenKey()` is `null` for this screen.

@@ -21,8 +21,9 @@ signing secrets. Custom repositories are deferred to the next release.
    screen. Updates show the permission diff.
 4. **Immutable downloads.** An artifact URL points to a GitHub Release asset or a
    commit-pinned raw file. The app also checks SHA-256 from the signed index.
-5. **Source stays reviewable.** The repository keeps metadata, source links, icons and
-   screenshots. Large `.ngp` binaries live in GitHub Releases.
+5. **Source stays reviewable.** The repository keeps the complete plugin source,
+   metadata, icons and screenshots. Every release carries both the `.ngp` binary and a
+   source archive built from the release tag.
 6. **Repository compromise is contained.** A stolen index key can mark bad plugins as
    verified, but cannot sign a package update without the publisher key.
 7. **Manual fallback always works.** A `.ngp` from a chat, a file manager or the file
@@ -38,7 +39,7 @@ signing secrets. Custom repositories are deferred to the next release.
 | Index signature | `catalog/index.sig` |
 | Revocations | `catalog/revocations.json` + `catalog/revocations.sig`, published manually when needed |
 | Metadata | `plugins/<plugin-id>/entry.json` |
-| Artifacts | GitHub Releases, tag `<plugin-id>-v<version>` |
+| Artifacts | GitHub Releases, tag `<plugin-id>-v<version>`: `<id>-<version>.ngp` and `<id>-<version>-src.zip` |
 | App entry point | **NextGram Settings → Plugins → Repository** |
 
 The official repository key fingerprint is pinned in the app. The key is used only by
@@ -66,6 +67,12 @@ nextgram-plugins/
     index.sig
     revocations.json
     revocations.sig
+  sources/
+    <plugin-id>/
+      plugin.json
+      src/
+      assets/
+      README.md
   plugins/
     <plugin-id>/
       entry.json
@@ -83,6 +90,7 @@ nextgram-plugins/
     validate_catalog.py
     prepare_release.py
     detect_pending_releases.py
+    package_source.py
     build_index.py
     sign_index.py
     verify_index.py
@@ -94,9 +102,10 @@ is published by the maintainers with the same signing key. Do not edit the gener
 files by hand. A pull request changes `plugins/<id>/entry.json`, images and
 documentation only.
 
-A plugin does not have to include source in this repository. `entry.json` must link to
-the source repository and to the exact commit or tag that produced the artifact. Source
-mirrors are welcome when the author agrees.
+Every catalog plugin keeps its complete source tree under `sources/<id>/`.
+`entry.json` links to that directory, and the release workflow attaches
+`<id>-<version>-src.zip` built from the release tag. A third-party source repository may
+still exist, but the in-repository copy is the reviewed build input.
 
 ## 4. Catalog entry
 
@@ -277,8 +286,9 @@ code; the warning stays in the installer.
 
 A pull request must:
 
-- add a valid `plugins/<id>/entry.json` and pass the schema;
-- ship a signed `.ngp` release asset built from the linked source;
+- add the complete source tree under `sources/<id>/` and a valid
+  `plugins/<id>/entry.json` that passes the schema;
+- ship a signed `.ngp` release asset built from that source;
 - use the same signing key as previous releases of that ID;
 - increase `versionCode`;
 - include an icon, a short summary and at least one screenshot for UI plugins;
@@ -286,9 +296,9 @@ A pull request must:
 - include a license and source link;
 - avoid native libraries, downloads of executable code and protected surfaces.
 
-CI checks structure, schema, ID/version monotonicity, image limits, manifest and
-signature of the artifact. A maintainer reviews behavior, permissions, source and
-license. `verified: true` means "reviewed by the NextGram maintainers", not "safe".
+CI checks structure, schema, ID/version monotonicity, image limits, source/entry
+version alignment, manifest and signature of the artifact. A maintainer reviews
+behavior, permissions, source and license. `verified: true` means "reviewed by the NextGram maintainers", not "safe".
 
 Takedown and incident handling follow [security.md](security.md): remove the entry,
 publish a revocation, notify users and keep the package hash for diagnostics.
@@ -338,5 +348,6 @@ into the installed package.
    Deferred to the next release.
 2. Catalog governance: who reviews `verified` plugins and how takedowns are handled.
 3. Whether CI builds third-party artifacts from source or only verifies author-built
-   artifacts. Verification is the v1 baseline.
+   artifacts. Verification is the v1 baseline; source packaging from the release tag is
+   already automated.
 4. Final cover image dimensions and accent validation rules.

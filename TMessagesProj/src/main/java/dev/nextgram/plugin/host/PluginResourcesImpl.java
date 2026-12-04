@@ -1,8 +1,12 @@
 package dev.nextgram.plugin.host;
 
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.nextgram.plugin.resources.ResourceApplier;
 import dev.nextgram.plugin.resources.ResourceStateMachine;
@@ -25,6 +29,8 @@ public final class PluginResourcesImpl implements ResourcesHost {
     private final ResourceApplier applier;
     private final PluginAuditLog audit;
     private final ExecutorService executor;
+    private final Set<CompletableFuture<Void>> pending = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     public PluginResourcesImpl(
             String pluginId,
@@ -47,8 +53,22 @@ public final class PluginResourcesImpl implements ResourcesHost {
         });
     }
 
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        for (CompletableFuture<Void> future : pending) {
+            future.completeExceptionally(shutdownFailure());
+        }
+        pending.clear();
+        executor.shutdownNow();
+    }
+
     @Override
     public CompletableFuture<Void> apply(AppResources resources) {
+        if (closed.get()) {
+            return failed(shutdownFailure());
+        }
         if (!permissions.isGranted(Permissions.UI_RESOURCES)) {
             audit(ACTION_APPLY, "E_PERMISSION");
             return failed(new PluginFormatException("E_PERMISSION", "Permission is required: ui.resources"));
@@ -62,12 +82,26 @@ public final class PluginResourcesImpl implements ResourcesHost {
             return failed(new PluginFormatException("E_PERMISSION", "Permission is required: ui.strings"));
         }
         CompletableFuture<Void> future = new CompletableFuture<>();
-        executor.execute(() -> runApply(resources, future));
+        pending.add(future);
+        if (closed.get()) {
+            pending.remove(future);
+            future.completeExceptionally(shutdownFailure());
+            return future;
+        }
+        try {
+            executor.execute(() -> runApply(resources, future));
+        } catch (RejectedExecutionException error) {
+            pending.remove(future);
+            future.completeExceptionally(shutdownFailure());
+        }
         return future;
     }
 
     @Override
     public void reset() {
+        if (closed.get()) {
+            return;
+        }
         if (!permissions.isGranted(Permissions.UI_RESOURCES)) {
             audit(ACTION_RESET, "E_PERMISSION");
             return;
@@ -114,6 +148,8 @@ public final class PluginResourcesImpl implements ResourcesHost {
             audit(ACTION_APPLY, ResourceValidator.ERROR_CODE);
             future.completeExceptionally(new PluginFormatException(
                     ResourceValidator.ERROR_CODE, "Resource apply failed", error));
+        } finally {
+            pending.remove(future);
         }
     }
 
@@ -130,6 +166,10 @@ public final class PluginResourcesImpl implements ResourcesHost {
             return code;
         }
         return ResourceValidator.ERROR_CODE;
+    }
+
+    private static PluginFormatException shutdownFailure() {
+        return new PluginFormatException("E_UNSUPPORTED", "Plugin is unloaded");
     }
 
     private static CompletableFuture<Void> failed(PluginFormatException error) {

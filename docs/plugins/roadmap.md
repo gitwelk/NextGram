@@ -19,7 +19,7 @@ that each slice is testable without a working plugin marketplace.
     `AppearanceHost.applyTheme`, semantic tokens, raw upstream keys, plugin-scoped custom
     colors, reset, persistence and safe mode), the five screen keys and contexts, the
     host-owned overlay on `BaseFragment` and `MainTabsActivity`, screen/slot registries,
-    `CHAT_LIST_HEADER` and `SETTINGS_HEADER` slots, `AndroidHost.openScreen`, the
+    the stock screen header, footer and composer slots, `AndroidHost.openScreen`, the
     "Allow screen replacement plugins" kill switch and the kernel **Reset appearance**
     action. Theme packages and the theme kind are removed.
   - Implemented earlier: plugin updates with permission diff and changelog, signed
@@ -200,7 +200,7 @@ Deliverables:
   `PluginScreen`, `PluginScreenFactory`, the five contexts, `Navigation`,
   `MainTab` and `ScreenInsets`.
 - Host-owned overlay at `BaseFragment`, `MAIN_NAVIGATION` at `MainTabsActivity`, the
-  protected resolver, `ui.screens`/`ui.custom_screens` permissions, header slots,
+  protected resolver, `ui.screens`/`ui.custom_screens` permissions, stock screen slots,
   `openScreen` and the kill switch.
 - Appearance section with the active provider and the kernel **Reset appearance**
   action. No theme catalog or preview.
@@ -477,7 +477,7 @@ public SDK for contributions. They are registered once in `BuiltInPlugins.java`.
 ```
 nextgram-plugin-tools/            Gradle plugin: package, DEX, sign, verify
 nextgram-plugin-cli/              TypeScript CLI: esbuild, package, sign
-nextgram-plugin-template/         Kotlin/Java template repository
+nextgram-plugin-template/         Java template repository
 nextgram-script-template/         TypeScript template repository
 ```
 
@@ -623,7 +623,6 @@ Still requires a specific device or account:
 | Upstream merges break seams | Medium | Small seams, adapter tests, merge checklist |
 | Android 14 dynamic code restrictions | Medium | Read-only extraction, API 34 tests, no native libs |
 | DEX method limit | Medium | R8, single-dex limit, dependency guidance |
-| Kotlin stdlib duplication | Low | Java API, per-plugin class loader |
 | QuickJS binding maintenance | Medium | Abstract behind `ScriptRuntime`, pin and patch engine |
 | Parser vulnerabilities | High | Limits, fuzzing, security review, fast updates |
 | Repository governance | Medium | Signed index, review checklist, revocation, community indexes |

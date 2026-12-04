@@ -102,7 +102,7 @@ tools, translators or themes as features, the boundary is wrong.
 
 | Kind | Payload | Code | Trust |
 | --- | --- | --- | --- |
-| `code` | `android/dex/classes.dex` | Kotlin/Java, DEX | Trusted code, signed, not sandboxed |
+| `code` | `android/dex/classes.dex` | Java, DEX | Trusted code, signed, not sandboxed |
 | `ts` (`script`) | `script/main.js` | TypeScript/JavaScript | Sandboxed QuickJS context |
 | `hybrid` | both payloads | TypeScript primary, Java native module | QuickJS plus trusted DEX module |
 
@@ -214,6 +214,9 @@ cannot dispatch a default method inherited from the host class loader on API 23.
 - `onStop` — the app went to the background. Stop work that should not run there.
 - `onUnload` — disable or process shutdown. Release resources. Not guaranteed on a
   process kill.
+- If `onLoad` throws, the host calls `onUnload` when the plugin got that far and then
+  performs the same host-side teardown. A failed load must not leave a script thread,
+  QuickJS context, scheduler task or per-plugin executor behind.
 - `onAccountStart` / `onAccountStop` — Telegram account activation and deactivation.
   Account 0 is not special; plugins must use the account id from context.
 - `onAppEvent` — coarse app events for plugins that do not need a dedicated listener.
@@ -224,12 +227,14 @@ Rules:
 - Callbacks must not block. A callback that runs longer than 100 ms is logged. A
   plugin that repeatedly blocks the main thread is disabled.
 - `onLoad` may be called before any account exists. Do not assume an account.
-- `onUnload` is best effort. Persistent state must be written before it.
-- Enabling, disabling or updating an external code plugin takes effect after a process
-  restart in v1. Disabling unregisters contributions immediately, but the class loader
-  stays until the process dies. Built-in plugins toggle live. Appearance and screen
-  providers are removed on disable, uninstall, revocation and safe mode; the previous
-  theme is restored without a restart.
+- `onUnload` is best effort; persistent state must be written before it.
+- Unload is idempotent. Repeated disable or uninstall calls do not recreate host
+  resources, and per-plugin threads are stopped instead of being retained.
+- Enabling an external plugin loads it immediately when external code is allowed and
+  the app is not in safe mode. Disabling unregisters contributions, cancels scheduled
+  work, shuts down per-plugin executors and releases the plugin entry. Built-in plugins
+  toggle live. Appearance and screen providers are removed on disable, uninstall,
+  revocation and safe mode; the previous theme is restored without a restart.
 
 ## 7. Class loading (code plugins)
 
@@ -279,8 +284,8 @@ DexClassLoader loader = new DexClassLoader(
   `dev.nextgram.plugin.v1.*`. The SDK must be the same classes the host uses.
 - **Parent first (no shadowing):** `org.telegram.*`. A plugin cannot replace app
   classes. Referencing them is unsupported but not a security boundary.
-- **Child first:** everything else. The plugin's own dependencies, including Kotlin
-  stdlib and bundled libraries, are isolated from other plugins.
+- **Child first:** everything else. The plugin's own dependencies and bundled libraries
+  are isolated from other plugins.
 
 `findClass` rejects any class name in a reserved package (`java.*`, `android.*`,
 `javax.*`, `dalvik.*`, `org.telegram.*`, `dev.nextgram.plugin.*`,
@@ -289,8 +294,7 @@ the host does not have it.
 
 Consequences:
 
-- The public API uses Java types, not Kotlin stdlib types. A Kotlin plugin can bundle
-  any compatible stdlib; nothing crosses the API boundary as a Kotlin type.
+- The public API uses Java types only. No other runtime type crosses the API boundary.
 - Each plugin gets its own copy of a library. Two plugins can use different versions.
 - Plugins cannot share classes through dependencies in v1. Plugin-to-plugin
   communication goes through services with SDK-defined interfaces (see sdk.md).
@@ -304,18 +308,11 @@ Release builds must not obfuscate or shrink the public SDK. R8/ProGuard keeps
 against the release APK. Obfuscating the SDK would break every external plugin at
 runtime even though the debug build works.
 
-### 7.4 Kotlin
-
-Kotlin plugins are first-class, but the app does not provide the Kotlin runtime.
-The plugin packages `kotlin-stdlib` into its DEX. R8 shrinks unused code. The SDK
-itself is Java so Java and Kotlin plugins see the same API and no Kotlin version is
-forced on the host.
-
-### 7.5 Native code
+### 7.4 Native code
 
 Native libraries are not allowed in v1. A `.so` in an `.ngp` is rejected. Reasons:
 ABI matrix, Android 14 W^X rules, signing complexity and a much larger attack surface.
-Pure Java/Kotlin plugins cover the intended feature set. Native code remains a core
+Pure Java plugins cover the intended feature set. Native code remains a core
 feature, not a plugin feature.
 
 ## 8. Script runtime
@@ -390,8 +387,8 @@ The screen contract is a host-owned overlay, not a plugin fragment:
 - `AndroidHost.openScreen` presents a host-owned full-screen fragment for a
   plugin-owned screen. It requires `ui.custom_screens`; the context has a null
   `screenKey`.
-- Slots `CHAT_LIST_HEADER` and `SETTINGS_HEADER` are host insertion points, not screen
-  replacements. They require `ui.chatlist` and `ui.settings`.
+- Slots on the stock screens are host insertion points, not screen replacements. The
+  catalogue and permission for each key are in [screens.md](screens.md).
 - `PluginScreenRegistry` resolves no provider when the app is locked, no account is
   active, the surface is protected, or the plugin lacks the permission.
 - The kernel-owned **Allow screen replacement plugins** switch disables all overlays
@@ -422,7 +419,7 @@ surfaces; they are not declarative descriptors.
 | `MessageDecorator` | Message bubble badge/footer | Phase 2, experimental |
 | `DialogDecorator` | Chat list badge/subtitle | Phase 2, experimental |
 | Screen replacement | Five host screens | Yes (`ui.screens`) |
-| Slots | Chat list/settings header | Yes (`ui.chatlist`, `ui.settings`) |
+| Slots | Stock screen headers, footers and composer | Yes (`ui.chatlist`, `ui.settings`, `ui.chat`, `ui.profile`, `ui.screens`) |
 
 Rules:
 
@@ -500,8 +497,12 @@ Initial service keys are defined in [sdk.md](sdk.md). The set is intentionally s
 ## 13. Threading and performance
 
 - Main thread: lifecycle, UI contributions, menu clicks, settings.
-- Plugin background executor: event delivery, storage, network, heavy work. Each
-  plugin has a serial executor, so its callbacks do not race each other.
+- Per-plugin executors: HTTP, media, resources and internal host work each have a
+  dedicated serial executor, so callbacks for one capability do not race each other.
+  Scheduled work runs on a per-plugin scheduler executor.
+- On unload, the scheduler is cancelled and every per-plugin executor is shut down.
+  Pending capability futures fail with `E_UNSUPPORTED` and the message
+  `Plugin is unloaded`.
 - Kernel hot paths use boolean flags. If no plugin registered a message action, the
   message menu code does not iterate an empty list or allocate a snapshot.
 - Snapshots are created only when a contribution or listener is present.

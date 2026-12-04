@@ -32,7 +32,8 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
 - Screen replacement through `ui.screens` for `CHAT_LIST`, `CHAT`, `SETTINGS`,
   `PROFILE` and `MAIN_NAVIGATION`. The host owns an opaque overlay, lifecycle,
   navigation, insets, back handling and the protected-surface resolver.
-- `CHAT_LIST_HEADER` and `SETTINGS_HEADER` slots, ordered by `SlotSpec.order`, plus
+- Nine stock screen slots across `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and
+  `MAIN_NAVIGATION`, ordered by `SlotSpec.order`, plus four catalogued-only slot keys,
   plugin-owned full-screen views through `AndroidHost.openScreen` and
   `ui.custom_screens`.
 - New permissions `ui.screens` (high risk) and `ui.custom_screens` (low risk).
@@ -50,7 +51,7 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
   must increase `versionCode` and cannot downgrade.
 - Permission consent with a permission diff on update. Declining added permissions keeps
   the installed version.
-- Declarative settings, message actions, chat toolbar actions and header slots. Plugin
+- Declarative settings, message actions, chat toolbar actions and stock screen slots. Plugin
   Manager and Community are built-in plugins.
 - Lifecycle, account, chat, theme and message events with secret-chat filtering and a
   first-frame safe mode.

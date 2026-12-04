@@ -4,9 +4,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +19,14 @@ import java.util.concurrent.TimeoutException;
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginFormatException;
 import dev.nextgram.plugin.host.PluginRuntime;
+import dev.nextgram.plugin.v1.Cancellable;
 import dev.nextgram.plugin.v1.ChatAdmin;
 import dev.nextgram.plugin.v1.Messages;
 import dev.nextgram.plugin.v1.PermissionDeniedException;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginPreferences;
+import dev.nextgram.plugin.v1.Registration;
+import dev.nextgram.plugin.v1.Subscription;
 import dev.nextgram.plugin.v1.capabilities.ChatBannedRights;
 import dev.nextgram.plugin.v1.capabilities.ChatPermissionsSnapshot;
 import dev.nextgram.plugin.v1.capabilities.CreateChannelRequest;
@@ -47,14 +50,18 @@ import dev.nextgram.plugin.v1.capabilities.ChatMemberSnapshot;
 final class ScriptBridge {
 
     private static final long CALL_TIMEOUT_SECONDS = 60;
+    private static final int MAX_TIMERS = 256;
+    private static final int MAX_EVENT_SUBSCRIPTIONS = 64;
+    private static final int MAX_SLOT_REGISTRATIONS = 64;
 
     private final PluginContext context;
     private final InstalledPlugin descriptor;
     private final ScriptPluginAdapter adapter;
-    private final Map<String, dev.nextgram.plugin.v1.Subscription> eventSubscriptions = new LinkedHashMap<>();
-    private final Map<String, dev.nextgram.plugin.v1.Cancellable> timers = new LinkedHashMap<>();
-    private final Map<String, dev.nextgram.plugin.v1.Registration> screenRegistrations = new LinkedHashMap<>();
-    private final Map<String, dev.nextgram.plugin.v1.Registration> slotRegistrations = new LinkedHashMap<>();
+    private final Map<String, Subscription> eventSubscriptions = new LinkedHashMap<>();
+    private final Map<String, Cancellable> timers = new LinkedHashMap<>();
+    private final Set<String> oneShotTimers = new HashSet<>();
+    private final Map<String, Registration> screenRegistrations = new LinkedHashMap<>();
+    private final Map<String, Registration> slotRegistrations = new LinkedHashMap<>();
 
     ScriptBridge(PluginContext context, InstalledPlugin descriptor, ScriptPluginAdapter adapter) {
         this.context = context;
@@ -62,18 +69,63 @@ final class ScriptBridge {
         this.adapter = adapter;
     }
 
+    void close() {
+        List<Cancellable> cancellables;
+        synchronized (timers) {
+            cancellables = new ArrayList<>(timers.values());
+            timers.clear();
+            oneShotTimers.clear();
+        }
+        for (Cancellable cancellable : cancellables) {
+            cancellable.cancel();
+        }
+        List<Subscription> subscriptions;
+        synchronized (eventSubscriptions) {
+            subscriptions = new ArrayList<>(eventSubscriptions.values());
+            eventSubscriptions.clear();
+        }
+        for (Subscription subscription : subscriptions) {
+            subscription.close();
+        }
+        List<Registration> screens;
+        synchronized (screenRegistrations) {
+            screens = new ArrayList<>(screenRegistrations.values());
+            screenRegistrations.clear();
+        }
+        for (Registration registration : screens) {
+            registration.close();
+        }
+        List<Registration> slots;
+        synchronized (slotRegistrations) {
+            slots = new ArrayList<>(slotRegistrations.values());
+            slotRegistrations.clear();
+        }
+        for (Registration registration : slots) {
+            registration.close();
+        }
+    }
+
     String call(String method, String payload) {
+        if (ScriptBridgeLimits.requestTooLarge(payload)) {
+            return failure("E_INVALID_ARGUMENT", "Bridge request exceeds 1 MB");
+        }
         try {
             JSONObject request = payload == null || payload.isEmpty() || "null".equals(payload)
                     ? new JSONObject()
                     : new JSONObject(payload);
             Object result = route(method, request);
+            String response;
             if (result == null) {
-                return "";
+                response = "";
+            } else if (result instanceof String) {
+                response = JSONObject.quote((String) result);
+            } else {
+                response = json(result).toString();
             }
-            return result instanceof String
-                    ? JSONObject.quote((String) result)
-                    : json(result).toString();
+            if (ScriptBridgeLimits.responseTooLarge(response)) {
+                return failure("E_PROTOCOL", "Bridge response exceeds 4 MB");
+            }
+            return response;
         } catch (PermissionDeniedException error) {
             return failure("E_PERMISSION", error.getMessage());
         } catch (PluginFormatException error) {
@@ -355,7 +407,7 @@ final class ScriptBridge {
         dev.nextgram.plugin.v1.android.Screens screens = context.require(
                 dev.nextgram.plugin.v1.android.AndroidHost.class).screens();
         dev.nextgram.plugin.v1.android.ScreenKey screenKey = dev.nextgram.plugin.v1.android.ScreenKey.of(key);
-        dev.nextgram.plugin.v1.Registration previous = screenRegistrations.remove(key);
+        Registration previous = screenRegistrations.remove(key);
         if (previous != null) {
             previous.close();
         }
@@ -365,7 +417,7 @@ final class ScriptBridge {
 
     private Object removeScreen(JSONObject request) throws Exception {
         String key = request.getString("key");
-        dev.nextgram.plugin.v1.Registration registration = screenRegistrations.remove(key);
+        Registration registration = screenRegistrations.remove(key);
         if (registration != null) {
             registration.close();
         }
@@ -381,17 +433,26 @@ final class ScriptBridge {
                 dev.nextgram.plugin.v1.android.AndroidHost.class).screens();
         dev.nextgram.plugin.v1.android.SlotKey slotKey = dev.nextgram.plugin.v1.android.SlotKey.of(key);
         String registrationKey = key + ":" + id;
-        dev.nextgram.plugin.v1.Registration previous = slotRegistrations.remove(registrationKey);
+        Registration previous;
+        synchronized (slotRegistrations) {
+            if (slotRegistrations.size() >= MAX_SLOT_REGISTRATIONS
+                    && !slotRegistrations.containsKey(registrationKey)) {
+                throw new PluginFormatException("E_LIMIT", "Too many slot registrations");
+            }
+            previous = slotRegistrations.remove(registrationKey);
+        }
         if (previous != null) {
             previous.close();
         }
-        slotRegistrations.put(registrationKey,
-                screens.addSlot(slotKey, new ScriptSlot(adapter, key, id, order, height)));
+        Registration registration = screens.addSlot(slotKey, new ScriptSlot(adapter, key, id, order, height));
+        synchronized (slotRegistrations) {
+            slotRegistrations.put(registrationKey, registration);
+        }
         return null;
     }
 
     private Object removeSlot(JSONObject request) {
-        dev.nextgram.plugin.v1.Registration registration =
+        Registration registration =
                 slotRegistrations.remove(request.optString("key", "") + ":" + request.optString("id", ""));
         if (registration != null) {
             registration.close();
@@ -453,34 +514,60 @@ final class ScriptBridge {
         switch (method) {
             case "scheduler.after": {
                 String taskId = request.getString("taskId");
-                dev.nextgram.plugin.v1.Cancellable cancellable =
-                        context.scheduler().schedule(() -> timer(taskId), request.optLong("delayMs", 0));
-                timers.put(taskId, cancellable);
+                synchronized (timers) {
+                    if (timers.size() >= MAX_TIMERS && !timers.containsKey(taskId)) {
+                        throw new PluginFormatException("E_LIMIT", "Too many scheduled timers");
+                    }
+                    Cancellable previous = timers.remove(taskId);
+                    if (previous != null) {
+                        previous.cancel();
+                    }
+                    oneShotTimers.add(taskId);
+                    timers.put(taskId,
+                            context.scheduler().schedule(() -> timer(taskId), request.optLong("delayMs", 0)));
+                }
                 return null;
             }
             case "scheduler.every": {
                 String taskId = request.getString("taskId");
-                dev.nextgram.plugin.v1.Cancellable cancellable =
-                        context.scheduler().schedulePeriodic(() -> timer(taskId),
-                                request.optLong("delayMs", 0), request.optLong("periodMs", 1000));
-                timers.put(taskId, cancellable);
+                synchronized (timers) {
+                    if (timers.size() >= MAX_TIMERS && !timers.containsKey(taskId)) {
+                        throw new PluginFormatException("E_LIMIT", "Too many scheduled timers");
+                    }
+                    Cancellable previous = timers.remove(taskId);
+                    if (previous != null) {
+                        previous.cancel();
+                    }
+                    oneShotTimers.remove(taskId);
+                    timers.put(taskId,
+                            context.scheduler().schedulePeriodic(() -> timer(taskId),
+                                    request.optLong("delayMs", 0), request.optLong("periodMs", 1000)));
+                }
                 return null;
             }
-            case "scheduler.cancelAll":
-                for (dev.nextgram.plugin.v1.Cancellable cancellable : timers.values()) {
+            case "scheduler.cancelAll": {
+                List<Cancellable> pending;
+                synchronized (timers) {
+                    pending = new ArrayList<>(timers.values());
+                    timers.clear();
+                    oneShotTimers.clear();
+                }
+                for (Cancellable cancellable : pending) {
                     cancellable.cancel();
                 }
-                timers.clear();
                 context.scheduler().cancelAll();
                 return null;
+            }
             default:
                 throw new PluginFormatException("E_UNSUPPORTED_API", "Scheduler method is not available: " + method);
         }
     }
 
     private void timer(String taskId) {
-        if (taskId.startsWith("t")) {
-            timers.remove(taskId);
+        synchronized (timers) {
+            if (oneShotTimers.remove(taskId)) {
+                timers.remove(taskId);
+            }
         }
         JSONObject payload = new JSONObject();
         try {
@@ -521,8 +608,10 @@ final class ScriptBridge {
             case "events.subscribe":
                 return subscribeEvent(request);
             case "events.unsubscribe": {
-                dev.nextgram.plugin.v1.Subscription subscription =
-                        eventSubscriptions.remove(request.optString("type", ""));
+                Subscription subscription;
+                synchronized (eventSubscriptions) {
+                    subscription = eventSubscriptions.remove(request.optString("type", ""));
+                }
                 if (subscription != null) {
                     subscription.close();
                 }
@@ -555,7 +644,15 @@ final class ScriptBridge {
                 adapter.dispatchEvent(name, payload.toString());
             }
         });
-        dev.nextgram.plugin.v1.Subscription previous = eventSubscriptions.put(name, subscription);
+        Subscription previous;
+        synchronized (eventSubscriptions) {
+            if (eventSubscriptions.size() >= MAX_EVENT_SUBSCRIPTIONS
+                    && !eventSubscriptions.containsKey(name)) {
+                subscription.close();
+                throw new PluginFormatException("E_LIMIT", "Too many event subscriptions");
+            }
+            previous = eventSubscriptions.put(name, subscription);
+        }
         if (previous != null) {
             previous.close();
         }

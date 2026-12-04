@@ -2,6 +2,7 @@ package dev.nextgram.plugin.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
@@ -108,6 +109,7 @@ public final class PluginFailureSheet {
     }
 
     private View createContent(Context context) {
+        float fontScale = fontScale(context);
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(16));
@@ -132,14 +134,18 @@ public final class PluginFailureSheet {
                     LocaleController.getString(R.string.NextGramPluginFailureDisabled));
         }
         body.setText(bodyText);
-        body.setLineSpacing(AndroidUtilities.dp(3), 1f);
+        body.setLineSpacing(AndroidUtilities.dp(3) * fontScale, 1f);
         content.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL, 0, 10, 0, 0));
 
         ButtonWithCounterView button = new ButtonWithCounterView(context, resourcesProvider).setRound();
         button.setText(LocaleController.getString(R.string.NextGramPluginFailureButton));
+        button.text.setTextSize(AndroidUtilities.dp(14) * fontScale);
         button.setOnClickListener(view -> dismiss());
-        content.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 24, 0, 0));
+        Paint.FontMetricsInt metrics = button.getTextPaint().getFontMetricsInt();
+        int buttonHeight = Math.max(AndroidUtilities.dp(48),
+                metrics.descent - metrics.ascent + AndroidUtilities.dp(16));
+        content.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, buttonHeight, 0, 24, 0, 0));
         return content;
     }
 
@@ -195,13 +201,17 @@ public final class PluginFailureSheet {
 
     private TextView createText(Context context, float size, int colorKey, boolean bold) {
         TextView view = new TextView(context);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * fontScale(context));
         view.setGravity(Gravity.CENTER);
-        view.setLineSpacing(AndroidUtilities.dp(2), 1f);
+        view.setLineSpacing(AndroidUtilities.dp(2) * fontScale(context), 1f);
         if (bold) {
             view.setTypeface(AndroidUtilities.bold());
         }
         ThemeBind.textColor(view, colorKey, resourcesProvider);
         return view;
+    }
+
+    private static float fontScale(Context context) {
+        return context.getResources().getConfiguration().fontScale;
     }
 }

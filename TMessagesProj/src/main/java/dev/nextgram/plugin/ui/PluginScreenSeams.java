@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -16,11 +17,14 @@ import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.ProfileActivity;
 import org.telegram.ui.ProfileActivity2;
 import org.telegram.ui.SettingsActivity;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleActionBar;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +40,7 @@ import dev.nextgram.plugin.host.PluginSlotHost;
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.android.ScreenKey;
+import dev.nextgram.plugin.v1.android.SlotKey;
 
 public final class PluginScreenSeams {
 
@@ -54,6 +59,7 @@ public final class PluginScreenSeams {
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Map<BaseFragment, Attachment> attachments = new WeakHashMap<>();
         private final Map<BaseFragment, ViewGroup> pending = new WeakHashMap<>();
+        private final Map<ChatActivity, ChatMount> chatMounts = new WeakHashMap<>();
         private final Set<PluginScreenHostFragment> hostScreens =
                 Collections.newSetFromMap(new WeakHashMap<>());
         private boolean syncingProviders;
@@ -80,13 +86,29 @@ public final class PluginScreenSeams {
         Attachment attachment = new Attachment(fragment, key, (ViewGroup) root);
         syncOverlay(attachment, runtime, false);
         if (attachment.overlay == null) {
-            attachment.slots = PluginSlotHost.attach(fragment, (ViewGroup) root, key);
+            attachSlots(attachment, runtime);
         }
-        if (attachment.overlay != null || attachment.slots != null) {
+        if (attachment.overlay != null || attachment.hasSlots()) {
             state().attachments.put(fragment, attachment);
             attachedAny = true;
         } else {
             attachedAny = !state().attachments.isEmpty();
+        }
+    }
+
+    public static void bindChatSlots(ChatActivity activity, ViewGroup composerParent) {
+        if (activity == null || composerParent == null || !isAllowed(activity)) {
+            return;
+        }
+        PluginScreenRuntime runtime = PluginScreenRuntime.peek();
+        if (runtime == null || !runtime.overridesEnabled()
+                || runtime.slots().contributions(SlotKey.CHAT_COMPOSER).isEmpty()) {
+            return;
+        }
+        state().chatMounts.put(activity, new ChatMount(composerParent));
+        Attachment attachment = state().attachments.get(activity);
+        if (attachment != null) {
+            attachSlots(attachment, runtime);
         }
     }
 
@@ -115,6 +137,9 @@ public final class PluginScreenSeams {
         attachment.heightPx = heightPx;
         syncOverlay(attachment, runtime, false);
         if (attachment.overlay == null) {
+            attachSlots(attachment, runtime);
+        }
+        if (attachment.overlay == null && !attachment.hasSlots()) {
             attachedAny = !state().attachments.isEmpty();
             return;
         }
@@ -145,9 +170,10 @@ public final class PluginScreenSeams {
         if (attachment.overlay != null) {
             detachSlots(attachment);
         } else {
+            refreshSlots(attachment);
             attachSlots(attachment, runtime);
         }
-        if (attachment.overlay == null && attachment.slots == null) {
+        if (attachment.overlay == null && !attachment.hasSlots()) {
             removeAttachment(fragment);
         }
     }
@@ -164,6 +190,7 @@ public final class PluginScreenSeams {
 
     public static void destroy(BaseFragment fragment) {
         state().pending.remove(fragment);
+        state().chatMounts.remove(fragment);
         if (!attachedAny) {
             return;
         }
@@ -201,6 +228,8 @@ public final class PluginScreenSeams {
             for (Attachment attachment : new ArrayList<>(state().attachments.values())) {
                 if (attachment.overlay != null) {
                     attachment.overlay.onThemeChanged();
+                } else {
+                    refreshSlots(attachment);
                 }
             }
             for (PluginScreenHostFragment fragment : hostScreenSnapshot()) {
@@ -249,6 +278,7 @@ public final class PluginScreenSeams {
                 destroyAttachment(attachment);
             }
             state().attachments.clear();
+            state().chatMounts.clear();
             attachedAny = false;
             return;
         }
@@ -266,17 +296,10 @@ public final class PluginScreenSeams {
             if (attachment.overlay != null) {
                 detachSlots(attachment);
             } else {
-                if (attachment.slots != null) {
-                    attachment.slots.refresh();
-                    if (!attachment.slots.isAttached()) {
-                        attachment.slots = null;
-                    }
-                }
-                if (attachment.slots == null) {
-                    attachSlots(attachment, runtime);
-                }
+                refreshSlots(attachment);
+                attachSlots(attachment, runtime);
             }
-            if (attachment.overlay == null && attachment.slots == null) {
+            if (attachment.overlay == null && !attachment.hasSlots()) {
                 iterator.remove();
             }
         }
@@ -314,18 +337,88 @@ public final class PluginScreenSeams {
     }
 
     private static void attachSlots(Attachment attachment, PluginScreenRuntime runtime) {
-        if (runtime == null || attachment.overlay != null || attachment.slots != null
-                || !isAllowed(attachment.fragment)) {
+        if (runtime == null || attachment.overlay != null || !isAllowed(attachment.fragment)) {
             return;
         }
-        attachment.slots = PluginSlotHost.attach(
-                attachment.fragment, attachment.root, attachment.key);
+        if (ScreenKey.CHAT_LIST.equals(attachment.key)) {
+            attachSlot(attachment, SlotKey.CHAT_LIST_HEADER, attachment.root,
+                    PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
+            attachSlot(attachment, SlotKey.CHAT_LIST_FOOTER, attachment.root,
+                    PluginSlotHost.Placement.bottom(footerOffset(attachment.fragment)));
+        } else if (ScreenKey.SETTINGS.equals(attachment.key)) {
+            attachSlot(attachment, SlotKey.SETTINGS_HEADER, attachment.root,
+                    PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
+            attachSlot(attachment, SlotKey.SETTINGS_FOOTER, attachment.root,
+                    PluginSlotHost.Placement.bottom(footerOffset(attachment.fragment)));
+        } else if (ScreenKey.PROFILE.equals(attachment.key)) {
+            attachSlot(attachment, SlotKey.PROFILE_HEADER, attachment.root,
+                    PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
+        } else if (ScreenKey.CHAT.equals(attachment.key)) {
+            attachSlot(attachment, SlotKey.CHAT_HEADER, attachment.root,
+                    PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
+            ChatMount mount = state().chatMounts.get(attachment.fragment);
+            if (mount != null) {
+                attachSlot(attachment, SlotKey.CHAT_COMPOSER, mount.composerParent,
+                        PluginSlotHost.Placement.top(0));
+            }
+        } else if (ScreenKey.MAIN_NAVIGATION.equals(attachment.key)) {
+            int margin = attachment.heightPx + AndroidUtilities.dp(8);
+            attachSlot(attachment, SlotKey.MAIN_NAVIGATION_START, attachment.root,
+                    PluginSlotHost.Placement.navigationStart(margin));
+            attachSlot(attachment, SlotKey.MAIN_NAVIGATION_END, attachment.root,
+                    PluginSlotHost.Placement.navigationEnd(margin));
+        }
+    }
+
+    private static void attachSlot(
+            Attachment attachment,
+            SlotKey key,
+            ViewGroup parent,
+            PluginSlotHost.Placement placement
+    ) {
+        if (parent == null) {
+            return;
+        }
+        PluginSlotHost existing = attachment.slots != null
+                ? attachment.slots.get(key)
+                : null;
+        if (existing != null && existing.isAttached()) {
+            return;
+        }
+        if (existing != null) {
+            attachment.slots.remove(key);
+        }
+        PluginSlotHost host = PluginSlotHost.attach(attachment.fragment, parent, key, placement);
+        if (host == null) {
+            return;
+        }
+        if (attachment.slots == null) {
+            attachment.slots = new LinkedHashMap<>();
+        }
+        attachment.slots.put(key, host);
+    }
+
+    private static void refreshSlots(Attachment attachment) {
+        if (attachment.slots == null) {
+            return;
+        }
+        Iterator<Map.Entry<SlotKey, PluginSlotHost>> iterator =
+                attachment.slots.entrySet().iterator();
+        while (iterator.hasNext()) {
+            PluginSlotHost host = iterator.next().getValue();
+            host.refresh();
+            if (!host.isAttached()) {
+                iterator.remove();
+            }
+        }
     }
 
     private static void detachSlots(Attachment attachment) {
         if (attachment.slots != null) {
-            attachment.slots.detach();
-            attachment.slots = null;
+            for (PluginSlotHost host : attachment.slots.values()) {
+                host.detach();
+            }
+            attachment.slots.clear();
         }
     }
 
@@ -378,10 +471,8 @@ public final class PluginScreenSeams {
             attachment.overlay.destroy();
             attachment.overlay = null;
         }
-        if (attachment.slots != null) {
-            attachment.slots.detach();
-            attachment.slots = null;
-        }
+        detachSlots(attachment);
+        attachment.slots = null;
     }
 
     private static Attachment removeAttachment(BaseFragment fragment) {
@@ -441,6 +532,33 @@ public final class PluginScreenSeams {
                         preview);
     }
 
+    private static int footerOffset(BaseFragment fragment) {
+        boolean mainTabs = (fragment instanceof DialogsActivity
+                && ((DialogsActivity) fragment).hasMainTabs)
+                || (fragment instanceof SettingsActivity
+                && ((SettingsActivity) fragment).hasMainTabs);
+        return mainTabs
+                ? AndroidUtilities.dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS)
+                : 0;
+    }
+
+    private static int headerOffset(BaseFragment fragment) {
+        View header = fragment.getSimpleActionBar() != null
+                ? fragment.getSimpleActionBar()
+                : fragment.getActionBar();
+        if (header == null || header.getVisibility() != View.VISIBLE) {
+            return 0;
+        }
+        int height = header.getMeasuredHeight();
+        if (height <= 0) {
+            height = ActionBar.getCurrentActionBarHeight();
+        }
+        boolean occupyStatusBar = header instanceof SimpleActionBar
+                ? ((SimpleActionBar) header).getOccupyStatusBar()
+                : header instanceof ActionBar && ((ActionBar) header).getOccupyStatusBar();
+        return occupyStatusBar ? height + AndroidUtilities.statusBarHeight : height;
+    }
+
     private static ScreenKey keyFor(BaseFragment fragment) {
         if (fragment instanceof DialogsActivity) {
             return ScreenKey.CHAT_LIST;
@@ -471,6 +589,14 @@ public final class PluginScreenSeams {
         }
     }
 
+    private static final class ChatMount {
+        private final ViewGroup composerParent;
+
+        private ChatMount(ViewGroup composerParent) {
+            this.composerParent = composerParent;
+        }
+    }
+
     private static final class Attachment {
         private final BaseFragment fragment;
         private final ScreenKey key;
@@ -478,12 +604,16 @@ public final class PluginScreenSeams {
         private boolean mainNavigation;
         private int heightPx;
         private PluginScreenOverlay overlay;
-        private PluginSlotHost slots;
+        private Map<SlotKey, PluginSlotHost> slots;
 
         private Attachment(BaseFragment fragment, ScreenKey key, ViewGroup root) {
             this.fragment = fragment;
             this.key = key;
             this.root = root;
+        }
+
+        private boolean hasSlots() {
+            return slots != null && !slots.isEmpty();
         }
     }
 }

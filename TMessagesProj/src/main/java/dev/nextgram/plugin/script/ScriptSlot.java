@@ -3,12 +3,12 @@ package dev.nextgram.plugin.script;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import dev.nextgram.plugin.v1.android.DeclarativeSlot;
+import dev.nextgram.plugin.v1.android.DeclarativeSlotAdapter;
 import dev.nextgram.plugin.v1.android.SlotContext;
 import dev.nextgram.plugin.v1.android.SlotSpec;
 import dev.nextgram.plugin.v1.ui.declarative.UiNode;
 
-final class ScriptSlot implements DeclarativeSlot {
+final class ScriptSlot extends DeclarativeSlotAdapter {
 
     private final ScriptPluginAdapter adapter;
     private final String key;
@@ -28,6 +28,11 @@ final class ScriptSlot implements DeclarativeSlot {
     @Override
     public String id() {
         return id;
+    }
+
+    @Override
+    public boolean offloadTreeCreation() {
+        return true;
     }
 
     @Override

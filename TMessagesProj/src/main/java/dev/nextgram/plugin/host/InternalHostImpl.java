@@ -23,6 +23,8 @@ import org.telegram.ui.SettingsActivity;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.nextgram.plugin.internal.ChatRightsFacade;
 import dev.nextgram.plugin.internal.InternalHost;
@@ -41,9 +43,18 @@ final class InternalHostImpl implements InternalHost {
         thread.setDaemon(true);
         return thread;
     });
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     InternalHostImpl(Context context) {
         this.context = Objects.requireNonNull(context, "context").getApplicationContext();
+    }
+
+    void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        main.removeCallbacksAndMessages(null);
+        background.shutdownNow();
     }
 
     @Override
@@ -58,7 +69,7 @@ final class InternalHostImpl implements InternalHost {
 
     @Override
     public void runOnUiThread(Runnable task) {
-        if (task == null) {
+        if (task == null || closed.get()) {
             return;
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -70,8 +81,12 @@ final class InternalHostImpl implements InternalHost {
 
     @Override
     public void runOnBackground(Runnable task) {
-        if (task != null) {
+        if (task == null || closed.get()) {
+            return;
+        }
+        try {
             background.execute(task);
+        } catch (RejectedExecutionException ignored) {
         }
     }
 

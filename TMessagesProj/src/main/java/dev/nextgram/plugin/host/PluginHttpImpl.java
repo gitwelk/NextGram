@@ -16,8 +16,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.nextgram.plugin.v1.Http;
 import dev.nextgram.plugin.v1.Permissions;
@@ -50,6 +53,8 @@ public final class PluginHttpImpl implements Http {
     private final PluginAuditLog audit;
     private final Transport transport;
     private final ExecutorService executor;
+    private final Set<CompletableFuture<HttpResponse>> pending = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     public PluginHttpImpl(
             String pluginId,
@@ -81,6 +86,9 @@ public final class PluginHttpImpl implements Http {
 
     @Override
     public CompletableFuture<HttpResponse> request(HttpRequest request) {
+        if (closed.get()) {
+            return failed(shutdownFailure());
+        }
         if (!permissions.isGranted(Permissions.NETWORK)) {
             audit("http_request", "E_PERMISSION");
             return failed(new PluginFormatException(
@@ -99,8 +107,30 @@ public final class PluginHttpImpl implements Http {
                     "E_RATE_LIMIT", "HTTP request rate limit exceeded"));
         }
         CompletableFuture<HttpResponse> future = new CompletableFuture<>();
-        executor.execute(() -> run(prepared, future));
+        pending.add(future);
+        if (closed.get()) {
+            pending.remove(future);
+            future.completeExceptionally(shutdownFailure());
+            return future;
+        }
+        try {
+            executor.execute(() -> run(prepared, future));
+        } catch (RejectedExecutionException error) {
+            pending.remove(future);
+            future.completeExceptionally(shutdownFailure());
+        }
         return future;
+    }
+
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        for (CompletableFuture<HttpResponse> future : pending) {
+            future.completeExceptionally(shutdownFailure());
+        }
+        pending.clear();
+        executor.shutdownNow();
     }
 
     private static HttpRequest prepare(HttpRequest request) throws PluginFormatException {
@@ -182,6 +212,8 @@ public final class PluginHttpImpl implements Http {
         } catch (Exception error) {
             audit("http_request", "E_NETWORK");
             future.completeExceptionally(new PluginFormatException("E_NETWORK", "HTTP request failed", error));
+        } finally {
+            pending.remove(future);
         }
     }
 
@@ -246,6 +278,10 @@ public final class PluginHttpImpl implements Http {
         CompletableFuture<HttpResponse> future = new CompletableFuture<>();
         future.completeExceptionally(error);
         return future;
+    }
+
+    private static PluginFormatException shutdownFailure() {
+        return new PluginFormatException("E_UNSUPPORTED", "Plugin is unloaded");
     }
 
     private void audit(String action, String result) {

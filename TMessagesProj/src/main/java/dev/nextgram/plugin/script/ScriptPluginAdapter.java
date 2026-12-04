@@ -1,6 +1,7 @@
 package dev.nextgram.plugin.script;
 
 import android.content.Context;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -12,10 +13,19 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginFormatException;
 import dev.nextgram.plugin.host.PluginGuard;
 import dev.nextgram.plugin.v1.AppEvent;
+import dev.nextgram.plugin.v1.NativeMethod;
 import dev.nextgram.plugin.v1.NativeModuleContext;
 import dev.nextgram.plugin.v1.NextGramNativeModule;
 import dev.nextgram.plugin.v1.NextGramPlugin;
@@ -31,15 +41,20 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
     private static final long LOAD_BUDGET_MS = 1_000;
     private static final long CALLBACK_BUDGET_MS = 1_000;
     private static final long INTERCEPTOR_BUDGET_MS = 50;
+    private static final long INTERCEPTOR_TIMEOUT_MS = 2_000;
+    private static final long UNLOAD_TIMEOUT_MS = 3_000;
+    private static final long NATIVE_CALL_TIMEOUT_MS = 5_000;
 
     private final Context appContext;
     private final InstalledPlugin descriptor;
     private final NextGramNativeModule nativeModule;
+    private final Object nativeLock = new Object();
 
     private volatile PluginContext context;
     private volatile ScriptThread thread;
     private volatile QuickJSContext engine;
     private volatile ScriptBridge bridge;
+    private volatile ExecutorService nativeExecutor;
     private volatile dev.nextgram.plugin.v1.android.ScreenContext screenContext;
 
     public ScriptPluginAdapter(
@@ -86,30 +101,43 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
 
     @Override
     public void onStart() {
-        lifecycle("onStart");
+        lifecycleAsync("onStart");
     }
 
     @Override
     public void onStop() {
-        lifecycle("onStop");
+        lifecycleAsync("onStop");
     }
 
     @Override
     public void onUnload() {
         try {
-            lifecycle("onUnload");
+            lifecycle(UNLOAD_TIMEOUT_MS, "onUnload");
+        } catch (RuntimeException error) {
+            Log.w("ngp/" + descriptor.id(), "Plugin unload callback failed", error);
         } finally {
             ScriptThread current = thread;
+            thread = null;
             if (current != null) {
-                current.sync(() -> {
-                    if (engine != null) {
-                        engine.close();
-                        engine = null;
-                    }
-                    return null;
-                });
-                current.stop();
-                thread = null;
+                try {
+                    current.sync(() -> {
+                        if (engine != null) {
+                            engine.close();
+                            engine = null;
+                        }
+                        return null;
+                    }, UNLOAD_TIMEOUT_MS);
+                } catch (RuntimeException error) {
+                    Log.w("ngp/" + descriptor.id(), "Plugin engine close failed", error);
+                } finally {
+                    current.stop();
+                }
+            }
+            shutdownNativeExecutor();
+            ScriptBridge currentBridge = bridge;
+            bridge = null;
+            if (currentBridge != null) {
+                currentBridge.close();
             }
             if (nativeModule != null) {
                 nativeModule.onUnload();
@@ -119,12 +147,12 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
 
     @Override
     public void onAccountStart(int account) {
-        lifecycle("onAccountStart", account);
+        lifecycleAsync("onAccountStart", account);
     }
 
     @Override
     public void onAccountStop(int account) {
-        lifecycle("onAccountStop", account);
+        lifecycleAsync("onAccountStop", account);
     }
 
     @Override
@@ -135,7 +163,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
             json.put("timestamp", System.currentTimeMillis());
         } catch (JSONException ignored) {
         }
-        lifecycle("onAppEvent", json);
+        lifecycleAsync("onAppEvent", json);
     }
 
     @Override
@@ -146,7 +174,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
             json.put("critical", true);
         } catch (JSONException ignored) {
         }
-        lifecycle("onPermissionRevoked", json);
+        lifecycleAsync("onPermissionRevoked", json);
     }
 
     public String renderScreen(String key, String contextJson) {
@@ -216,16 +244,48 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
     }
 
     public Object callNative(String name, String argumentsJson) throws Exception {
+        if (thread == null) {
+            throw new IllegalStateException("E_UNSUPPORTED_API: the script runtime is not loaded");
+        }
         if (nativeModule == null) {
             throw new IllegalStateException("E_UNSUPPORTED_API: the package has no native module");
         }
         if (!allowedNativeMethods().contains(name)) {
             throw new IllegalStateException("E_INVALID_ARGUMENT: native method is not allowed: " + name);
         }
+        NativeMethod method = nativeModule.methods().get(name);
+        if (method == null) {
+            throw new IllegalStateException("E_INVALID_ARGUMENT: native method is not available: " + name);
+        }
         Object arguments = argumentsJson == null || argumentsJson.isEmpty() || "null".equals(argumentsJson)
                 ? null
                 : new JSONObject(argumentsJson);
-        return nativeModule.methods().get(name).invoke(arguments);
+        Future<Object> future;
+        try {
+            future = nativeExecutor().submit(() -> method.invoke(arguments));
+        } catch (RejectedExecutionException error) {
+            throw new PluginFormatException("E_TIMEOUT", "native.call is unavailable after unload", error);
+        }
+        try {
+            return future.get(NATIVE_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException error) {
+            future.cancel(true);
+            throw new PluginFormatException("E_TIMEOUT",
+                    "native.call timed out after " + NATIVE_CALL_TIMEOUT_MS + " ms");
+        } catch (InterruptedException error) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("native.call was interrupted", error);
+        } catch (ExecutionException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof Exception) {
+                throw (Exception) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new IllegalStateException("native.call failed", cause);
+        }
     }
 
     public void rememberScreenContext(dev.nextgram.plugin.v1.android.ScreenContext context) {
@@ -272,7 +332,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 disarmDeadline(running);
             }
             return result.string();
-        }), null);
+        }, INTERCEPTOR_TIMEOUT_MS), null);
     }
 
     public String interceptNotification(
@@ -311,7 +371,36 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 disarmDeadline(running);
             }
             return result.string();
-        }), null);
+        }, INTERCEPTOR_TIMEOUT_MS), null);
+    }
+
+    private ExecutorService nativeExecutor() {
+        synchronized (nativeLock) {
+            if (thread == null) {
+                throw new IllegalStateException("E_UNSUPPORTED_API: the script runtime is not loaded");
+            }
+            ExecutorService current = nativeExecutor;
+            if (current == null || current.isShutdown()) {
+                current = Executors.newSingleThreadExecutor(runnable -> {
+                    Thread worker = new Thread(runnable, "nextgram-native-" + descriptor.id());
+                    worker.setDaemon(true);
+                    return worker;
+                });
+                nativeExecutor = current;
+            }
+            return current;
+        }
+    }
+
+    private void shutdownNativeExecutor() {
+        ExecutorService current;
+        synchronized (nativeLock) {
+            current = nativeExecutor;
+            nativeExecutor = null;
+        }
+        if (current != null) {
+            current.shutdownNow();
+        }
     }
 
     private List<String> allowedNativeMethods() {
@@ -360,21 +449,38 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         });
     }
 
-    private void lifecycle(String name, Object... arguments) {
+    private void lifecycleAsync(String name, Object... arguments) {
         ScriptThread current = thread;
         if (current == null) {
             return;
         }
-        JSONArray array = new JSONArray();
-        for (Object argument : arguments) {
-            array.put(argument);
+        ScriptThread.ScriptTask<Void> task = lifecycleTask(name, lifecycleArguments(arguments));
+        current.post(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException error) {
+                throw error;
+            } catch (Exception error) {
+                throw new IllegalStateException(error.getMessage(), error);
+            }
+        });
+    }
+
+    private void lifecycle(long timeoutMs, String name, Object... arguments) {
+        ScriptThread current = thread;
+        if (current == null) {
+            return;
         }
-        current.sync(() -> {
+        current.sync(lifecycleTask(name, lifecycleArguments(arguments)), timeoutMs);
+    }
+
+    private ScriptThread.ScriptTask<Void> lifecycleTask(String name, String json) {
+        return () -> {
             QuickJSContext running = engine;
             if (running != null) {
                 armDeadline(running, CALLBACK_BUDGET_MS);
                 try {
-                    running.call("__ngp_lifecycle", List.of(name, array.toString()));
+                    running.call("__ngp_lifecycle", List.of(name, json));
                     running.executePendingJobs();
                     checkDeadline(running);
                 } finally {
@@ -382,7 +488,15 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 }
             }
             return null;
-        });
+        };
+    }
+
+    private static String lifecycleArguments(Object[] arguments) {
+        JSONArray array = new JSONArray();
+        for (Object argument : arguments) {
+            array.put(argument);
+        }
+        return array.toString();
     }
 
     private String pluginInfo() {

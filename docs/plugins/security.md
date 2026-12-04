@@ -11,7 +11,7 @@ There are two trust tiers in the shipped runtime:
 | Tier | Example | Isolation | What it can access |
 | --- | --- | --- | --- |
 | Sandboxed code | TypeScript plugin | QuickJS context with a host bridge | Only the bridge APIs and granted permissions |
-| Trusted code | Kotlin/Java DEX plugin | None beyond the Android app sandbox | Everything the NextGram process can access |
+| Trusted code | Java DEX plugin | None beyond the Android app sandbox | Everything the NextGram process can access |
 
 The second tier is the important one. A DEX plugin runs in the NextGram process, under
 the same Android UID. It can use reflection, open files, create sockets and inspect

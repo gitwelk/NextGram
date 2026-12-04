@@ -8,7 +8,6 @@ final class LoadedPlugin {
     final NextGramPlugin plugin;
     final PluginClassLoader classLoader;
     final PluginContextImpl context;
-    final PluginSchedulerImpl scheduler;
     final PluginLoggerImpl logger;
 
     LoadedPlugin(
@@ -16,14 +15,12 @@ final class LoadedPlugin {
             NextGramPlugin plugin,
             PluginClassLoader classLoader,
             PluginContextImpl context,
-            PluginSchedulerImpl scheduler,
             PluginLoggerImpl logger
     ) {
         this.descriptor = descriptor;
         this.plugin = plugin;
         this.classLoader = classLoader;
         this.context = context;
-        this.scheduler = scheduler;
         this.logger = logger;
     }
 }

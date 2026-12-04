@@ -49,6 +49,30 @@ public class PluginScreenCatalogueTest {
     }
 
     @Test
+    public void marksOnlySeamBackedSlotsAsAttached() {
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.CHAT_LIST_HEADER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.CHAT_LIST_FOOTER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.SETTINGS_HEADER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.SETTINGS_FOOTER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.CHAT_HEADER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.CHAT_COMPOSER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.PROFILE_HEADER));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.MAIN_NAVIGATION_START));
+        assertTrue(PluginScreenCatalogue.isAttached(SlotKey.MAIN_NAVIGATION_END));
+
+        assertFalse(PluginScreenCatalogue.isAttached(SlotKey.MESSAGE_BUBBLE_HEADER));
+        assertFalse(PluginScreenCatalogue.isAttached(SlotKey.MESSAGE_BUBBLE_FOOTER));
+        assertFalse(PluginScreenCatalogue.isAttached(SlotKey.CHAT_LIST_ITEM_BADGE));
+        assertFalse(PluginScreenCatalogue.isAttached(SlotKey.NOTIFICATION_FOOTER));
+        assertFalse(PluginScreenCatalogue.isAttached(null));
+
+        assertEquals(9, PluginScreenCatalogue.attachedSlots().size());
+        for (SlotKey key : PluginScreenCatalogue.attachedSlots()) {
+            assertFalse(key.id(), PluginScreenCatalogue.slotPermissions(key).isEmpty());
+        }
+    }
+
+    @Test
     public void cataloguesSlotsWithPermissions() {
         List<String> chatList = PluginScreenCatalogue.slotPermissions(SlotKey.CHAT_LIST_FOOTER);
         assertEquals(Permissions.UI_CHATLIST, chatList.get(0));

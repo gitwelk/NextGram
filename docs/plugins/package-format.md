@@ -332,9 +332,9 @@ reinstall with data loss.
 
 Script packages install, enable, disable and update without a process restart.
 
-- `script/main.js` is checked at install time and parsed by QuickJS when the plugin is
-  loaded. A syntax error rejects the install; a runtime parse error disables the plugin
-  and is reported in the logs.
+- `script/main.js` is checked at install time for UTF-8 validity, size and balanced
+  brackets. It is not parsed or executed at install. QuickJS parses it when the plugin is
+  loaded; a syntax error at load disables the plugin and is reported in the logs.
 - The bundle is a single IIFE. It must not import files, use `fetch`,
   `XMLHttpRequest`, `WebSocket`, `require` or Node APIs. The QuickJS context provides
   only the `__ngp` bridge.
@@ -342,7 +342,8 @@ Script packages install, enable, disable and update without a process restart.
   interrupted and disabled otherwise.
 - Source maps are not loaded by the client.
 - Every plugin gets its own QuickJS context on a dedicated thread with a 32 MB heap and a 6 MB stack. Values cross
-  the bridge as UTF-8 JSON, with a 1 MB request and a 4 MB response limit.
+  the bridge as UTF-8 JSON, with a 1 MB request and a 4 MB response limit. A larger
+  request fails with `E_INVALID_ARGUMENT`; a larger response fails with `E_PROTOCOL`.
 - The declarative tree, Canvas display list and bridge payloads are bounded before they
   reach the host.
 
@@ -354,8 +355,8 @@ A hybrid package contains both `script/main.js` and `android/dex/classes.dex`.
   `NextGramNativeModule`, not `NextGramPlugin`.
 - `nativeMethods` is the manifest allowlist. `methods()` must register an intersecting
   set; a call to a method present in only one list fails closed.
-- Arguments and return values are JSON values. A call is limited to 5 s; a timeout is
-  fatal for the hybrid plugin.
+- Arguments and return values are JSON values. A call is limited to 5 s and fails with
+  `E_TIMEOUT` when the limit is exceeded.
 - The package is trusted code because of its DEX payload. The install screen shows both
   the TypeScript sandbox badge and the trusted-code warning.
 - Changing the DEX needs a restart; a TypeScript-only change can be hot-reloaded in

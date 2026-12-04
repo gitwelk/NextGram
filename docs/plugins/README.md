@@ -23,8 +23,8 @@ The release feature set is exactly:
 - code-plugin appearance through `ui.appearance`: semantic palette tokens, raw upstream
   color keys, plugin-scoped custom colors, apply, reset, persistence and safe mode;
 - screen replacement for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and
-  `MAIN_NAVIGATION` through `ui.screens`, plus chat list and settings header slots and
-  plugin-owned screens;
+  `MAIN_NAVIGATION` through `ui.screens`, plus header, footer and composer slots on the
+  stock screens and plugin-owned screens;
 - repository browsing, update checks with permission diff, changelog and signed
   revocations;
 - read API v1 for accounts, chats and messages; lifecycle, account, chat, theme and
@@ -46,7 +46,7 @@ On-device runtime checks, the broad instrumentation suite and custom repositorie
 release gates. The GitHub-based repository tooling lives in
 [distribution.md](distribution.md) and the separate `nextgram-plugins` repository.
 
-The platform is usable for testing Java/Kotlin plugins with appearance and screen
+The platform is usable for testing Java plugins with appearance and screen
 replacement. `assembleRelease` with R8 passes; the remaining release gates in
 [roadmap.md](roadmap.md) are device-specific checks, the first published catalog and an
 external security review.
@@ -91,7 +91,7 @@ Everything is a plugin.
 - External plugins are distributed as `.ngp` files. A plugin can be sent to a chat,
   downloaded from a catalog or opened from a file manager, then installed after an
   explicit confirmation.
-- Plugins are written in Kotlin or Java, compiled to DEX and loaded at runtime.
+- Code plugins are written in Java, compiled to DEX and loaded at runtime.
   Simpler plugins can be written in TypeScript and run inside a sandboxed JavaScript
   engine. Appearance and screen replacement are code-plugin capabilities, not separate
   package kinds.
@@ -104,7 +104,7 @@ a small number of reviewed seams.
 
 | Kind | Author writes | Payload | Runtime | UI | Status |
 | --- | --- | --- | --- | --- | --- |
-| `java` (`code`) | Kotlin or Java | `android/dex/classes.dex` | Isolated `DexClassLoader` | Native `View`, declarative tree, appearance, screens, slots | Implemented |
+| `java` (`code`) | Java | `android/dex/classes.dex` | Isolated `DexClassLoader` | Native `View`, declarative tree, appearance, screens, slots | Implemented |
 | `ts` (`script`) | TypeScript | `script/main.js` | QuickJS context, host bridge | Declarative UI, Canvas, screens, slots | Shipped: SDK, CLI, verifier, QuickJS runtime and bridge; on-device checks are a release gate |
 | `hybrid` | TypeScript + Java | both payloads | QuickJS plus `DexClassLoader` native module | TypeScript is primary; Java supplies native methods | Shipped: SDK, CLI, verifier, QuickJS runtime and native-module loader; on-device checks are a release gate |
 

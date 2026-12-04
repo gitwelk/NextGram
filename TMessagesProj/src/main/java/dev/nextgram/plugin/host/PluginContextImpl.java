@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 
 import java.util.List;
-
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.nextgram.plugin.v1.Accounts;
 import dev.nextgram.plugin.v1.AppEvent;
@@ -75,13 +75,14 @@ final class PluginContextImpl implements PluginContext {
     private final Services services;
     private final AppearanceHost appearance;
     private final AndroidHost androidHost;
-    private final dev.nextgram.plugin.internal.InternalHost internalHost;
+    private final InternalHostImpl internalHost;
     private final ChatAdmin chatAdmin;
     private final Automation automation;
-    private final Http http;
-    private final Media media;
+    private final PluginHttpImpl http;
+    private final PluginMediaImpl media;
     private final Notifications notifications;
-    private final ResourcesHost resources;
+    private final PluginResourcesImpl resources;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     PluginContextImpl(
             PluginRuntime runtime,
@@ -299,6 +300,21 @@ final class PluginContextImpl implements PluginContext {
             return type.cast(internalHost);
         }
         throw new UnsupportedOperationException("Platform host is not available: " + type.getName());
+    }
+
+    void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        scheduler.cancelAll();
+        http.close();
+        media.close();
+        resources.close();
+        internalHost.close();
+    }
+
+    boolean isClosed() {
+        return closed.get();
     }
 
     void onPermissionRevoked(String permission) {

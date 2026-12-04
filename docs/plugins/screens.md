@@ -7,8 +7,10 @@ surfaces. A plugin view is an overlay, not a plugin-owned `BaseFragment`.
 
 Status: the SDK catalogue contains 14 screen keys and 13 slot keys. This host build
 wires seams for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION`; the
-remaining keys are registered and validated but resolve to stock until their upstream
-seam is added. TypeScript plugins use the same keys through `ctx.screens`.
+remaining screen keys are registered and validated but resolve to stock until their
+upstream seam is added. Nine slot keys are attached to live stock screens. Four remain
+catalogued-only: `MESSAGE_BUBBLE_HEADER`, `MESSAGE_BUBBLE_FOOTER`, `CHAT_LIST_ITEM_BADGE`
+and `NOTIFICATION_FOOTER`. TypeScript plugins use the same keys through `ctx.screens`.
 
 ## 1. Module and imports
 
@@ -45,10 +47,13 @@ them as `compileOnly` and must not bundle them.
 
 | Permission | Risk | Required for |
 | --- | --- | --- |
-| `ui.screens` | high | `Screens.replace` and screen overlays |
+| `ui.screens` | high | `Screens.replace`, screen overlays and the `MAIN_NAVIGATION_*` slots |
 | `ui.custom_screens` | low | `AndroidHost.openScreen` |
-| `ui.chatlist` | medium | `CHAT_LIST_HEADER` slot |
-| `ui.settings` | low | `SETTINGS_HEADER` slot |
+| `ui.chatlist` | medium | `CHAT_LIST_HEADER`, `CHAT_LIST_FOOTER` and `CHAT_LIST_ITEM_BADGE` |
+| `ui.settings` | low | `SETTINGS_HEADER` and `SETTINGS_FOOTER` |
+| `ui.chat` | medium | `CHAT_HEADER`, `CHAT_COMPOSER`, `MESSAGE_BUBBLE_HEADER` and `MESSAGE_BUBBLE_FOOTER` |
+| `ui.profile` | medium | `PROFILE_HEADER` |
+| `notifications.manage` | medium | `NOTIFICATION_FOOTER` |
 
 `ui.screens` is off by default at install. Its consent copy says:
 
@@ -127,10 +132,10 @@ non-protected ids. There is no drawer key: this Telegram tree has no classic dra
 
 | Key | Stock host | Area covered | Replacement permission | Slot |
 | --- | --- | --- | --- | --- |
-| `CHAT_LIST` | `DialogsActivity` | Content root | `ui.screens` | `CHAT_LIST_HEADER`, `ui.chatlist` |
-| `CHAT` | `ChatActivity` | Content root | `ui.screens` | none |
-| `SETTINGS` | `SettingsActivity` | Content root | `ui.screens` | `SETTINGS_HEADER`, `ui.settings` |
-| `PROFILE` | `ProfileActivity` / `ProfileActivity2` | Content root | `ui.screens` | none |
+| `CHAT_LIST` | `DialogsActivity` | Content root | `ui.screens` | `CHAT_LIST_HEADER`, `CHAT_LIST_FOOTER` |
+| `CHAT` | `ChatActivity` | Content root | `ui.screens` | `CHAT_HEADER`, `CHAT_COMPOSER` |
+| `SETTINGS` | `SettingsActivity` | Content root | `ui.screens` | `SETTINGS_HEADER`, `SETTINGS_FOOTER` |
+| `PROFILE` | `ProfileActivity` / `ProfileActivity2` | Content root | `ui.screens` | `PROFILE_HEADER` |
 | `MAIN_NAVIGATION` | `MainTabsActivity` tab bar | Bottom tab area only | `ui.screens` | `MAIN_NAVIGATION_START`, `MAIN_NAVIGATION_END` |
 | `CONTACTS` | contacts list | Content root | `ui.screens` | none |
 | `CHAT_TOPICS` | topic list | Content root | `ui.screens` | none |
@@ -142,12 +147,40 @@ non-protected ids. There is no drawer key: this Telegram tree has no classic dra
 | `THEME` | theme settings | Content root | `ui.screens` | none |
 | `DATA` | data settings | Content root | `ui.screens` | none |
 
-Slot catalogue: `CHAT_LIST_HEADER`, `CHAT_LIST_FOOTER`, `SETTINGS_HEADER`,
-`SETTINGS_FOOTER`, `CHAT_HEADER`, `CHAT_COMPOSER`, `PROFILE_HEADER`,
-`MAIN_NAVIGATION_START`, `MAIN_NAVIGATION_END`, `MESSAGE_BUBBLE_HEADER`,
-`MESSAGE_BUBBLE_FOOTER`, `CHAT_LIST_ITEM_BADGE`, `NOTIFICATION_FOOTER`. This host build
-renders the chat-list and settings header slots; the other slot keys are part of the
-stable catalogue and become visible when their seam is enabled.
+Slot catalogue and live status:
+
+| Slot key | Permission | Status |
+| --- | --- | --- |
+| `CHAT_LIST_HEADER` | `ui.chatlist` | Attached, below the chat-list action bar |
+| `CHAT_LIST_FOOTER` | `ui.chatlist` | Attached, bottom of the chat-list content |
+| `SETTINGS_HEADER` | `ui.settings` | Attached, below the settings action bar |
+| `SETTINGS_FOOTER` | `ui.settings` | Attached, bottom of the settings content |
+| `CHAT_HEADER` | `ui.chat` | Attached, below the chat action bar |
+| `CHAT_COMPOSER` | `ui.chat` | Attached, above the message input |
+| `PROFILE_HEADER` | `ui.profile` | Attached, below the profile action bar |
+| `MAIN_NAVIGATION_START` | `ui.screens` | Attached, above the tab bar on the leading edge |
+| `MAIN_NAVIGATION_END` | `ui.screens` | Attached, above the tab bar on the trailing edge |
+| `MESSAGE_BUBBLE_HEADER` | `ui.chat` | Catalogued only |
+| `MESSAGE_BUBBLE_FOOTER` | `ui.chat` | Catalogued only |
+| `CHAT_LIST_ITEM_BADGE` | `ui.chatlist` | Catalogued only |
+| `NOTIFICATION_FOOTER` | `notifications.manage` | Catalogued only |
+
+The four catalogued-only keys still validate, require their permission and register
+without error, but no host view is created:
+
+- `MESSAGE_BUBBLE_HEADER` and `MESSAGE_BUBBLE_FOOTER` need a cell-bound context carrying
+  the message identity and a recycle-safe view lifecycle inside `ChatMessageCell`. The
+  current `SlotContext` has no message identity, so a view per cell would render the same
+  content for every row and add cost to scrolling.
+- `CHAT_LIST_ITEM_BADGE` has the same per-cell limitation in `DialogCell`: the dialog
+  identity would have to be passed into `SlotContext`, and the badge would have to be
+  rebuilt on every rebind without leaking pooled cells.
+- `NOTIFICATION_FOOTER` cannot host an Android `View`: notifications are built as
+  `RemoteViews` outside the activity view tree. Notification text modification is already
+  available through the notification interceptor API.
+
+The `nextgram-plugin-ts/examples/ts-slot` QA plugin enables every attached slot with a
+labelled marker and documents how to toggle each key independently.
 
 ## 5. Screen contract
 
@@ -178,6 +211,12 @@ callback.
 return within 100 ms. The host logs a warning at 100 ms and disables the plugin after
 three repeated violations. Returning `null` or throwing leaves the stock screen visible;
 the failure is counted by `PluginGuard`.
+
+Declarative screens backed by a script are acquired off the main thread. The host returns
+a loading container immediately, keeps the insets, lifecycle, actions and theme callbacks
+unchanged, and swaps in the rendered view when the tree is ready. A pending render is
+discarded when the screen view is destroyed or a newer render supersedes it. Java
+declarative screens remain synchronous because their `createTree` runs host code.
 
 The same `PluginScreen` instance can receive several resume/pause cycles. The factory is
 called again after a configuration change; do not reuse a view across factory calls.
@@ -343,7 +382,18 @@ unless that screen key is separately replaced.
 ```java
 public final class SlotKey {
     public static final SlotKey CHAT_LIST_HEADER;
+    public static final SlotKey CHAT_LIST_FOOTER;
     public static final SlotKey SETTINGS_HEADER;
+    public static final SlotKey SETTINGS_FOOTER;
+    public static final SlotKey CHAT_HEADER;
+    public static final SlotKey CHAT_COMPOSER;
+    public static final SlotKey PROFILE_HEADER;
+    public static final SlotKey MAIN_NAVIGATION_START;
+    public static final SlotKey MAIN_NAVIGATION_END;
+    public static final SlotKey MESSAGE_BUBBLE_FOOTER;
+    public static final SlotKey MESSAGE_BUBBLE_HEADER;
+    public static final SlotKey CHAT_LIST_ITEM_BADGE;
+    public static final SlotKey NOTIFICATION_FOOTER;
 }
 
 public interface SlotContribution {
@@ -370,15 +420,29 @@ public final class SlotSpec {
 ```
 
 - `SlotContribution.id()` is stable within the plugin; duplicate ids are rejected.
-- `CHAT_LIST_HEADER` requires `ui.chatlist`; `SETTINGS_HEADER` requires `ui.settings`.
+- Each slot requires every permission listed in the catalogue table. A missing permission
+  skips that contribution without failing the screen.
 - Contributions are ordered by ascending `order`, then registration order.
 - `fixedHeightDp` requires a positive value; `wrapContent` lets the host size the slot.
 - Closing the registration removes the view and reflows the host layout without a
   restart.
 - Slot views are host-rendered additions. They are attached only when the screen is not
   replaced by an overlay; a screen replacement owns the whole content area.
-- The slot host is a top-aligned child of the stock content. It does not replace or
-  reflow the stock list, so keep its height small and do not duplicate stock chrome.
+- Declarative slot trees from script plugins are acquired off the main thread. The host
+  inserts a loading container and swaps in the rendered view when the tree is ready.
+- The host owns one insertion point per key. It checks the permission before every view
+  creation and again on every refresh, so revoking a permission removes the view.
+- Header slots are placed below the stock action bar. Footer slots sit at the bottom of
+  the stock content. `CHAT_COMPOSER` sits above the input island without covering it.
+  `MAIN_NAVIGATION_START` and `MAIN_NAVIGATION_END` sit above the tab bar on the leading
+  and trailing edges; the edges follow the current layout direction.
+- Slots do not reflow the stock list, so keep heights small and do not duplicate stock
+  chrome.
+- A theme change recreates every attached slot through the same permission-checked path.
+  Disabling screen replacement, disabling the plugin, revoking a permission or entering
+  safe mode detaches all slot hosts and removes their child views.
+- When no plugin contributes to a slot, the host creates no wrapper view and makes no
+  plugin call.
 
 ## 9. Overlay semantics
 
@@ -608,7 +672,8 @@ that call throws `PermissionDeniedException`.
 - Media, calls, payments, secret chats, login and passcode are not available to plugin
   screens. They stay stock or are out of scope.
 - `CHAT` replacement covers text and read access; media playback is not exposed.
-- Script plugins do not get views, slots or screen replacement.
+- Script plugins supply declarative trees for screens and slots; they never receive raw
+  `android.view.View` objects.
 - There is no desktop screen API.
 - Plugins cannot provide `BaseFragment`, `Activity`, `Service`, `BroadcastReceiver` or
   `ContentProvider` types.
