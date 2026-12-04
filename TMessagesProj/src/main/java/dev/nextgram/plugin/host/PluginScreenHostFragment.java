@@ -13,8 +13,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleActionBar;
 import org.telegram.ui.ActionBar.Theme;
 
-import java.util.concurrent.TimeoutException;
-
 import dev.nextgram.plugin.ui.PluginScreenSeams;
 import dev.nextgram.plugin.v1.android.PluginScreen;
 
@@ -66,21 +64,6 @@ public final class PluginScreenHostFragment extends BaseFragment {
         if (elapsed > SLOW_CREATION_MS && view != null) {
             Log.w("ngp/" + pluginId,
                     "Plugin screen view creation took " + elapsed + " ms");
-            PluginRuntime runtime = PluginRuntime.peek();
-            if (runtime != null) {
-                runtime.onPluginFailure(pluginId, "screen view creation",
-                        new TimeoutException("onCreateView exceeded " + SLOW_CREATION_MS + " ms"));
-                if (runtime.pluginContext(pluginId) == null) {
-                    if (pluginView != null) {
-                        root.removeView(pluginView);
-                        pluginView = null;
-                    }
-                    if (viewCreated) {
-                        PluginGuard.call(pluginId, "screen destroy", screen::onDestroyView);
-                        viewCreated = false;
-                    }
-                }
-            }
         }
         PluginScreenSeams.trackHostScreen(this);
         if (!viewCreated) {

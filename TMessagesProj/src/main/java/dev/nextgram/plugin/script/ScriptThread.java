@@ -6,16 +6,20 @@ import android.os.Looper;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
+import dev.nextgram.plugin.host.PluginGuard;
+
 final class ScriptThread {
 
     static final long STACK_SIZE = 8L * 1024 * 1024;
 
     private final CountDownLatch ready = new CountDownLatch(1);
     private final Thread thread;
+    private final String pluginId;
     private volatile Handler handler;
     private volatile boolean stopped;
 
-    ScriptThread(String name) {
+    ScriptThread(String name, String pluginId) {
+        this.pluginId = pluginId;
         thread = new Thread(null, () -> {
             Looper.prepare();
             handler = new Handler(Looper.myLooper());
@@ -39,7 +43,7 @@ final class ScriptThread {
     void post(Runnable task) {
         Handler current = handler;
         if (!stopped && current != null) {
-            current.post(task);
+            current.post(() -> PluginGuard.call(pluginId, "script callback", task));
         }
     }
 
@@ -74,6 +78,9 @@ final class ScriptThread {
             throw new IllegalStateException("Script call was interrupted", error);
         }
         Throwable error = failure.get();
+        if (error instanceof OutOfMemoryError) {
+            throw (OutOfMemoryError) error;
+        }
         if (error instanceof RuntimeException) {
             throw (RuntimeException) error;
         }

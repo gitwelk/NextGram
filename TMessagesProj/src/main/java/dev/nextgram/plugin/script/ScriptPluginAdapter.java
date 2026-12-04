@@ -55,7 +55,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
     @Override
     public void onLoad(PluginContext pluginContext) {
         context = pluginContext;
-        thread = new ScriptThread("nextgram-script-" + descriptor.id());
+        thread = new ScriptThread("nextgram-script-" + descriptor.id(), descriptor.id());
         bridge = new ScriptBridge(pluginContext, descriptor, this);
         thread.sync(() -> {
             engine = new QuickJSContext(SCRIPT_HEAP_BYTES, SCRIPT_STACK_BYTES);
@@ -257,7 +257,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         } catch (JSONException ignored) {
             return null;
         }
-        return current.sync(() -> {
+        return PluginGuard.callValue(descriptor.id(), "outgoing interceptor", () -> current.sync(() -> {
             QuickJSContext running = engine;
             if (running == null) {
                 return null;
@@ -272,7 +272,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 disarmDeadline(running);
             }
             return result.string();
-        });
+        }), null);
     }
 
     public String interceptNotification(
@@ -296,7 +296,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         } catch (JSONException ignored) {
             return null;
         }
-        return current.sync(() -> {
+        return PluginGuard.callValue(descriptor.id(), "notification interceptor", () -> current.sync(() -> {
             QuickJSContext running = engine;
             if (running == null) {
                 return null;
@@ -311,7 +311,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 disarmDeadline(running);
             }
             return result.string();
-        });
+        }), null);
     }
 
     private List<String> allowedNativeMethods() {

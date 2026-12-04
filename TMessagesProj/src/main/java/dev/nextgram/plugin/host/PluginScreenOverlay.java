@@ -15,7 +15,6 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.concurrent.TimeoutException;
 
 import dev.nextgram.plugin.v1.android.PluginScreen;
 import dev.nextgram.plugin.v1.android.ScreenKey;
@@ -123,15 +122,6 @@ public final class PluginScreenOverlay extends FrameLayout {
         if (elapsed > SLOW_CREATION_MS) {
             Log.w("ngp/" + pluginId,
                     "Plugin screen view creation took " + elapsed + " ms");
-            PluginRuntime runtime = PluginRuntime.peek();
-            if (runtime != null) {
-                runtime.onPluginFailure(pluginId, "screen view creation",
-                        new TimeoutException("onCreateView exceeded " + SLOW_CREATION_MS + " ms"));
-                if (runtime.pluginContext(pluginId) == null) {
-                    PluginGuard.call(pluginId, "screen destroy", screen::onDestroyView);
-                    return null;
-                }
-            }
         }
         overlay.screen = screen;
         overlay.pluginView = view;

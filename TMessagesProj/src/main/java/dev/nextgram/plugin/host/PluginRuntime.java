@@ -31,6 +31,7 @@ import dev.nextgram.plugin.repository.RepositoryEndpoints;
 import dev.nextgram.plugin.resources.AndroidResourceApplier;
 import dev.nextgram.plugin.resources.ResourceStateMachine;
 import dev.nextgram.plugin.resources.ResourceValidator;
+import dev.nextgram.plugin.ui.PluginFailureSheet;
 import dev.nextgram.plugin.v1.AppEvent;
 import dev.nextgram.plugin.v1.Event;
 import dev.nextgram.plugin.v1.NextGramNativeModule;
@@ -601,19 +602,33 @@ public final class PluginRuntime {
     }
 
     public void onPluginFailure(String pluginId, String operation, Throwable error) {
-        Log.e("ngp/" + pluginId, "Failure in " + operation, error);
         try {
-            installer.recordCrash(pluginId, operation + ": " + error.getMessage());
-        } catch (IOException ignored) {
-        }
-        InstalledPlugin updated = registry.get(pluginId);
-        if (updated != null && updated.crashCount() >= 3) {
+            Throwable failure = error != null ? error : new IllegalStateException("Unknown plugin failure");
+            Log.e("ngp/" + pluginId, "Failure in " + operation, failure);
             try {
-                installer.setEnabled(pluginId, false);
-                appearanceRuntime.onPluginDisabled(pluginId);
-                unload(pluginId);
-            } catch (Exception ignored) {
+                installer.recordCrash(pluginId, operation + ": " + failure.getMessage());
+            } catch (IOException ignored) {
             }
+            InstalledPlugin updated = registry.get(pluginId);
+            boolean disabled = false;
+            if (updated != null && updated.crashCount() >= 3) {
+                try {
+                    installer.setEnabled(pluginId, false);
+                    appearanceRuntime.onPluginDisabled(pluginId);
+                    unload(pluginId);
+                    disabled = true;
+                } catch (Exception ignored) {
+                }
+            }
+            String name = updated != null ? updated.name() : pluginId;
+            boolean showDisabled = disabled;
+            mainHandler.post(() -> {
+                try {
+                    PluginFailureSheet.show(pluginId, name, showDisabled);
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 

@@ -413,6 +413,11 @@
     <string name="NextGramPluginInstallFailed">Не удалось установить</string>
     <string name="NextGramPluginInstallDone">Плагин установлен. Перезапустите NextGram, чтобы загрузить его.</string>
     <string name="NextGramPluginInstallDoneUpdate">Плагин обновлён. Перезапустите NextGram, чтобы загрузить его.</string>
+    <string name="NextGramPluginFailureTitle">Плагин %1$s неожиданно остановился</string>
+    <string name="NextGramPluginFailureBody">Во время работы плагина произошла ошибка. Остальная часть NextGram продолжает работать. Попробуйте включить плагин позже или посмотрите его логи в настройках плагинов.</string>
+    <string name="NextGramPluginFailureDisabled">Плагин был отключён после нескольких сбоев.</string>
+    <string name="NextGramPluginFailureButton">Понятно</string>
+    <string name="NextGramPluginFailureIcon">Ошибка плагина</string>
     <string name="NextGramPluginPermissionLow">Низкий риск</string>
     <string name="NextGramPluginPermissionMedium">Средний риск</string>
     <string name="NextGramPluginPermissionHigh">Высокий риск</string>

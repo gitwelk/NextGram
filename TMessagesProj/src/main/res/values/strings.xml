@@ -11016,6 +11016,11 @@
     <string name="NextGramPluginInstallFailed">Install failed</string>
     <string name="NextGramPluginInstallDone">Plugin installed. Restart NextGram to load it.</string>
     <string name="NextGramPluginInstallDoneUpdate">Plugin updated. Restart NextGram to load it.</string>
+    <string name="NextGramPluginFailureTitle">Plugin %1$s stopped unexpectedly</string>
+    <string name="NextGramPluginFailureBody">Something went wrong while the plugin was running. The rest of NextGram keeps working. You can try enabling the plugin again later or check its logs in plugin settings.</string>
+    <string name="NextGramPluginFailureDisabled">The plugin was turned off after repeated failures.</string>
+    <string name="NextGramPluginFailureButton">Got it</string>
+    <string name="NextGramPluginFailureIcon">Plugin error</string>
     <string name="NextGramPluginPermissionLow">Low risk</string>
     <string name="NextGramPluginPermissionMedium">Medium risk</string>
     <string name="NextGramPluginPermissionHigh">High risk</string>

@@ -18,6 +18,7 @@ import java.util.concurrent.TimeoutException;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginFormatException;
+import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.v1.ChatAdmin;
 import dev.nextgram.plugin.v1.Messages;
 import dev.nextgram.plugin.v1.PermissionDeniedException;
@@ -81,6 +82,15 @@ final class ScriptBridge {
             return failure("E_INVALID_ARGUMENT", error.getMessage());
         } catch (Exception error) {
             return failure("E_BRIDGE", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+        } catch (Throwable error) {
+            if (error instanceof OutOfMemoryError) {
+                throw (OutOfMemoryError) error;
+            }
+            PluginRuntime runtime = PluginRuntime.peek();
+            if (runtime != null) {
+                runtime.onPluginFailure(descriptor.id(), "bridge " + method, error);
+            }
+            return failure("E_BRIDGE", error.getClass().getSimpleName());
         }
     }
 
@@ -240,9 +250,16 @@ final class ScriptBridge {
                             public dev.nextgram.plugin.v1.ui.SettingsSpec build(dev.nextgram.plugin.v1.ui.SettingsContext screenContext) {
                                 try {
                                     return settingsSpec(id, adapter.renderSettings(id, "{\"key\":\"settings\"}"));
-                                } catch (Exception error) {
+                                } catch (Throwable error) {
+                                    if (error instanceof OutOfMemoryError) {
+                                        throw (OutOfMemoryError) error;
+                                    }
                                     android.util.Log.w("ngp/" + descriptor.id(),
                                             "Settings screen failed to render", error);
+                                    PluginRuntime runtime = PluginRuntime.peek();
+                                    if (runtime != null) {
+                                        runtime.onPluginFailure(descriptor.id(), "settings render", error);
+                                    }
                                     return dev.nextgram.plugin.v1.ui.SettingsSpec.builder()
                                             .infoRow("This screen is provided by " + descriptor.name())
                                             .build();

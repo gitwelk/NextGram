@@ -38,7 +38,7 @@ public final class PluginSchedulerImpl implements PluginScheduler {
         }
         mainHandler.post(() -> {
             if (!shutdown.get()) {
-                task.run();
+                PluginGuard.call(pluginId, "scheduled task", task);
             }
         });
     }
@@ -50,7 +50,7 @@ public final class PluginSchedulerImpl implements PluginScheduler {
         }
         executor.execute(() -> {
             if (!shutdown.get()) {
-                task.run();
+                PluginGuard.call(pluginId, "scheduled task", task);
             }
         });
     }
@@ -62,7 +62,7 @@ public final class PluginSchedulerImpl implements PluginScheduler {
         }
         ScheduledFuture<?> future = executor.schedule(() -> {
             if (!shutdown.get()) {
-                task.run();
+                PluginGuard.call(pluginId, "scheduled task", task);
             }
         }, Math.max(0, delayMs), TimeUnit.MILLISECONDS);
         return new ScheduledCancellable(future);
@@ -76,7 +76,7 @@ public final class PluginSchedulerImpl implements PluginScheduler {
         long safePeriod = Math.max(MIN_PERIOD_MS, periodMs);
         ScheduledFuture<?> future = executor.scheduleAtFixedRate(() -> {
             if (!shutdown.get()) {
-                task.run();
+                PluginGuard.call(pluginId, "scheduled task", task);
             }
         }, Math.max(0, initialDelayMs), safePeriod, TimeUnit.MILLISECONDS);
         return new ScheduledCancellable(future);
