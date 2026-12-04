@@ -56,7 +56,7 @@ public class PluginSettingsCell extends FrameLayout {
         subtitleView.setVisibility(GONE);
         addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
                 (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL,
-                LocaleController.isRTL ? 67 : 64, 0, LocaleController.isRTL ? 64 : 67, 0));
+                17, 0, 17, 0));
 
         dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         dividerPaint.setColor(Theme.getColor(Theme.key_divider));
@@ -105,7 +105,7 @@ public class PluginSettingsCell extends FrameLayout {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
-        int contentWidth = Math.max(0, width - AndroidUtilities.dp(131));
+        int contentWidth = Math.max(0, width - AndroidUtilities.dp(81));
         int subtitleWidth = 0;
         if (subtitleView.getVisibility() == VISIBLE) {
             subtitleWidth = (int) Math.ceil(subtitleView.getPaint().measureText(
