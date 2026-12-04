@@ -299,7 +299,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         String screens = LocaleController.getString(screenOverrides
                 ? R.string.NextGramPluginsSecurityScreensOn
                 : R.string.NextGramPluginsSecurityScreensOff);
-        return external + " · " + screens;
+        return external + "\n" + screens;
     }
 
     private void fillAppearance(ArrayList<UItem> items, PluginRuntime runtime) {

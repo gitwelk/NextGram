@@ -40,7 +40,7 @@ public class SecuritySummaryCell extends LinearLayout {
         textLayout.setOrientation(VERTICAL);
         addView(textLayout, LayoutHelper.createLinear(
                 0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL,
-                LocaleController.isRTL ? 21 : 65, 0, LocaleController.isRTL ? 65 : 21, 0
+                LocaleController.isRTL ? 21 : 14, 0, LocaleController.isRTL ? 14 : 21, 0
         ));
 
         titleView = new TextView(context);
