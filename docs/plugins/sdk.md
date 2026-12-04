@@ -596,6 +596,7 @@ public interface Contributions {
     Registration addSettingsEntry(SettingsEntry entry);
     Registration addMessageAction(MessageAction action);
     Registration addChatToolbarAction(ChatToolbarAction action);
+    Registration addMessageMenuProvider(MessageMenuProvider provider);
 
     // phase 2, experimental
     Registration addChatListAction(ChatListAction action);
@@ -607,8 +608,38 @@ public interface Contributions {
 }
 ```
 
-Current contributions are `SettingsEntry`, `MessageAction` and `ChatToolbarAction`.
-Every item marked phase 2 is absent from the SDK and from the host.
+Current contributions are `SettingsEntry`, `MessageAction`, `ChatToolbarAction` and
+`MessageMenuProvider`. Every item marked phase 2 is absent from the SDK and from the
+host.
+
+### 11.0 Message menu
+
+`MessageMenuProvider` replaces the stock message context menu for non-secret chats.
+The host keeps rendering, theming, blur, positioning and accessibility; the plugin
+returns a declarative layout:
+
+```java
+context.contributions().addMessageMenuProvider(menu -> MessageMenuSpec.builder()
+    .primary(MessageMenuAction.FORWARD)
+    .primary(MessageMenuAction.PIN)
+    .primary(MessageMenuAction.SELECT)
+    .secondary(MessageMenuAction.REPLY)
+    .secondary(MessageMenuAction.DELETE)
+    .secondary(MessageMenuAction.COPY)
+    .secondary(MessageMenuAction.EDIT)
+    .showReactions(true)
+    .blurBackground(true)
+    .build()
+);
+```
+
+Supported actions are `REPLY`, `COPY`, `EDIT`, `DELETE`, `FORWARD`, `PIN`, `UNPIN`,
+`SELECT`, `SHARE`, `SAVE_TO_GALLERY` and `SAVE_TO_DOWNLOADS`. An action whose stock
+option is unavailable for the selected message is hidden. `PIN` falls back to `UNPIN`
+when the message is already pinned. `MessageMenuSpec.isEmpty()` or a `null` provider
+result keeps the stock menu. `blurBackground` enables the full-screen blur behind the
+menu; when false, the stock dim is used. The provider runs synchronously while the menu
+opens and must return quickly.
 
 ### 11.1 Common descriptors
 

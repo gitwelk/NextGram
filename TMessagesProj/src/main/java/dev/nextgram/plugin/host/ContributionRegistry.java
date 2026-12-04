@@ -10,6 +10,7 @@ import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
 import dev.nextgram.plugin.v1.ui.MessageAction;
 import dev.nextgram.plugin.v1.ui.SettingsEntry;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuProvider;
 
 public final class ContributionRegistry {
 
@@ -67,9 +68,28 @@ public final class ContributionRegistry {
         }
     }
 
+    public static final class MessageMenuContribution {
+        private final String pluginId;
+        private final MessageMenuProvider provider;
+
+        MessageMenuContribution(String pluginId, MessageMenuProvider provider) {
+            this.pluginId = pluginId;
+            this.provider = provider;
+        }
+
+        public String pluginId() {
+            return pluginId;
+        }
+
+        public MessageMenuProvider provider() {
+            return provider;
+        }
+    }
+
     private final Map<String, SettingsContribution> settings = new LinkedHashMap<>();
     private final Map<String, MessageActionContribution> messageActions = new LinkedHashMap<>();
     private final Map<String, ChatToolbarContribution> toolbarActions = new LinkedHashMap<>();
+    private final Map<String, MessageMenuContribution> messageMenus = new LinkedHashMap<>();
 
     public synchronized Registration addSettings(String pluginId, SettingsEntry entry) {
         String key = key(pluginId, entry.id());
@@ -101,6 +121,15 @@ public final class ContributionRegistry {
         return new ContributionRegistration(key, () -> toolbarActions.remove(key));
     }
 
+    public synchronized Registration addMessageMenuProvider(String pluginId, MessageMenuProvider provider) {
+        if (messageMenus.containsKey(pluginId)) {
+            throw new IllegalArgumentException("Duplicate message menu provider: " + pluginId);
+        }
+        MessageMenuContribution contribution = new MessageMenuContribution(pluginId, provider);
+        messageMenus.put(pluginId, contribution);
+        return new ContributionRegistration(pluginId, () -> messageMenus.remove(pluginId));
+    }
+
     public synchronized List<SettingsContribution> settings() {
         return Collections.unmodifiableList(new ArrayList<>(settings.values()));
     }
@@ -111,6 +140,10 @@ public final class ContributionRegistry {
 
     public synchronized List<ChatToolbarContribution> chatToolbarActions() {
         return Collections.unmodifiableList(new ArrayList<>(toolbarActions.values()));
+    }
+
+    public synchronized List<MessageMenuContribution> messageMenus() {
+        return Collections.unmodifiableList(new ArrayList<>(messageMenus.values()));
     }
 
     public synchronized boolean hasSettings() {
@@ -126,6 +159,7 @@ public final class ContributionRegistry {
         settings.keySet().removeIf(key -> key.startsWith(prefix));
         messageActions.keySet().removeIf(key -> key.startsWith(prefix));
         toolbarActions.keySet().removeIf(key -> key.startsWith(prefix));
+        messageMenus.remove(pluginId);
     }
 
     private static String key(String pluginId, String contributionId) {

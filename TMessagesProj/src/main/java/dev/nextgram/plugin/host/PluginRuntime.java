@@ -781,6 +781,10 @@ public final class PluginRuntime {
         return contributionRegistry.chatToolbarActions();
     }
 
+    public List<ContributionRegistry.MessageMenuContribution> messageMenus() {
+        return contributionRegistry.messageMenus();
+    }
+
     public PluginContext pluginContext(String pluginId) {
         LoadedPlugin plugin = getLoaded(pluginId);
         return plugin != null ? plugin.context : null;

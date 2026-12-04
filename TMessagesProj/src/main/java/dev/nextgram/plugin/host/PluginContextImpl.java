@@ -342,6 +342,12 @@ final class PluginContextImpl implements PluginContext {
             }
             return runtime.contributionRegistry().addChatToolbarAction(descriptor.id(), action);
         }
+
+        @Override
+        public Registration addMessageMenuProvider(dev.nextgram.plugin.v1.ui.menu.MessageMenuProvider provider) {
+            permissions.require(Permissions.UI_CHAT);
+            return runtime.contributionRegistry().addMessageMenuProvider(descriptor.id(), provider);
+        }
     }
 
     private final class EventsImpl implements Events {

@@ -8,6 +8,9 @@
 
 package org.telegram.ui;
 
+import dev.nextgram.plugin.ui.PluginMessageMenuView;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuAction;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuSpec;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -1304,6 +1307,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_SELECT = 120;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -32623,6 +32627,15 @@ public class ChatActivity extends BaseFragment implements
                 return false;
             }
 
+            MessageMenuSpec resolvedPluginMenu = optionsView == null && !suggestEdit && selectedObject != null
+                    ? dev.nextgram.plugin.ui.PluginChatSeams.resolveMessageMenu(this, selectedObject)
+                    : null;
+            final MessageMenuSpec pluginMenuSpec = resolvedPluginMenu != null
+                    && (!pluginMessageMenuEntries(resolvedPluginMenu.primary(), items, icons, options).isEmpty()
+                    || !pluginMessageMenuEntries(resolvedPluginMenu.secondary(), items, icons, options).isEmpty())
+                    ? resolvedPluginMenu
+                    : null;
+
             if (scrimPopupWindow != null) {
                 closeMenu();
                 menuDeleteItem = null;
@@ -32678,7 +32691,8 @@ public class ChatActivity extends BaseFragment implements
             final boolean showPrivateMessageEdit = !suggestEdit && !isEphemeral && (currentUser == null || !UserObject.isReplyUser(currentUser) && !UserObject.isAnonymous(currentUser)) && !isInScheduleMode() && message.isEdited() && !(message.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest);
             final boolean showPrivateMessageFwdOriginal = !suggestEdit && !isEphemeral && false && (currentUser == null || !UserObject.isReplyUser(currentUser) && !UserObject.isAnonymous(currentUser)) && !isInScheduleMode() && message.isForwarded() && !(message.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest);
             final boolean showSponsorInfo = !suggestEdit && !isEphemeral && selectedObject != null && selectedObject.isSponsored() && (selectedObject.sponsoredInfo != null || selectedObject.sponsoredAdditionalInfo != null || selectedObject.sponsoredUrl != null && !selectedObject.sponsoredUrl.startsWith("https://" + getMessagesController().linkPrefix));
-            final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
+            final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable
+                    && (pluginMenuSpec == null || pluginMenuSpec.showReactions());
 
             int flags = 0;
             if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {
@@ -32686,7 +32700,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags);
-            popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
+            popupLayout.setMinimumWidth(AndroidUtilities.dp(pluginMenuSpec != null ? 260 : 200));
             Rect backgroundPaddings = new Rect();
             Drawable shadowDrawable = getParentActivity().getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             shadowDrawable.getPadding(backgroundPaddings);
@@ -32697,8 +32711,8 @@ public class ChatActivity extends BaseFragment implements
 
             popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                 .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
-                .setRadius(dp(12))
-                .setPadding(dp(8)));
+                .setRadius(dp(pluginMenuSpec != null ? 28 : 12))
+                .setPadding(dp(pluginMenuSpec != null ? 6 : 8)));
 
             boolean addGap = false;
 
@@ -33441,6 +33455,13 @@ public class ChatActivity extends BaseFragment implements
                         popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     }
                 }
+                if (pluginMenuSpec != null) {
+                    popupLayout.addView(createPluginMessageMenu(pluginMenuSpec, items, icons, options),
+                            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                    items.clear();
+                    options.clear();
+                    icons.clear();
+                }
                 scrimPopupWindowItems = new ActionBarMenuSubItem[items.size()];
                 scrimPopupRedItem = null;
                 for (int a = 0, N = items.size(); a < N; a++) {
@@ -33766,7 +33787,8 @@ public class ChatActivity extends BaseFragment implements
                         sheet.show();
                     }));
                 }
-                if (isReactionsAvailable && (!tags || !getMessagesController().premiumFeaturesBlocked())) {
+                if (isReactionsAvailable && (pluginMenuSpec == null || pluginMenuSpec.showReactions())
+                        && (!tags || !getMessagesController().premiumFeaturesBlocked())) {
                     int pad = 22;
                     int sPad = 24;
                     reactionsLayout.setPadding(dp(4) + (LocaleController.isRTL ? 0 : sPad), dp(4), dp(4) + (LocaleController.isRTL ? sPad : 0), dp(pad));
@@ -34077,7 +34099,7 @@ public class ChatActivity extends BaseFragment implements
             }
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);
-            dimBehindView(v, true);
+            dimBehindView(v, pluginMenuSpec != null && pluginMenuSpec.blurBackground(), true);
             hideHints(false);
             if (topUndoView != null) {
                 topUndoView.hide(true, 1);
@@ -35985,6 +36007,15 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }, getResourceProvider(), AlertsCreator.SUGGEST_DATE_PICKER_MODE_EDIT).show(), AmountUtils.Amount.of(suggestedPost != null ? suggestedPost.price : null), !ChatObject.canManageMonoForum(currentAccount, getDialogId()));
+                break;
+            }
+            case OPTION_SELECT: {
+                final MessageObject target = selectedObject;
+                final int index = messages.indexOf(target);
+                if (index >= 0 && chatAdapter != null) {
+                    int position = chatAdapter.messagesStartRow + index;
+                    AndroidUtilities.runOnUIThread(() -> startMultiselect(position));
+                }
                 break;
             }
             default:
@@ -47856,6 +47887,72 @@ public class ChatActivity extends BaseFragment implements
 
         dev.nextgram.plugin.ui.PluginChatSeams.appendMessageActions(
                 this, selectedObject, pluginMessageTargets, items, icons, options);
+    }
+
+    private View createPluginMessageMenu(
+            MessageMenuSpec spec,
+            ArrayList<CharSequence> items,
+            ArrayList<Integer> icons,
+            ArrayList<Integer> options
+    ) {
+        List<PluginMessageMenuView.Entry> primary = pluginMessageMenuEntries(spec.primary(), items, icons, options);
+        List<PluginMessageMenuView.Entry> secondary = pluginMessageMenuEntries(spec.secondary(), items, icons, options);
+        return PluginMessageMenuView.create(
+                getParentActivity(), getResourceProvider(), primary, secondary, this::processSelectedOption);
+    }
+
+    private List<PluginMessageMenuView.Entry> pluginMessageMenuEntries(
+            List<MessageMenuAction> actions,
+            ArrayList<CharSequence> items,
+            ArrayList<Integer> icons,
+            ArrayList<Integer> options
+    ) {
+        ArrayList<PluginMessageMenuView.Entry> entries = new ArrayList<>();
+        for (MessageMenuAction action : actions) {
+            int option = pluginMessageMenuOption(action, options);
+            if (option == OPTION_SELECT) {
+                entries.add(new PluginMessageMenuView.Entry(
+                        OPTION_SELECT, LocaleController.getString(R.string.Select), R.drawable.msg_select));
+                continue;
+            }
+            int index = options.indexOf(option);
+            if (index >= 0) {
+                entries.add(new PluginMessageMenuView.Entry(option, items.get(index), icons.get(index)));
+            }
+        }
+        return entries;
+    }
+
+    private static int pluginMessageMenuOption(MessageMenuAction action, ArrayList<Integer> options) {
+        switch (action) {
+            case REPLY:
+                return OPTION_REPLY;
+            case COPY:
+                return OPTION_COPY;
+            case EDIT:
+                return OPTION_EDIT;
+            case DELETE:
+                return OPTION_DELETE;
+            case FORWARD:
+                return OPTION_FORWARD;
+            case PIN:
+                if (options.contains(OPTION_PIN)) {
+                    return OPTION_PIN;
+                }
+                return options.contains(OPTION_UNPIN) ? OPTION_UNPIN : -1;
+            case UNPIN:
+                return OPTION_UNPIN;
+            case SELECT:
+                return OPTION_SELECT;
+            case SHARE:
+                return OPTION_SHARE;
+            case SAVE_TO_GALLERY:
+                return OPTION_SAVE_TO_GALLERY;
+            case SAVE_TO_DOWNLOADS:
+                return OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC;
+            default:
+                return -1;
+        }
     }
 
     private boolean showWelcomeMessageRevertOption(MessageObject messageObject) {

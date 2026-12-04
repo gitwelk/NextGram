@@ -27,6 +27,8 @@ import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
 import dev.nextgram.plugin.v1.ui.ChatToolbarActionContext;
 import dev.nextgram.plugin.v1.ui.MessageAction;
 import dev.nextgram.plugin.v1.ui.MessageActionContext;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuContext;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuSpec;
 
 public final class PluginChatSeams {
 
@@ -182,6 +184,50 @@ public final class PluginChatSeams {
         PluginGuard.call(target.pluginId, "chat action", () ->
                 target.action.handler().handle(toolbarContext(plugin), target.snapshot));
         return true;
+    }
+
+    public static MessageMenuSpec resolveMessageMenu(ChatActivity activity, org.telegram.messenger.MessageObject message) {
+        if (activity == null || message == null || message.isSecret() || activity.isSecretChat()) {
+            return null;
+        }
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null) {
+            return null;
+        }
+        MessageSnapshot snapshot = messageSnapshot(activity, message);
+        long dialogId = message.getDialogId();
+        List<ContributionRegistry.MessageMenuContribution> contributions = runtime.messageMenus();
+        for (ContributionRegistry.MessageMenuContribution contribution : contributions) {
+            PluginContext plugin = runtime.pluginContext(contribution.pluginId());
+            if (plugin == null || !plugin.permissions().isGranted(Permissions.UI_CHAT)) {
+                continue;
+            }
+            MessageMenuSpec spec = PluginGuard.callValue(
+                    contribution.pluginId(),
+                    "message menu",
+                    () -> contribution.provider().build(new MessageMenuContext() {
+                        @Override
+                        public PluginContext plugin() {
+                            return plugin;
+                        }
+
+                        @Override
+                        public MessageSnapshot message() {
+                            return snapshot;
+                        }
+
+                        @Override
+                        public long dialogId() {
+                            return dialogId;
+                        }
+                    }),
+                    null
+            );
+            if (spec != null && !spec.isEmpty()) {
+                return spec;
+            }
+        }
+        return null;
     }
 
     public static void notifyChatOpened(ChatActivity activity, ChatOpenTracker tracker) {
