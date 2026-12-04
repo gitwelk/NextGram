@@ -239,14 +239,15 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             permissionsMissing = hasMissingGrants(permissions);
         }
 
-        if (manifest.kind() == PluginKind.SCRIPT) {
-            items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallReview)));
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsupported)));
-            return;
-        }
-
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallTrustTitle)));
-        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallTrust)));
+        if (manifest.kind().isTrustedCode()) {
+            items.add(UItem.asShadow(LocaleController.getString(
+                    manifest.kind() == PluginKind.HYBRID
+                            ? R.string.NextGramPluginInstallHybridTrust
+                            : R.string.NextGramPluginInstallTrust)));
+        } else {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallSandbox)));
+        }
         if (verified.unsigned()) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsigned)));
         }
@@ -397,6 +398,9 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
     private String kindName(PluginKind kind) {
         if (kind == PluginKind.SCRIPT) {
             return LocaleController.getString(R.string.NextGramPluginsKindScript);
+        }
+        if (kind == PluginKind.HYBRID) {
+            return LocaleController.getString(R.string.NextGramPluginsKindHybrid);
         }
         return LocaleController.getString(R.string.NextGramPluginsKindCode);
     }

@@ -13,6 +13,8 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleActionBar;
 import org.telegram.ui.ActionBar.Theme;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 import dev.nextgram.plugin.v1.android.PluginScreen;
@@ -33,6 +35,8 @@ public final class PluginScreenOverlay extends FrameLayout {
     private int actionBarVisibility = View.VISIBLE;
     private SimpleActionBar hiddenSimpleActionBar;
     private int simpleActionBarVisibility = View.VISIBLE;
+    private final Map<View, Integer> hiddenAccessibility = new IdentityHashMap<>();
+    private final Map<View, Integer> hiddenVisibility = new IdentityHashMap<>();
 
     private PluginScreenOverlay(
             Context context,
@@ -143,6 +147,16 @@ public final class PluginScreenOverlay extends FrameLayout {
         if (layoutHeightPx > 0) {
             params.gravity = Gravity.BOTTOM;
         }
+        for (int index = 0; index < parent.getChildCount(); index++) {
+            View child = parent.getChildAt(index);
+            if (child != this) {
+                hiddenAccessibility.put(child, child.getImportantForAccessibility());
+                hiddenVisibility.put(child, child.getVisibility());
+                child.setImportantForAccessibility(
+                        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                child.setVisibility(View.INVISIBLE);
+            }
+        }
         parent.addView(this, params);
         if (fullScreen) {
             hideChrome();
@@ -211,6 +225,14 @@ public final class PluginScreenOverlay extends FrameLayout {
         if (getParent() instanceof ViewGroup) {
             ((ViewGroup) getParent()).removeView(this);
         }
+        for (Map.Entry<View, Integer> entry : hiddenAccessibility.entrySet()) {
+            entry.getKey().setImportantForAccessibility(entry.getValue());
+        }
+        hiddenAccessibility.clear();
+        for (Map.Entry<View, Integer> entry : hiddenVisibility.entrySet()) {
+            entry.getKey().setVisibility(entry.getValue());
+        }
+        hiddenVisibility.clear();
         restoreChrome();
         screen = null;
     }

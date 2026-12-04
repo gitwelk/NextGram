@@ -1,0 +1,25 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.nextgram.example.welcome",
+  "name": "Welcome automation",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "ts",
+  "api": 1,
+  "platforms": ["android"],
+  "description": "Sends a welcome message when a member joins a selected group.",
+  "author": {
+    "name": "NextGram examples"
+  },
+  "license": "Apache-2.0",
+  "icon": "assets/icon.png",
+  "permissions": [
+    "messages.read",
+    "messages.send",
+    "messages.automation",
+    "chats.members.read"
+  ],
+  "script": "script/main.js",
+  "minHost": ">=13.4.0"
+}

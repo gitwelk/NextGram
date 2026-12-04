@@ -1,0 +1,17 @@
+{
+  "name": "nextgram-plugin-template-ts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nextgram-plugin build",
+    "pack": "nextgram-plugin pack",
+    "verify": "nextgram-plugin verify build/*.ngp"
+  },
+  "dependencies": {
+    "@nextgram/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@nextgram/cli": "workspace:*"
+  }
+}

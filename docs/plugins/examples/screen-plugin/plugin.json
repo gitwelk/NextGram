@@ -23,7 +23,8 @@
   "icon": "assets/icon.png",
   "permissions": [
     "ui.screens",
-    "ui.appearance"
+    "ui.appearance",
+    "chats.read"
   ],
   "dependencies": []
 }

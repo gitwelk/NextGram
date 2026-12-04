@@ -83,13 +83,11 @@ final class AppearanceHostImpl implements AppearanceHost {
 
     @Override
     public int themeColor(String token, int fallback) {
-        permissions.require(Permissions.UI_APPEARANCE);
         return runtime.appearanceRuntime().themeColor(token, fallback);
     }
 
     @Override
     public int customColor(String key, int fallback) {
-        permissions.require(Permissions.UI_APPEARANCE);
         return runtime.appearanceRuntime().customColor(pluginId, key, fallback);
     }
 

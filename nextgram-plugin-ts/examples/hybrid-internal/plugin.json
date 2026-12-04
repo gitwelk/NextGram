@@ -1,0 +1,24 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.nextgram.example.internal",
+  "name": "Hybrid internal access",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "hybrid",
+  "api": 1,
+  "platforms": ["android"],
+  "description": "TypeScript entry point with a trusted Java module using InternalHost.",
+  "author": {
+    "name": "NextGram examples"
+  },
+  "license": "Apache-2.0",
+  "icon": "assets/icon.png",
+  "permissions": ["ui.settings", "internal.access"],
+  "script": "script/main.js",
+  "entrypoints": {
+    "android": "dev.nextgram.example.internal.InternalModule"
+  },
+  "nativeMethods": ["getVersion", "openInternalScreen"],
+  "minHost": ">=13.4.0"
+}

@@ -168,6 +168,112 @@ public class PluginManifestTest {
         ));
     }
 
+    @Test
+    public void acceptsJavaAliasAsCodeKind() throws Exception {
+        String json = VALID.replace("\"kind\":\"code\"", "\"kind\":\"java\"");
+        PluginManifest manifest = PluginManifest.parse(json, entries(), "13.4.0");
+        assertEquals(PluginKind.CODE, manifest.kind());
+    }
+
+    @Test
+    public void acceptsTypeScriptPackage() throws Exception {
+        Set<String> entries = entries();
+        entries.add("script/main.js");
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"ts\"")
+                .replace("\"platforms\":[\"android\"],", "\"platforms\":[\"android\"],\"minHost\":\">=13.4.0\",")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\","
+                                + "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},");
+        entries.remove("android/dex/classes.dex");
+        PluginManifest manifest = PluginManifest.parse(json, entries, "13.4.0");
+        assertEquals(PluginKind.SCRIPT, manifest.kind());
+        assertEquals("script/main.js", manifest.scriptPath());
+    }
+
+    @Test
+    public void rejectsScriptPackageWithoutMinHost() throws Exception {
+        Set<String> entries = entries();
+        entries.add("script/main.js");
+        entries.remove("android/dex/classes.dex");
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"script\"")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\",");
+        assertCode("E_UNSUPPORTED_API", json, entries);
+    }
+
+    @Test
+    public void acceptsHybridPackage() throws Exception {
+        Set<String> entries = entries();
+        entries.add("script/main.js");
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"hybrid\"")
+                .replace("\"platforms\":[\"android\"],", "\"platforms\":[\"android\"],\"minHost\":\">=13.4.0\",")
+                .replace("\"license\"", "\"nativeMethods\":[\"applyPatch\"],\"license\"")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\","
+                                + "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},");
+        PluginManifest manifest = PluginManifest.parse(json, entries, "13.4.0");
+        assertEquals(PluginKind.HYBRID, manifest.kind());
+        assertEquals("script/main.js", manifest.scriptPath());
+        assertEquals("dev.example.hello.HelloPlugin", manifest.entryPoint());
+        assertEquals(1, manifest.nativeMethods().size());
+    }
+
+    @Test
+    public void rejectsHybridWithoutScriptPayload() throws Exception {
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"hybrid\"")
+                .replace("\"platforms\":[\"android\"],", "\"platforms\":[\"android\"],\"minHost\":\">=13.4.0\",")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\","
+                                + "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},");
+        assertCode("E_PAYLOAD", json);
+    }
+
+    @Test
+    public void rejectsInvalidNativeMethodName() throws Exception {
+        Set<String> entries = entries();
+        entries.add("script/main.js");
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"hybrid\"")
+                .replace("\"platforms\":[\"android\"],", "\"platforms\":[\"android\"],\"minHost\":\">=13.4.0\",")
+                .replace("\"license\"", "\"nativeMethods\":[\"9bad\"],\"license\"")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\","
+                                + "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},");
+        assertCode("E_MANIFEST", json, entries);
+    }
+
+    @Test
+    public void rejectsNewPermissionWithoutMinHost() throws Exception {
+        String json = VALID.replace(
+                "\"permissions\":[\"ui.settings\",\"messages.read\"]",
+                "\"permissions\":[\"ui.settings\",\"messages.read\",\"chats.admin\"]");
+        assertCode("E_UNSUPPORTED_API", json);
+    }
+
+    @Test
+    public void acceptsDeclaredResourceKinds() throws Exception {
+        String json = VALID.replace(
+                "\"license\"",
+                "\"resources\":[\"font\",\"sound\",\"wallpaper\"],\"minHost\":\"13.4.0\",\"license\"");
+        PluginManifest manifest = PluginManifest.parse(json, entries(), "13.4.0");
+        assertEquals(3, manifest.resources().size());
+    }
+
+    @Test
+    public void rejectsUnknownResourceKind() throws Exception {
+        String json = VALID.replace("\"license\"", "\"resources\":[\"shaders\"],\"license\"");
+        assertCode("E_MANIFEST", json);
+    }
+
     private static String repeat(char value, int count) {
         StringBuilder builder = new StringBuilder(count);
         for (int index = 0; index < count; index++) {
@@ -177,8 +283,12 @@ public class PluginManifestTest {
     }
 
     private void assertCode(String code, String json) {
+        assertCode(code, json, entries());
+    }
+
+    private void assertCode(String code, String json, Set<String> entries) {
         try {
-            PluginManifest.parse(json, entries(), "13.4.0");
+            PluginManifest.parse(json, entries, "13.4.0");
             fail("Expected PluginFormatException " + code);
         } catch (PluginFormatException exception) {
             assertEquals(code, exception.code());

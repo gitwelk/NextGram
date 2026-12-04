@@ -8,6 +8,8 @@ import java.util.List;
 
 import dev.nextgram.plugin.v1.Accounts;
 import dev.nextgram.plugin.v1.AppEvent;
+import dev.nextgram.plugin.v1.Automation;
+import dev.nextgram.plugin.v1.ChatAdmin;
 import dev.nextgram.plugin.v1.Chats;
 import dev.nextgram.plugin.v1.Contributions;
 import dev.nextgram.plugin.v1.Event;
@@ -15,9 +17,13 @@ import dev.nextgram.plugin.v1.EventListener;
 import dev.nextgram.plugin.v1.EventPriority;
 import dev.nextgram.plugin.v1.Events;
 import dev.nextgram.plugin.v1.HostInfo;
+import dev.nextgram.plugin.v1.Http;
 import dev.nextgram.plugin.v1.Interceptors;
+import dev.nextgram.plugin.v1.Media;
 import dev.nextgram.plugin.v1.Messages;
 import dev.nextgram.plugin.v1.NextGramPlugin;
+import dev.nextgram.plugin.v1.NotificationInterceptor;
+import dev.nextgram.plugin.v1.Notifications;
 import dev.nextgram.plugin.v1.OutgoingMessageInterceptor;
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PlatformHost;
@@ -33,9 +39,19 @@ import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.ServiceKey;
 import dev.nextgram.plugin.v1.Services;
 import dev.nextgram.plugin.v1.Subscription;
+import dev.nextgram.plugin.automation.AutomationAudit;
+import dev.nextgram.plugin.automation.AutomationEngine;
+import dev.nextgram.plugin.automation.AutomationLimits;
+import dev.nextgram.plugin.automation.RuleMatcher;
+import dev.nextgram.plugin.resources.ResourceValidator;
 import dev.nextgram.plugin.v1.android.AndroidHost;
+import dev.nextgram.plugin.v1.capabilities.DeleteRequest;
+import dev.nextgram.plugin.v1.capabilities.ForwardRequest;
+import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
+import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.events.MessageEvent;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
+import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
 import dev.nextgram.plugin.v1.ui.MessageAction;
 import dev.nextgram.plugin.v1.ui.SettingsEntry;
@@ -59,6 +75,13 @@ final class PluginContextImpl implements PluginContext {
     private final Services services;
     private final AppearanceHost appearance;
     private final AndroidHost androidHost;
+    private final dev.nextgram.plugin.internal.InternalHost internalHost;
+    private final ChatAdmin chatAdmin;
+    private final Automation automation;
+    private final Http http;
+    private final Media media;
+    private final Notifications notifications;
+    private final ResourcesHost resources;
 
     PluginContextImpl(
             PluginRuntime runtime,
@@ -77,8 +100,8 @@ final class PluginContextImpl implements PluginContext {
         this.logger = logger;
         this.permissions = new PluginPermissionsImpl(runtime, descriptor.id(), descriptor.granted());
         this.accounts = new PluginAccountsImpl(permissions);
-        this.chats = new PluginChatsImpl(permissions);
-        this.messages = new PluginMessagesImpl(permissions);
+        this.chats = new PluginChatsImpl(permissions, runtime.auditLog(), descriptor.id());
+        this.messages = new PluginMessagesImpl(permissions, runtime.auditLog(), descriptor.id());
         this.ui = new PluginUiImpl(appContext, permissions);
         this.info = PluginInfo.builder(
                 descriptor.id(), descriptor.name(), descriptor.version(), descriptor.versionCode(),
@@ -93,6 +116,35 @@ final class PluginContextImpl implements PluginContext {
         this.hostInfo = readHostInfo(appContext);
         this.appearance = new AppearanceHostImpl(runtime, descriptor.id(), permissions);
         this.androidHost = new AndroidHostImpl(runtime, this, permissions);
+        this.internalHost = new InternalHostImpl(appContext);
+        this.chatAdmin = new PluginChatAdminImpl(permissions, runtime.auditLog(), descriptor.id());
+        this.http = new PluginHttpImpl(descriptor.id(), permissions, runtime.capabilityLimiter(), runtime.auditLog());
+        this.media = new PluginMediaImpl(runtime, descriptor.id(), permissions, runtime.auditLog());
+        this.notifications = new PluginNotificationsImpl(
+                permissions, PluginNotificationsImpl.NotificationStore.empty());
+        ResourceValidator resourceValidator = runtime.resourceValidator(descriptor.id());
+        runtime.resourceStateMachine().registerValidator(descriptor.id(), resourceValidator);
+        this.resources = new PluginResourcesImpl(
+                descriptor.id(),
+                permissions,
+                runtime.resourceStateMachine(),
+                resourceValidator,
+                runtime.resourceApplier(),
+                runtime.auditLog());
+        this.automation = new PluginAutomationImpl(
+                descriptor.id(),
+                permissions,
+                new AutomationEngine(
+                        descriptor.id(),
+                        permissions,
+                        new AutomationLimits(runtime.capabilityLimiter()),
+                        new AutomationAudit(runtime.auditLog()),
+                        new HostAutomationExecutor(),
+                        pluginId -> runtime.isAutomationEnabled()
+                                && runtime.isPluginAutomationEnabled(pluginId)
+                                && permissions.isGranted(Permissions.MESSAGES_AUTOMATION),
+                        runtime::isAutomationGroupConfirmed,
+                        System::currentTimeMillis));
         this.services = new Services() {
             @Override
             public <T> Registration register(ServiceKey<T> key, T provider) {
@@ -180,6 +232,31 @@ final class PluginContextImpl implements PluginContext {
     }
 
     @Override
+    public ChatAdmin chatAdmin() {
+        return chatAdmin;
+    }
+
+    @Override
+    public Automation automation() {
+        return automation;
+    }
+
+    @Override
+    public Http http() {
+        return http;
+    }
+
+    @Override
+    public Media media() {
+        return media;
+    }
+
+    @Override
+    public Notifications notifications() {
+        return notifications;
+    }
+
+    @Override
     public Contributions contributions() {
         return new ContributionsImpl();
     }
@@ -206,6 +283,20 @@ final class PluginContextImpl implements PluginContext {
         }
         if (type == AndroidHost.class) {
             return type.cast(androidHost);
+        }
+        if (type == ResourcesHost.class) {
+            permissions.require(Permissions.UI_RESOURCES);
+            return type.cast(resources);
+        }
+        if (type == dev.nextgram.plugin.internal.InternalHost.class) {
+            if (descriptor.kind() == null || !descriptor.kind().isTrustedCode()) {
+                throw new SecurityException("E_PERMISSION: internal access requires a Java or hybrid package");
+            }
+            permissions.require(Permissions.INTERNAL_ACCESS);
+            if (!runtime.isInternalAccessEnabled()) {
+                throw new SecurityException("E_PERMISSION: internal access is disabled");
+            }
+            return type.cast(internalHost);
         }
         throw new UnsupportedOperationException("Platform host is not available: " + type.getName());
     }
@@ -273,6 +364,73 @@ final class PluginContextImpl implements PluginContext {
         public Registration addOutgoingMessageInterceptor(OutgoingMessageInterceptor interceptor) {
             permissions.require(Permissions.MESSAGES_SEND);
             return runtime.interceptors().add(descriptor.id(), interceptor);
+        }
+
+        @Override
+        public Registration addNotificationInterceptor(NotificationInterceptor interceptor) {
+            permissions.require(Permissions.NOTIFICATIONS_MANAGE);
+            Registration registration = runtime.notificationInterceptors().add(descriptor.id(), interceptor);
+            runtime.auditLog().record(descriptor.id(), "interceptor.notification", -1, 0, 0,
+                    new int[0], "registered", System.currentTimeMillis());
+            return registration;
+        }
+    }
+
+    private final class HostAutomationExecutor implements AutomationEngine.ActionExecutor {
+        @Override
+        public java.util.concurrent.CompletableFuture<?> sendText(SendTextRequest request) {
+            return messages.sendText(request);
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<?> delete(DeleteRequest request) {
+            return messages.deleteMessages(request);
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<?> forward(ForwardRequest request) {
+            return messages.forwardMessages(request);
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<?> react(ReactionRequest request) {
+            return messages.sendReaction(request);
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<?> notify(int account, long dialogId, String text) {
+            try {
+                android.app.NotificationManager manager = (android.app.NotificationManager)
+                        appContext.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (manager == null) {
+                    return java.util.concurrent.CompletableFuture.failedFuture(
+                            new PluginFormatException("E_UNSUPPORTED", "Notifications are unavailable"));
+                }
+                String channelId = "nextgram_automation";
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    manager.createNotificationChannel(new android.app.NotificationChannel(
+                            channelId, "NextGram automation", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                }
+                android.app.Notification.Builder builder = android.os.Build.VERSION.SDK_INT >= 26
+                        ? new android.app.Notification.Builder(appContext, channelId)
+                        : new android.app.Notification.Builder(appContext);
+                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle(descriptor.name())
+                        .setContentText(text != null ? text : "")
+                        .setAutoCancel(true);
+                manager.notify((descriptor.id() + dialogId).hashCode(), builder.build());
+                return java.util.concurrent.CompletableFuture.completedFuture(null);
+            } catch (RuntimeException error) {
+                return java.util.concurrent.CompletableFuture.failedFuture(
+                        new PluginFormatException("E_UNSUPPORTED", "Notifications are unavailable", error));
+            }
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<?> callHandler(
+                String ruleId, String handlerName, RuleMatcher.MatchContext context) {
+            return java.util.concurrent.CompletableFuture.failedFuture(new PluginFormatException(
+                    "E_UNSUPPORTED", "Automation handlers require the script runtime"));
         }
     }
 }

@@ -14,7 +14,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import dev.nextgram.plugin.v1.Permissions;
-import dev.nextgram.plugin.v1.PluginKind;
 
 public final class PluginInstaller {
 
@@ -41,9 +40,6 @@ public final class PluginInstaller {
     public InstalledPlugin install(VerifiedPackage verified, InstallRequest request)
             throws PluginFormatException, IOException {
         PluginManifest manifest = verified.manifest();
-        if (manifest.kind() == PluginKind.SCRIPT) {
-            throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
-        }
         if (verified.unsigned() && !request.developerMode()) {
             throw new PluginFormatException("E_UNSIGNED", "Unsigned packages are disabled outside developer mode");
         }
@@ -117,7 +113,7 @@ public final class PluginInstaller {
             plugin.builtIn = false;
             plugin.developer = request.developerMode();
             plugin.core = false;
-            plugin.pendingRestart = true;
+            plugin.pendingRestart = manifest.kind().isTrustedCode();
             plugin.packagePath = new File(finalDir, "package.ngp").getAbsolutePath();
             plugin.payloadPath = new File(finalDir, "payload").getAbsolutePath();
             plugin.entryPoint = manifest.entryPoint();
@@ -130,6 +126,7 @@ public final class PluginInstaller {
             plugin.permissions = new LinkedHashSet<>(manifest.permissions());
             plugin.granted = grants;
             plugin.conflicts = new ArrayList<>(manifest.conflicts());
+            plugin.nativeMethods = new ArrayList<>(manifest.nativeMethods());
 
             registry.put(plugin);
             try {
@@ -271,10 +268,16 @@ public final class PluginInstaller {
     }
 
     private void verifyExtracted(PluginManifest manifest, File payload) throws PluginFormatException {
-        if (manifest.kind() == PluginKind.CODE) {
+        if (manifest.kind().hasDexPayload()) {
             File dex = new File(payload, "android/dex/classes.dex");
             if (!dex.isFile() || dex.length() > NgpVerifier.MAX_DEX_SIZE) {
                 throw new PluginFormatException("E_DEX", "Extracted code payload is invalid");
+            }
+        }
+        if (manifest.kind().hasScriptPayload()) {
+            File script = new File(payload, "script/main.js");
+            if (!script.isFile() || script.length() > NgpVerifier.MAX_SCRIPT_SIZE) {
+                throw new PluginFormatException("E_SCRIPT", "Extracted script payload is invalid");
             }
         }
         if (!new File(payload, manifest.icon()).isFile()) {
@@ -309,11 +312,10 @@ public final class PluginInstaller {
         if (plugin.core() && !enabled) {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be disabled");
         }
-        if (enabled && plugin.kind() == PluginKind.SCRIPT) {
-            throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
-        }
         plugin.enabled = enabled;
-        plugin.pendingRestart = !plugin.builtIn() && plugin.kind() != PluginKind.SCRIPT;
+        plugin.pendingRestart = !plugin.builtIn()
+                && plugin.kind() != null
+                && plugin.kind().isTrustedCode();
         if (enabled) {
             plugin.crashCount = 0;
             plugin.lastError = null;
@@ -360,6 +362,7 @@ public final class PluginInstaller {
     public PluginRegistry registry() {
         return registry;
     }
+
 
     private static long copyLimited(InputStream input, OutputStream output, long limit) throws IOException {
         byte[] buffer = new byte[8192];

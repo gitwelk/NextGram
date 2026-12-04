@@ -23,6 +23,16 @@ public interface PluginContext {
 
     Messages messages();
 
+    ChatAdmin chatAdmin();
+
+    Automation automation();
+
+    Http http();
+
+    Media media();
+
+    Notifications notifications();
+
     Contributions contributions();
 
     Events events();

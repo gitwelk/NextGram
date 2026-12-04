@@ -90,8 +90,16 @@ case "$KIND" in
         "$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
         mkdir -p "$WORK/package/android/dex"
         cp "$WORK/dex/classes.dex" "$WORK/package/android/dex/classes.dex"
+        if [ "$KIND" = "hybrid" ]; then
+            if [ ! -f "$SOURCE_DIR/script/main.js" ]; then
+                echo "script/main.js is missing" >&2
+                exit 1
+            fi
+            mkdir -p "$WORK/package/script"
+            cp "$SOURCE_DIR/script/main.js" "$WORK/package/script/main.js"
+        fi
         ;;
-    script)
+    script|ts)
         if [ ! -f "$SOURCE_DIR/script/main.js" ]; then
             echo "script/main.js is missing" >&2
             exit 1

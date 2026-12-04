@@ -5775,6 +5775,27 @@ public class NotificationsController extends BaseController implements Notificat
             if (Build.VERSION.SDK_INT >= 26) {
                 setNotificationChannel(mainNotification, builder, useSummaryNotification);
             }
+            dev.nextgram.plugin.host.NotificationInterceptorChain.Result intercepted =
+                    dev.nextgram.plugin.host.PluginNotificationInterceptors.intercept(
+                            currentAccount, dialogId, name, text.toString(),
+                            Build.VERSION.SDK_INT >= 26 ? mainNotification.getChannelId() : null);
+            if (intercepted.cancelled()) {
+                notificationManager.cancel(internalId);
+                continue;
+            }
+            if (!TextUtils.equals(name, intercepted.title())) {
+                name = intercepted.title();
+                builder.setContentTitle(name);
+            }
+            if (!TextUtils.equals(text.toString(), intercepted.text())) {
+                text.setLength(0);
+                text.append(intercepted.text());
+                builder.setContentText(intercepted.text());
+            }
+            if (Build.VERSION.SDK_INT >= 26 && intercepted.channelId() != null
+                    && !TextUtils.equals(intercepted.channelId(), mainNotification.getChannelId())) {
+                builder.setChannelId(intercepted.channelId());
+            }
             FileLog.d("showExtraNotifications: holders.add " + dialogId);
             holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder));
             wearNotificationsIds.put(dialogId, internalId);

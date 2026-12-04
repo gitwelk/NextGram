@@ -1,0 +1,15 @@
+{
+  "name": "nextgram-example-ts-automation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nextgram-plugin build"
+  },
+  "dependencies": {
+    "@nextgram/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@nextgram/cli": "workspace:*"
+  }
+}

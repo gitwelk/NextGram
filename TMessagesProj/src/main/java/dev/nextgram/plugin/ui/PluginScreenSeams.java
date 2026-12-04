@@ -53,6 +53,7 @@ public final class PluginScreenSeams {
         private static final State INSTANCE = new State();
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Map<BaseFragment, Attachment> attachments = new WeakHashMap<>();
+        private final Map<BaseFragment, ViewGroup> pending = new WeakHashMap<>();
         private final Set<PluginScreenHostFragment> hostScreens =
                 Collections.newSetFromMap(new WeakHashMap<>());
         private boolean syncingProviders;
@@ -60,9 +61,6 @@ public final class PluginScreenSeams {
     }
 
     public static void attach(BaseFragment fragment, View root) {
-        if (!PluginScreenRuntime.hasAnyProvider()) {
-            return;
-        }
         if (fragment == null || !(root instanceof FrameLayout)) {
             return;
         }
@@ -71,7 +69,8 @@ public final class PluginScreenSeams {
             return;
         }
         PluginScreenRuntime runtime = PluginScreenRuntime.peek();
-        if (runtime == null) {
+        if (runtime == null || !PluginScreenRuntime.hasAnyProvider()) {
+            state().pending.put(fragment, (ViewGroup) root);
             return;
         }
         Attachment previous = state().attachments.remove(fragment);
@@ -164,6 +163,7 @@ public final class PluginScreenSeams {
     }
 
     public static void destroy(BaseFragment fragment) {
+        state().pending.remove(fragment);
         if (!attachedAny) {
             return;
         }
@@ -230,6 +230,18 @@ public final class PluginScreenSeams {
         });
     }
 
+    private static void drainPending() {
+        if (state().pending.isEmpty()) {
+            return;
+        }
+        List<Map.Entry<BaseFragment, ViewGroup>> entries =
+                new ArrayList<>(state().pending.entrySet());
+        state().pending.clear();
+        for (Map.Entry<BaseFragment, ViewGroup> entry : entries) {
+            attach(entry.getKey(), entry.getValue());
+        }
+    }
+
     private static void syncProviders() {
         PluginScreenRuntime runtime = PluginScreenRuntime.peek();
         if (runtime == null) {
@@ -240,6 +252,7 @@ public final class PluginScreenSeams {
             attachedAny = false;
             return;
         }
+        drainPending();
         Iterator<Map.Entry<BaseFragment, Attachment>> iterator =
                 state().attachments.entrySet().iterator();
         while (iterator.hasNext()) {

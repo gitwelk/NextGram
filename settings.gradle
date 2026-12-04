@@ -10,6 +10,7 @@ plugins {
 include ':TMessagesProj'
 include ':nextgram-plugin-sdk'
 include ':nextgram-plugin-sdk-android'
+include ':nextgram-plugin-sdk-internal'
 include ':TMessagesProj_App'
 include ':TMessagesProj_AppHuawei'
 include ':TMessagesProj_AppHockeyApp'

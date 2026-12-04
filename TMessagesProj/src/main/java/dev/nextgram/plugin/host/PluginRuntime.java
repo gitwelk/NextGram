@@ -14,6 +14,8 @@ import org.telegram.messenger.BuildVars;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -24,8 +26,12 @@ import java.util.Set;
 
 import dev.nextgram.plugin.appearance.AppearanceRuntime;
 import dev.nextgram.plugin.repository.RepositoryEndpoints;
+import dev.nextgram.plugin.resources.AndroidResourceApplier;
+import dev.nextgram.plugin.resources.ResourceStateMachine;
+import dev.nextgram.plugin.resources.ResourceValidator;
 import dev.nextgram.plugin.v1.AppEvent;
 import dev.nextgram.plugin.v1.Event;
+import dev.nextgram.plugin.v1.NextGramNativeModule;
 import dev.nextgram.plugin.v1.NextGramPlugin;
 import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginContext;
@@ -40,6 +46,10 @@ public final class PluginRuntime {
     private static final String KEY_SAFE_MODE = "safe_mode";
     private static final String KEY_DEVELOPER = "developer_mode";
     private static final String KEY_EXTERNAL_CODE = "external_code_enabled";
+    private static final String KEY_RESOURCES = "resources_enabled";
+    private static final String KEY_AUTOMATION = "automation_enabled";
+    private static final String KEY_INTERNAL_ACCESS = "internal_access_enabled";
+    private static final String KEY_AUTOMATION_PREFIX = "automation_plugin_";
     private static final String KEY_BOOT_IN_PROGRESS = "boot_in_progress";
     private static final String KEY_BOOT_FAILURES = "boot_failures";
     private static final String KEY_REPOSITORY_URL = "repository_base_url";
@@ -57,6 +67,11 @@ public final class PluginRuntime {
     private final EventBus eventBus = new EventBus();
     private final ServiceRegistry serviceRegistry = new ServiceRegistry();
     private final PluginInterceptorChain interceptors = new PluginInterceptorChain();
+    private final NotificationInterceptorChain notificationInterceptors = new NotificationInterceptorChain();
+    private final PluginAuditLog auditLog = new PluginAuditLog();
+    private final PluginRateLimiter capabilityLimiter = new PluginRateLimiter();
+    private final ResourceStateMachine resourceStateMachine;
+    private final AndroidResourceApplier resourceApplier;
     private final Map<String, LoadedPlugin> loaded = new LinkedHashMap<>();
     private final Object loadedLock = new Object();
     private final Map<String, List<String>> permissionDenials = new LinkedHashMap<>();
@@ -79,6 +94,8 @@ public final class PluginRuntime {
             dataRoot.mkdirs();
         }
         this.registry = new PluginRegistry(new File(pluginsRoot, "index.json"));
+        this.resourceStateMachine = new ResourceStateMachine(new ResourceValidator(new NoAssets()));
+        this.resourceApplier = new AndroidResourceApplier(new PluginAssetCopier());
         this.installer = new PluginInstaller(pluginsRoot, dataRoot, registry);
         this.revocationStore = new PluginRevocationStore(new File(pluginsRoot, "revocations.json"));
         this.safeMode = prefs.getBoolean(KEY_SAFE_MODE, false);
@@ -165,7 +182,19 @@ public final class PluginRuntime {
     }
 
     private void loadAndStart() {
-        loadAll();
+        Thread loader = new Thread(() -> {
+            try {
+                loadAll();
+            } catch (Throwable error) {
+                Log.e("ngp", "Plugin loading failed", error);
+            } finally {
+                mainHandler.post(this::finishStart);
+            }
+        }, "nextgram-plugin-loader");
+        loader.start();
+    }
+
+    private void finishStart() {
         appearanceRuntime.onBoot();
         bootFinished = true;
         dispatchAppEvent(AppEvent.Type.START);
@@ -205,15 +234,13 @@ public final class PluginRuntime {
             if (!plugin.enabled() || isCriticalRevoked(plugin)) {
                 continue;
             }
-            if (!plugin.builtIn() && plugin.kind() == PluginKind.SCRIPT) {
-                disableUnsupported(plugin);
-                continue;
-            }
             if (!plugin.builtIn() && StartupBudget.isExceeded(start, SystemClock.elapsedRealtime())) {
                 Log.w("ngp", "Startup plugin budget exceeded; remaining plugins are deferred");
                 break;
             }
-            if (!plugin.builtIn() && (safeMode || !isExternalCodeEnabled() || plugin.kind() != PluginKind.CODE)) {
+            PluginKind kind = plugin.kind();
+            if (!plugin.builtIn() && (safeMode || !isExternalCodeEnabled()
+                    || (kind != PluginKind.CODE && kind != PluginKind.SCRIPT && kind != PluginKind.HYBRID))) {
                 continue;
             }
             try {
@@ -243,15 +270,6 @@ public final class PluginRuntime {
             }
             appearanceRuntime.onPluginDisabled(plugin.id());
             Log.w("ngp/" + plugin.id(), "Disabled by revocation: " + status.revocation().reason());
-        }
-    }
-
-    private void disableUnsupported(InstalledPlugin plugin) {
-        try {
-            installer.setEnabled(plugin.id(), false);
-            Log.w("ngp/" + plugin.id(), "Script plugins are not supported by this release");
-        } catch (Exception error) {
-            Log.e("ngp/" + plugin.id(), "Cannot disable an unsupported script plugin", error);
         }
     }
 
@@ -308,8 +326,12 @@ public final class PluginRuntime {
             loadBuiltInPlugin(descriptor);
             return;
         }
-        if (descriptor.payloadPath() == null || descriptor.entryPoint() == null) {
+        if (descriptor.payloadPath() == null) {
             throw new PluginFormatException("E_PAYLOAD", "Plugin payload is missing");
+        }
+        PluginKind payloadKind = descriptor.kind();
+        if (payloadKind != PluginKind.SCRIPT && descriptor.entryPoint() == null) {
+            throw new PluginFormatException("E_PAYLOAD", "Plugin entry class is missing");
         }
         File payload = new File(descriptor.payloadPath());
         File expectedRoot = new File(pluginsRoot, descriptor.id());
@@ -317,6 +339,12 @@ public final class PluginRuntime {
         String payloadPath = payload.getCanonicalPath();
         if (!payloadPath.equals(expectedPath) && !payloadPath.startsWith(expectedPath + File.separator)) {
             throw new PluginFormatException("E_PAYLOAD", "Plugin payload is outside its directory");
+        }
+        PluginKind kind = descriptor.kind();
+        if (kind == PluginKind.SCRIPT) {
+            completeLoad(descriptor, new dev.nextgram.plugin.script.ScriptPluginAdapter(
+                    appContext, descriptor, null), null);
+            return;
         }
         File dex = new File(payload, "android/dex/classes.dex");
         if (!dex.isFile()) {
@@ -331,8 +359,24 @@ public final class PluginRuntime {
         }
         PluginClassLoader loader = new PluginClassLoader(
                 dex.getAbsolutePath(), optimized.getAbsolutePath(), PluginRuntime.class.getClassLoader());
+        if (kind == PluginKind.HYBRID) {
+            NextGramNativeModule nativeModule = instantiateNative(loader, descriptor.entryPoint());
+            completeLoad(descriptor, new dev.nextgram.plugin.script.ScriptPluginAdapter(
+                    appContext, descriptor, nativeModule), loader);
+            return;
+        }
         NextGramPlugin plugin = instantiate(loader, descriptor.entryPoint());
         completeLoad(descriptor, plugin, loader);
+    }
+
+    private NextGramNativeModule instantiateNative(ClassLoader loader, String entryPoint) throws Exception {
+        Class<?> entryClass = loader.loadClass(entryPoint);
+        if (!NextGramNativeModule.class.isAssignableFrom(entryClass)) {
+            throw new PluginFormatException("E_PAYLOAD", "Entry class does not implement NextGramNativeModule");
+        }
+        java.lang.reflect.Constructor<?> constructor = entryClass.getConstructor();
+        constructor.setAccessible(true);
+        return (NextGramNativeModule) constructor.newInstance();
     }
 
     private void loadBuiltInPlugin(InstalledPlugin descriptor) throws Exception {
@@ -368,6 +412,12 @@ public final class PluginRuntime {
         try {
             plugin.onLoad(context);
         } catch (RuntimeException | Error error) {
+            try {
+                plugin.onUnload();
+            } catch (Throwable cleanupError) {
+                Log.e("ngp/" + descriptor.id(), "Cleanup after a failed load failed", cleanupError);
+            }
+            unload(descriptor.id());
             scheduler.cancelAll();
             throw error;
         }
@@ -437,6 +487,7 @@ public final class PluginRuntime {
             contributionRegistry.removeAll(pluginId);
             eventBus.removeAll(pluginId);
             interceptors.removeAll(pluginId);
+            notificationInterceptors.removeAll(pluginId);
             serviceRegistry.removeAll(pluginId);
             PluginScreenRuntime.onPluginUnloaded(pluginId);
             return;
@@ -446,7 +497,17 @@ public final class PluginRuntime {
         contributionRegistry.removeAll(pluginId);
         eventBus.removeAll(pluginId);
         interceptors.removeAll(pluginId);
+        notificationInterceptors.removeAll(pluginId);
         serviceRegistry.removeAll(pluginId);
+        resourceStateMachine.unregisterValidator(pluginId);
+        if (resourceStateMachine.reset(pluginId)) {
+            dev.nextgram.plugin.v1.host.AppResources below = resourceStateMachine.activeResources();
+            if (below != null) {
+                resourceApplier.apply(below, resourceStateMachine.active());
+            } else {
+                resourceApplier.reset();
+            }
+        }
         BlurIntensity.reset(pluginId);
         AvatarShape.reset(pluginId);
         PluginScreenRuntime.onPluginUnloaded(pluginId);
@@ -635,15 +696,12 @@ public final class PluginRuntime {
         if (enabled && plugin != null && isCriticalRevoked(plugin)) {
             throw new PluginFormatException("E_REVOKED", "This plugin version was revoked by the catalog");
         }
-        if (enabled && plugin != null && plugin.kind() == PluginKind.SCRIPT) {
-            throw new PluginFormatException("E_UNSUPPORTED", "The script runtime is not part of this release");
-        }
         if (!enabled) {
             appearanceRuntime.onPluginDisabled(pluginId);
         }
         unloadIfDisabling(pluginId, enabled);
         installer.setEnabled(pluginId, enabled);
-        if (enabled && plugin != null && plugin.builtIn() && !isLoaded(pluginId)) {
+        if (enabled && plugin != null && !isLoaded(pluginId) && !safeMode && isExternalCodeEnabled()) {
             InstalledPlugin current = registry.get(pluginId);
             try {
                 loadPlugin(current);
@@ -659,7 +717,7 @@ public final class PluginRuntime {
                 }
                 String message = error.getMessage();
                 throw new PluginFormatException("E_LOAD",
-                        message != null ? message : "Built-in plugin failed to load");
+                        message != null ? message : "Plugin failed to load");
             }
         }
         publish(new PluginStateEvent(pluginId, enabled, System.currentTimeMillis()));
@@ -807,6 +865,99 @@ public final class PluginRuntime {
         }
     }
 
+    public boolean isResourcesEnabled() {
+        return prefs.getBoolean(KEY_RESOURCES, true);
+    }
+
+    public void setResourcesEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_RESOURCES, enabled).apply();
+    }
+
+    public boolean isAutomationEnabled() {
+        return prefs.getBoolean(KEY_AUTOMATION, false);
+    }
+
+    public void setAutomationEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTOMATION, enabled).apply();
+    }
+
+    public boolean isInternalAccessEnabled() {
+        return prefs.getBoolean(KEY_INTERNAL_ACCESS, false);
+    }
+
+    public void setInternalAccessEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_INTERNAL_ACCESS, enabled).apply();
+    }
+
+    public boolean isPluginAutomationEnabled(String pluginId) {
+        return pluginId != null && prefs.getBoolean(KEY_AUTOMATION_PREFIX + pluginId, false);
+    }
+
+    public void setPluginAutomationEnabled(String pluginId, boolean enabled) {
+        if (pluginId == null) {
+            return;
+        }
+        prefs.edit().putBoolean(KEY_AUTOMATION_PREFIX + pluginId, enabled).apply();
+    }
+
+    public boolean isAutomationGroupConfirmed(String pluginId, String group) {
+        return pluginId != null && group != null
+                && prefs.getBoolean(KEY_AUTOMATION_PREFIX + pluginId + "_confirm_" + group, false);
+    }
+
+    public void setAutomationGroupConfirmed(String pluginId, String group, boolean confirmed) {
+        if (pluginId == null || group == null) {
+            return;
+        }
+        prefs.edit()
+                .putBoolean(KEY_AUTOMATION_PREFIX + pluginId + "_confirm_" + group, confirmed)
+                .apply();
+    }
+
+    PluginAuditLog auditLog() {
+        return auditLog;
+    }
+
+    PluginRateLimiter capabilityLimiter() {
+        return capabilityLimiter;
+    }
+
+    ResourceStateMachine resourceStateMachine() {
+        return resourceStateMachine;
+    }
+
+    AndroidResourceApplier resourceApplier() {
+        return resourceApplier;
+    }
+
+    public String activeResourceProvider() {
+        return resourceStateMachine.active().providerPluginId();
+    }
+
+    public void resetResources(String pluginId) {
+        if (resourceStateMachine.reset(pluginId)) {
+            dev.nextgram.plugin.v1.host.AppResources below = resourceStateMachine.activeResources();
+            if (below != null) {
+                resourceApplier.apply(below, resourceStateMachine.active());
+            } else {
+                resourceApplier.reset();
+            }
+        }
+    }
+
+    public void resetAllResources() {
+        resourceStateMachine.resetAll();
+        resourceApplier.reset();
+    }
+
+    ResourceValidator resourceValidator(String pluginId) {
+        InstalledPlugin plugin = registry.get(pluginId);
+        File root = plugin != null && plugin.payloadPath() != null
+                ? new File(plugin.payloadPath())
+                : null;
+        return new ResourceValidator(new PackageAssets(root));
+    }
+
     public boolean isBootFinished() {
         return bootFinished;
     }
@@ -839,6 +990,10 @@ public final class PluginRuntime {
         return interceptors;
     }
 
+    public NotificationInterceptorChain notificationInterceptors() {
+        return notificationInterceptors;
+    }
+
     public ServiceRegistry services() {
         return serviceRegistry;
     }
@@ -853,6 +1008,93 @@ public final class PluginRuntime {
             return info.versionName;
         } catch (Exception ignored) {
             return "13.4.0";
+        }
+    }
+
+    private static final class NoAssets implements ResourceValidator.AssetSource {
+
+        @Override
+        public long size(String path) throws IOException {
+            throw new IOException("No plugin assets");
+        }
+
+        @Override
+        public byte[] read(String path, int maxBytes) throws IOException {
+            throw new IOException("No plugin assets");
+        }
+    }
+
+    private static final class PackageAssets implements ResourceValidator.AssetSource {
+
+        private final File root;
+
+        private PackageAssets(File root) {
+            this.root = root;
+        }
+
+        @Override
+        public long size(String path) throws IOException {
+            return resolve(path).length();
+        }
+
+        @Override
+        public byte[] read(String path, int maxBytes) throws IOException {
+            File file = resolve(path);
+            int length = (int) Math.min(file.length(), Math.max(0, maxBytes));
+            byte[] data = new byte[length];
+            try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+                int offset = 0;
+                while (offset < length) {
+                    int read = input.read(data, offset, length - offset);
+                    if (read <= 0) {
+                        break;
+                    }
+                    offset += read;
+                }
+                if (offset < length) {
+                    byte[] partial = new byte[offset];
+                    System.arraycopy(data, 0, partial, 0, offset);
+                    return partial;
+                }
+            }
+            return data;
+        }
+
+        private File resolve(String path) throws IOException {
+            if (root == null || path == null || path.isBlank()) {
+                throw new IOException("Asset path is invalid");
+            }
+            File file = new File(root, path);
+            String rootPath = root.getCanonicalPath();
+            String filePath = file.getCanonicalPath();
+            if (!filePath.startsWith(rootPath + File.separator)) {
+                throw new IOException("Asset path escapes the package");
+            }
+            if (!file.isFile()) {
+                throw new IOException("Asset is missing: " + path);
+            }
+            return file;
+        }
+    }
+
+    private final class PluginAssetCopier implements AndroidResourceApplier.AssetCopier {
+
+        @Override
+        public String copy(String pluginId, String assetPath) throws IOException {
+            InstalledPlugin plugin = registry.get(pluginId);
+            if (plugin == null || plugin.payloadPath() == null) {
+                throw new IOException("Plugin payload is missing");
+            }
+            File source = new PackageAssets(new File(plugin.payloadPath())).resolve(assetPath);
+            File targetDir = new File(appContext.getCacheDir(), "nextgram-resources/" + pluginId);
+            if (!targetDir.exists() && !targetDir.mkdirs()) {
+                throw new IOException("Resource cache is unavailable");
+            }
+            File target = new File(targetDir, Integer.toHexString(assetPath.hashCode()) + "-"
+                    + source.getName());
+            Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            target.setReadOnly();
+            return target.getAbsolutePath();
         }
     }
 }

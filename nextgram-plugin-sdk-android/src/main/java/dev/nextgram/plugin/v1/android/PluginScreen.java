@@ -9,22 +9,16 @@ public interface PluginScreen {
 
     View onCreateView(ScreenContext context);
 
-    default void onResume() {
-    }
+    void onResume();
 
-    default void onPause() {
-    }
+    void onPause();
 
-    default void onDestroyView() {
-    }
+    void onDestroyView();
 
     /**
      * @return true when the plugin handled the back event
      */
-    default boolean onBackPressed() {
-        return false;
-    }
+    boolean onBackPressed();
 
-    default void onThemeChanged() {
-    }
+    void onThemeChanged();
 }

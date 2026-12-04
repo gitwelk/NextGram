@@ -40,6 +40,7 @@ public final class InstalledPlugin {
     Set<String> permissions = new LinkedHashSet<>();
     Set<String> granted = new LinkedHashSet<>();
     List<String> conflicts = new ArrayList<>();
+    List<String> nativeMethods = new ArrayList<>();
 
     public String id() {
         return id;
@@ -165,6 +166,10 @@ public final class InstalledPlugin {
         return granted;
     }
 
+    public List<String> nativeMethods() {
+        return nativeMethods;
+    }
+
     public String iconPath() {
         return assetPath(iconEntry);
     }
@@ -209,6 +214,7 @@ public final class InstalledPlugin {
         copy.permissions = new LinkedHashSet<>(permissions);
         copy.granted = new LinkedHashSet<>(granted);
         copy.conflicts = new ArrayList<>(conflicts);
+        copy.nativeMethods = new ArrayList<>(nativeMethods);
         return copy;
     }
 

@@ -137,6 +137,101 @@ public class NgpVerifierTest {
         }
     }
 
+    @Test
+    public void verifiesTypeScriptPackage() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "script.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", scriptManifest("ts"));
+            write(output, "script/main.js", "globalThis.__ngp_plugin__ = { onLoad() {} };");
+            write(output, "assets/icon.png", pngIcon());
+        }
+        VerifiedPackage verified = verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+        assertEquals(dev.nextgram.plugin.v1.PluginKind.SCRIPT, verified.manifest().kind());
+        assertEquals("script/main.js", verified.manifest().scriptPath());
+    }
+
+    @Test
+    public void rejectsTypeScriptBundleWithUnbalancedSource() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "broken-script.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", scriptManifest("ts"));
+            write(output, "script/main.js", "function broken( {");
+            write(output, "assets/icon.png", pngIcon());
+        }
+        try {
+            verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_SCRIPT", exception.code());
+        }
+    }
+
+    @Test
+    public void usesInjectedScriptSyntaxChecker() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "checked-script.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", scriptManifest("ts"));
+            write(output, "script/main.js", "globalThis.__ngp_plugin__ = {};");
+            write(output, "assets/icon.png", pngIcon());
+        }
+        boolean[] called = {false};
+        verifier.setScriptSyntaxChecker(source -> called[0] = true);
+        verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+        assertTrue(called[0]);
+    }
+
+    @Test
+    public void verifiesHybridPackageWithBothPayloads() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "hybrid.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", scriptManifest("hybrid"));
+            write(output, "script/main.js", "globalThis.__ngp_plugin__ = {};");
+            write(output, "android/dex/classes.dex", "dex\n035\0");
+            write(output, "assets/icon.png", pngIcon());
+        }
+        VerifiedPackage verified = verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+        assertEquals(dev.nextgram.plugin.v1.PluginKind.HYBRID, verified.manifest().kind());
+    }
+
+    @Test
+    public void rejectsCodePackageWithScriptPayload() throws Exception {
+        File packageFile = new File(temporaryFolder.getRoot(), "code-script.ngp");
+        try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
+            write(output, "plugin.json", minimalManifest());
+            write(output, "android/dex/classes.dex", "dex\n035\0");
+            write(output, "script/main.js", "globalThis.__ngp_plugin__ = {};");
+            write(output, "assets/icon.png", pngIcon());
+        }
+        try {
+            verifier.verify(packageFile, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_PAYLOAD", exception.code());
+        }
+    }
+
+    private static String scriptManifest(String kind) {
+        return "{"
+                + "\"format\":\"ngp\","
+                + "\"formatVersion\":1,"
+                + "\"id\":\"dev.example.script\","
+                + "\"name\":\"Script\","
+                + "\"version\":\"1.0.0\","
+                + "\"versionCode\":1,"
+                + "\"kind\":\"" + kind + "\","
+                + "\"api\":1,"
+                + "\"minHost\":\">=13.4.0\","
+                + "\"platforms\":[\"android\"],"
+                + "\"script\":\"script/main.js\","
+                + "\"entrypoints\":{\"android\":\"dev.example.script.Native\"},"
+                + "\"description\":\"Script plugin\","
+                + "\"author\":{\"name\":\"Example\"},"
+                + "\"license\":\"MIT\","
+                + "\"icon\":\"assets/icon.png\","
+                + "\"permissions\":[]"
+                + "}";
+    }
+
     private static void write(ZipOutputStream output, String name, String content) throws Exception {
         write(output, name, content.getBytes(StandardCharsets.UTF_8));
     }

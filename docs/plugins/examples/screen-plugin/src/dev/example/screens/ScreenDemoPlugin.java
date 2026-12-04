@@ -17,7 +17,7 @@ import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.android.AndroidHost;
 import dev.nextgram.plugin.v1.android.MainNavigationScreenContext;
 import dev.nextgram.plugin.v1.android.MainTab;
-import dev.nextgram.plugin.v1.android.PluginScreen;
+import dev.nextgram.plugin.v1.android.PluginScreenAdapter;
 import dev.nextgram.plugin.v1.android.ScreenContext;
 import dev.nextgram.plugin.v1.android.ScreenInsets;
 import dev.nextgram.plugin.v1.android.ScreenKey;
@@ -43,7 +43,7 @@ public final class ScreenDemoPlugin extends AbstractNextGramPlugin {
         registrations.clear();
     }
 
-    private static final class ChatListDemoScreen implements PluginScreen {
+    private static final class ChatListDemoScreen extends PluginScreenAdapter {
 
         @Override
         public View onCreateView(ScreenContext context) {
@@ -113,7 +113,7 @@ public final class ScreenDemoPlugin extends AbstractNextGramPlugin {
         }
     }
 
-    private static final class MainNavigationDemoScreen implements PluginScreen {
+    private static final class MainNavigationDemoScreen extends PluginScreenAdapter {
 
         @Override
         public View onCreateView(ScreenContext context) {

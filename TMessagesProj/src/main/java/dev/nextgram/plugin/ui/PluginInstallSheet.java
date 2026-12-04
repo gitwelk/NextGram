@@ -199,9 +199,6 @@ public final class PluginInstallSheet {
             return;
         }
         PluginManifest manifest = verified.manifest();
-        if (manifest.kind() == PluginKind.SCRIPT) {
-            return;
-        }
         if (needsReview(manifest)) {
             handOff();
             return;
@@ -345,20 +342,23 @@ public final class PluginInstallSheet {
         content.addView(description, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
 
-        if (manifest.kind() == PluginKind.SCRIPT) {
-            TextView unsupported = createText(13, Theme.key_text_RedRegular, false);
-            unsupported.setText(R.string.NextGramPluginInstallUnsupported);
-            unsupported.setLineSpacing(AndroidUtilities.dp(2), 1f);
-            content.addView(unsupported, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                    Gravity.CENTER_HORIZONTAL, 0, 12, 0, 0));
-        }
+        TextView trust = createText(13,
+                manifest.kind().isTrustedCode() ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteGrayText, false);
+        trust.setText(manifest.kind().isTrustedCode()
+                ? (manifest.kind() == PluginKind.HYBRID
+                ? R.string.NextGramPluginInstallHybridTrust
+                : R.string.NextGramPluginInstallTrust)
+                : R.string.NextGramPluginInstallSandbox);
+        trust.setLineSpacing(AndroidUtilities.dp(2), 1f);
+        content.addView(trust, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL, 0, 12, 0, 0));
 
         ButtonWithCounterView button = new ButtonWithCounterView(context, resourcesProvider).setRound();
         button.setText(LocaleController.getString(existing != null
                 ? R.string.NextGramPluginUpdateButton
                 : R.string.NextGramPluginInstallButton));
         button.setLoading(installing);
-        boolean enabled = !installing && manifest.kind() != PluginKind.SCRIPT;
+        boolean enabled = !installing;
         button.setEnabled(enabled);
         button.setAlpha(enabled ? 1f : 0.5f);
         button.setOnClickListener(view -> install());

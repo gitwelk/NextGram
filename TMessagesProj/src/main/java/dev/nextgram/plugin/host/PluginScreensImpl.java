@@ -36,10 +36,29 @@ public final class PluginScreensImpl implements Screens {
             throw new IllegalArgumentException("Screen factory is required");
         }
         permissions.require(Permissions.UI_SCREENS);
+        for (String permission : PluginScreenCatalogue.screenPermissions(key)) {
+            permissions.require(permission);
+        }
         PluginScreenRuntime runtime = screenRuntime();
         runtime.screens().register(pluginId, key, factory);
         String contributionId = pluginId + "/screen/" + key.id();
         return new ScreenRegistration(key, contributionId);
+    }
+
+    @Override
+    public Registration replace(ScreenKey key, dev.nextgram.plugin.v1.android.DeclarativeScreen screen) {
+        if (screen == null) {
+            throw new IllegalArgumentException("Screen is required");
+        }
+        return replace(key, () -> new dev.nextgram.plugin.ui.DeclarativeScreenAdapter(screen));
+    }
+
+    @Override
+    public Registration addSlot(SlotKey key, dev.nextgram.plugin.v1.android.DeclarativeSlot slot) {
+        if (slot == null) {
+            throw new IllegalArgumentException("Slot is required");
+        }
+        return addSlot(key, new dev.nextgram.plugin.ui.DeclarativeSlotAdapter(slot));
     }
 
     @Override
@@ -50,7 +69,9 @@ public final class PluginScreensImpl implements Screens {
         if (contribution == null) {
             throw new IllegalArgumentException("Slot contribution is required");
         }
-        permissions.require(permissionFor(key));
+        for (String permission : PluginScreenCatalogue.slotPermissions(key)) {
+            permissions.require(permission);
+        }
         PluginScreenRuntime runtime = screenRuntime();
         runtime.slots().add(pluginId, key, contribution);
         String contributionId = pluginId + "/slot/" + key.id() + "/" + contribution.id();
@@ -77,16 +98,6 @@ public final class PluginScreensImpl implements Screens {
             throw new IllegalStateException("PluginRuntime is not installed");
         }
         return runtime;
-    }
-
-    private static String permissionFor(SlotKey key) {
-        if (SlotKey.CHAT_LIST_HEADER.equals(key)) {
-            return Permissions.UI_CHATLIST;
-        }
-        if (SlotKey.SETTINGS_HEADER.equals(key)) {
-            return Permissions.UI_SETTINGS;
-        }
-        throw new IllegalArgumentException("Unknown slot key: " + key.id());
     }
 
     private final class ScreenRegistration implements Registration {

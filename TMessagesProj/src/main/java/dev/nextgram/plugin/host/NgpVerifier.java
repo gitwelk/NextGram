@@ -38,8 +38,10 @@ public final class NgpVerifier {
     public static final long MAX_ICON_SIZE = 2L * 1024 * 1024;
     public static final int MAX_ICON_DIMENSION = 1024;
     public static final long MAX_README_SIZE = 128L * 1024;
-    public static final long MAX_SCRIPT_SIZE = 4L * 1024 * 1024;
+    public static final long MAX_SCRIPT_SIZE = 8L * 1024 * 1024;
     public static final long MAX_COMPRESSION_RATIO = 200L;
+
+    private ScriptSyntaxChecker scriptSyntaxChecker = ScriptSyntaxChecker.structural();
 
     private static final Set<String> ALLOWED_ROOT;
     private static final Set<String> ALLOWED_META_INF;
@@ -65,6 +67,10 @@ public final class NgpVerifier {
                 ".cjs", ".xml", ".zip", ".gz", ".tar"
         ));
         PROHIBITED_EXTENSIONS = Collections.unmodifiableSet(prohibited);
+    }
+
+    public void setScriptSyntaxChecker(ScriptSyntaxChecker checker) {
+        this.scriptSyntaxChecker = checker != null ? checker : ScriptSyntaxChecker.structural();
     }
 
     public VerifiedPackage verify(File file, VerifyOptions options) throws PluginFormatException, IOException {
@@ -98,8 +104,11 @@ public final class NgpVerifier {
                 throw new PluginFormatException("E_FORMAT", "Unexpected theme entry: " + name);
             }
         }
-        if (manifest.kind() == PluginKind.CODE) {
+        if (manifest.kind().hasDexPayload()) {
             validateDex(file, entries);
+        }
+        if (manifest.kind().hasScriptPayload()) {
+            validateScript(file, entries);
         }
         byte[] icon = readEntry(file, manifest.icon(), MAX_ICON_SIZE);
         validateImage(icon);
@@ -152,7 +161,7 @@ public final class NgpVerifier {
                     throw new PluginFormatException("E_TOO_LARGE", "Entry exceeds 64 MB: " + name);
                 }
                 if (name.equals("script/main.js") && size > MAX_SCRIPT_SIZE) {
-                    throw new PluginFormatException("E_TOO_LARGE", "script/main.js exceeds 4 MB");
+                    throw new PluginFormatException("E_TOO_LARGE", "script/main.js exceeds 8 MB");
                 }
                 totalUncompressed += size;
                 if (totalUncompressed > MAX_UNCOMPRESSED_SIZE) {
@@ -285,6 +294,18 @@ public final class NgpVerifier {
             return true;
         }
         return length >= 3 && prefix[0] == 0x42 && prefix[1] == 0x5a && prefix[2] == 0x68;
+    }
+
+    private void validateScript(File file, Map<String, ZipEntry> entries) throws PluginFormatException, IOException {
+        ZipEntry script = entries.get("script/main.js");
+        if (script == null) {
+            throw new PluginFormatException("E_PAYLOAD", "Script payload is missing");
+        }
+        if (script.getSize() > MAX_SCRIPT_SIZE) {
+            throw new PluginFormatException("E_TOO_LARGE", "script/main.js exceeds 8 MB");
+        }
+        byte[] source = readEntry(file, "script/main.js", MAX_SCRIPT_SIZE);
+        scriptSyntaxChecker.check(source);
     }
 
     private void validateDex(File file, Map<String, ZipEntry> entries) throws PluginFormatException, IOException {

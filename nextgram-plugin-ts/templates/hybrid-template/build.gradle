@@ -1,0 +1,22 @@
+plugins {
+    id "java"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+def sdkJar = providers.gradleProperty("nextgramSdkJar").getOrElse("nextgram-plugin-sdk.jar")
+def internalJar = providers.gradleProperty("nextgramInternalJar").getOrElse("nextgram-plugin-sdk-internal.jar")
+def d8 = providers.gradleProperty("d8").getOrElse("d8")
+
+dependencies {
+    compileOnly files(sdkJar, internalJar)
+}
+
+tasks.register("dex", Exec) {
+    dependsOn classes
+    def classesDir = sourceSets.main.output.classesDirs.asPath
+    commandLine d8, "--min-api", "23", "--output", layout.buildDirectory.dir("dex").get().asFile, classesDir
+}

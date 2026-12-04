@@ -22,6 +22,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import dev.nextgram.plugin.v1.Permissions;
+import dev.nextgram.plugin.v1.PluginKind;
 
 public class PluginInstallerTest {
 
@@ -200,19 +201,32 @@ public class PluginInstallerTest {
     }
 
     @Test
-    public void rejectsScriptPackagesAsUnsupported() throws Exception {
+    public void installsScriptPackageWithoutRestart() throws Exception {
         File packageFile = writePackage("dev.example.script", 1, "1.0.0", "script");
         VerifiedPackage verified = installer.preview(
                 packageFile,
                 new NgpVerifier.VerifyOptions(true, "13.4.0")
         );
-        try {
-            installer.install(verified, new InstallRequest(new LinkedHashSet<>(), "test", true));
-            fail("Expected PluginFormatException");
-        } catch (PluginFormatException exception) {
-            assertEquals("E_UNSUPPORTED", exception.code());
-        }
-        assertFalse(registry.contains("dev.example.script"));
+        InstalledPlugin installed = installer.install(
+                verified, new InstallRequest(new LinkedHashSet<>(), "test", true));
+        assertEquals(PluginKind.SCRIPT, installed.kind());
+        assertFalse(installed.pendingRestart());
+    }
+
+    @Test
+    public void installsHybridPackageWithRestart() throws Exception {
+        File packageFile = writePackage("dev.example.hybrid", 1, "1.0.0", "hybrid");
+        VerifiedPackage verified = installer.preview(
+                packageFile,
+                new NgpVerifier.VerifyOptions(true, "13.4.0")
+        );
+        InstalledPlugin installed = installer.install(
+                verified, new InstallRequest(new LinkedHashSet<>(), "test", true));
+        assertEquals(PluginKind.HYBRID, installed.kind());
+        assertTrue(installed.pendingRestart());
+        assertTrue(new File(installed.payloadPath(), "script/main.js").exists());
+        assertTrue(new File(installed.payloadPath(), "android/dex/classes.dex").exists());
+        assertEquals(java.util.Collections.singletonList("applyPatch"), installed.nativeMethods());
     }
 
     @Test
@@ -287,9 +301,14 @@ public class PluginInstallerTest {
                 + "\"versionCode\":" + versionCode + ","
                 + "\"kind\":\"" + kind + "\","
                 + "\"api\":1,"
+                + "\"minHost\":\">=13.4.0\","
                 + "\"platforms\":[\"android\"],"
-                + (kind.equals("code") ? "\"entrypoints\":{\"android\":\"" + id + ".Plugin\"}," : "")
-                + (kind.equals("script") ? "\"script\":\"script/main.js\"," : "")
+                + (kind.equals("code") || kind.equals("hybrid")
+                        ? "\"entrypoints\":{\"android\":\"" + id + ".Plugin\"}," : "")
+                + (kind.equals("script") || kind.equals("hybrid")
+                        ? "\"script\":\"script/main.js\"," : "")
+                + (kind.equals("hybrid")
+                        ? "\"nativeMethods\":[\"applyPatch\"]," : "")
                 + "\"description\":\"Test plugin\","
                 + "\"author\":{\"name\":\"Example\"},"
                 + "\"license\":\"MIT\","
@@ -298,11 +317,11 @@ public class PluginInstallerTest {
                 + "}";
         try (ZipOutputStream output = new ZipOutputStream(new FileOutputStream(packageFile))) {
             entry(output, "plugin.json", manifest.getBytes(StandardCharsets.UTF_8));
-            if (kind.equals("code")) {
+            if (kind.equals("code") || kind.equals("hybrid")) {
                 entry(output, "android/dex/classes.dex", DEX);
             }
-            if (kind.equals("script")) {
-                entry(output, "script/main.js", "console.log('hello');".getBytes(StandardCharsets.UTF_8));
+            if (kind.equals("script") || kind.equals("hybrid")) {
+                entry(output, "script/main.js", "globalThis.__ngp_plugin__ = {};".getBytes(StandardCharsets.UTF_8));
             }
             entry(output, "assets/icon.png", pngIcon());
         }

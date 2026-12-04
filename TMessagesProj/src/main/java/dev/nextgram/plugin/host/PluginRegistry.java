@@ -98,6 +98,9 @@ public final class PluginRegistry {
                     if (plugin.granted == null) {
                         plugin.granted = new java.util.LinkedHashSet<>();
                     }
+                    if (plugin.nativeMethods == null) {
+                        plugin.nativeMethods = new java.util.ArrayList<>();
+                    }
                     plugins.put(plugin.id(), plugin);
                 }
             }

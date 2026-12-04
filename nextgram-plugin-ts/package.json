@@ -1,0 +1,22 @@
+{
+  "name": "nextgram-plugin-ts",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "description": "TypeScript SDK and toolchain for NextGram Android plugins",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @nextgram/plugin build && pnpm --filter @nextgram/cli build",
+    "typecheck": "pnpm --filter @nextgram/plugin typecheck && pnpm --filter @nextgram/cli typecheck",
+    "test": "pnpm build && node --test packages/cli/test/*.test.mjs",
+    "contract": "pnpm build && node scripts/generate-contract.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^6.0.3"
+  }
+}

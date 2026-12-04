@@ -1,0 +1,10 @@
+node_modules/
+dist/
+script/
+build/
+*.ngp
+*.log
+.build/
+examples/ts-resources/assets/fonts/*.ttf
+examples/ts-resources/assets/sounds/*.ogg
+examples/hybrid-internal/android/dex/*.dex

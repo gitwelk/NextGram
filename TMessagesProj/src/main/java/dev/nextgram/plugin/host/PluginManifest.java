@@ -28,6 +28,9 @@ public final class PluginManifest {
     private static final Pattern LOCALE = Pattern.compile("^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$");
     private static final Pattern SEMVER = Pattern.compile(
             "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$");
+    private static final Pattern NATIVE_METHOD = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]{0,63}$");
+    private static final Set<String> RESOURCE_KINDS = new LinkedHashSet<>(List.of(
+            "font", "sound", "wallpaper", "icon", "strings", "haptics", "motion", "chrome"));
     static boolean isValidId(String id) {
         return id != null && ID.matcher(id).matches();
     }
@@ -60,6 +63,8 @@ public final class PluginManifest {
     private final List<String> permissions;
     private final String entryPoint;
     private final String scriptPath;
+    private final List<String> nativeMethods;
+    private final List<String> resources;
     private final String minHost;
     private final String maxHost;
     private final String homepage;
@@ -128,7 +133,7 @@ public final class PluginManifest {
                 throw error("Unknown platform: " + platform);
             }
         }
-        if (kind == PluginKind.CODE && !platforms.contains("android")) {
+        if (kind.isTrustedCode() && !platforms.contains("android")) {
             throw new PluginFormatException("E_PLATFORM", "Code plugin does not support Android");
         }
 
@@ -162,7 +167,7 @@ public final class PluginManifest {
             }
         }
 
-        if (kind == PluginKind.CODE) {
+        if (kind.hasDexPayload()) {
             JsonObject entrypoints = object(json, "entrypoints");
             entryPoint = limitedString(entrypoints, "android", 1, 256);
             if (!CLASS_NAME.matcher(entryPoint).matches()) {
@@ -173,18 +178,56 @@ public final class PluginManifest {
                     throw error("Entry class uses a reserved package");
                 }
             }
-            scriptPath = null;
             requireEntry(entries, "android/dex/classes.dex", "Code payload is missing");
         } else {
             entryPoint = null;
+        }
+        if (kind.hasScriptPayload()) {
             scriptPath = path(json, "script", entries);
             if (!scriptPath.equals("script/main.js")) {
                 throw new PluginFormatException("E_PAYLOAD", "Script must be script/main.js");
+            }
+        } else {
+            scriptPath = null;
+        }
+        if (kind == PluginKind.CODE && entries.contains("script/main.js")) {
+            throw new PluginFormatException("E_PAYLOAD", "A code package must not contain a script payload");
+        }
+        if (kind == PluginKind.SCRIPT && entries.contains("android/dex/classes.dex")) {
+            throw new PluginFormatException("E_PAYLOAD", "A script package must not contain a DEX payload");
+        }
+
+        nativeMethods = stringList(json, "nativeMethods");
+        if (!nativeMethods.isEmpty() && kind != PluginKind.HYBRID) {
+            throw error("nativeMethods is only valid for hybrid packages");
+        }
+        Set<String> uniqueMethods = new LinkedHashSet<>();
+        for (String method : nativeMethods) {
+            if (!NATIVE_METHOD.matcher(method).matches()) {
+                throw error("Invalid native method name: " + method);
+            }
+            if (!uniqueMethods.add(method)) {
+                throw error("Duplicate native method: " + method);
+            }
+        }
+
+        resources = stringList(json, "resources");
+        Set<String> uniqueResources = new LinkedHashSet<>();
+        for (String resource : resources) {
+            if (!RESOURCE_KINDS.contains(resource)) {
+                throw error("Unknown resource kind: " + resource);
+            }
+            if (!uniqueResources.add(resource)) {
+                throw error("Duplicate resource kind: " + resource);
             }
         }
 
         minHost = optionalRange(json, "minHost");
         maxHost = optionalRange(json, "maxHost");
+        if (minHost == null && requiresMinHost()) {
+            throw new PluginFormatException(
+                    "E_UNSUPPORTED_API", "This package must declare minHost for its capabilities");
+        }
         if (hostVersion != null && minHost != null && !Semver.matchesRange(hostVersion, minHost)) {
             throw new PluginFormatException("E_UNSUPPORTED_API", "Plugin requires NextGram " + minHost);
         }
@@ -449,6 +492,21 @@ public final class PluginManifest {
         return Collections.unmodifiableMap(result);
     }
 
+    private boolean requiresMinHost() {
+        if (kind == PluginKind.SCRIPT || kind == PluginKind.HYBRID) {
+            return true;
+        }
+        if (!nativeMethods.isEmpty() || !resources.isEmpty()) {
+            return true;
+        }
+        for (String permission : permissions) {
+            if (Permissions.requiresMinHost(permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public String id() {
         return id;
     }
@@ -511,6 +569,14 @@ public final class PluginManifest {
 
     public String scriptPath() {
         return scriptPath;
+    }
+
+    public List<String> nativeMethods() {
+        return nativeMethods;
+    }
+
+    public List<String> resources() {
+        return resources;
     }
 
     public String minHost() {

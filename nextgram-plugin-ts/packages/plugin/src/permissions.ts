@@ -1,0 +1,96 @@
+export type Permission =
+  | "ui.settings"
+  | "ui.appearance"
+  | "ui.resources"
+  | "ui.strings"
+  | "ui.chat"
+  | "ui.chatlist"
+  | "ui.profile"
+  | "ui.drawer"
+  | "ui.composer"
+  | "ui.screens"
+  | "ui.custom_screens"
+  | "messages.read"
+  | "messages.send"
+  | "messages.modify"
+  | "messages.react"
+  | "messages.automation"
+  | "messages.background"
+  | "chats.read"
+  | "chats.members.read"
+  | "chats.create"
+  | "chats.join"
+  | "chats.admin"
+  | "users.read"
+  | "contacts.read"
+  | "media.read"
+  | "media.write"
+  | "notifications.read"
+  | "notifications.manage"
+  | "accounts.list"
+  | "accounts.switch"
+  | "telegram.actions"
+  | "network"
+  | "clipboard.read"
+  | "clipboard.write"
+  | "location"
+  | "background"
+  | "internal.access";
+
+export type PermissionRisk = "low" | "medium" | "high" | "critical";
+
+export const PERMISSION_RISK: Readonly<Record<Permission, PermissionRisk>> = {
+  "ui.settings": "low",
+  "ui.appearance": "low",
+  "ui.resources": "high",
+  "ui.strings": "high",
+  "ui.chat": "medium",
+  "ui.chatlist": "medium",
+  "ui.profile": "medium",
+  "ui.drawer": "low",
+  "ui.composer": "medium",
+  "ui.screens": "high",
+  "ui.custom_screens": "low",
+  "messages.read": "high",
+  "messages.send": "high",
+  "messages.modify": "high",
+  "messages.react": "medium",
+  "messages.automation": "critical",
+  "messages.background": "critical",
+  "chats.read": "medium",
+  "chats.members.read": "high",
+  "chats.create": "high",
+  "chats.join": "medium",
+  "chats.admin": "critical",
+  "users.read": "medium",
+  "contacts.read": "high",
+  "media.read": "high",
+  "media.write": "high",
+  "notifications.read": "high",
+  "notifications.manage": "medium",
+  "accounts.list": "low",
+  "accounts.switch": "medium",
+  "telegram.actions": "high",
+  network: "medium",
+  "clipboard.read": "high",
+  "clipboard.write": "low",
+  location: "high",
+  background: "medium",
+  "internal.access": "critical",
+};
+
+export const BLOCKED_PERMISSIONS = ["secret_chats", "passcode", "payments", "calls"] as const;
+
+export type BlockedPermission = (typeof BLOCKED_PERMISSIONS)[number];
+
+export function isPermission(value: string): value is Permission {
+  return Object.prototype.hasOwnProperty.call(PERMISSION_RISK, value);
+}
+
+export function isBlockedPermission(value: string): value is BlockedPermission {
+  return (BLOCKED_PERMISSIONS as readonly string[]).includes(value);
+}
+
+export function isDefaultGranted(permission: Permission): boolean {
+  return PERMISSION_RISK[permission] === "low";
+}

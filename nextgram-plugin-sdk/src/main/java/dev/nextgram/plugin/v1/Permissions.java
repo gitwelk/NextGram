@@ -17,11 +17,20 @@ public final class Permissions {
     public static final String UI_COMPOSER = "ui.composer";
     public static final String UI_SCREENS = "ui.screens";
     public static final String UI_CUSTOM_SCREENS = "ui.custom_screens";
+    public static final String UI_RESOURCES = "ui.resources";
+    public static final String UI_STRINGS = "ui.strings";
     public static final String MESSAGES_READ = "messages.read";
     public static final String MESSAGES_SEND = "messages.send";
     public static final String MESSAGES_MODIFY = "messages.modify";
     public static final String MESSAGES_BACKGROUND = "messages.background";
+    public static final String MESSAGES_REACT = "messages.react";
+    public static final String MESSAGES_AUTOMATION = "messages.automation";
     public static final String CHATS_READ = "chats.read";
+    public static final String CHATS_MEMBERS_READ = "chats.members.read";
+    public static final String CHATS_CREATE = "chats.create";
+    public static final String CHATS_JOIN = "chats.join";
+    public static final String CHATS_ADMIN = "chats.admin";
+    public static final String INTERNAL_ACCESS = "internal.access";
     public static final String USERS_READ = "users.read";
     public static final String CONTACTS_READ = "contacts.read";
     public static final String MEDIA_READ = "media.read";
@@ -46,6 +55,7 @@ public final class Permissions {
 
     private static final Map<String, Risk> RISKS;
     private static final Set<String> BLOCKED;
+    private static final Set<String> REQUIRES_MIN_HOST;
 
     static {
         Map<String, Risk> risks = new LinkedHashMap<>();
@@ -58,15 +68,24 @@ public final class Permissions {
         risks.put(UI_COMPOSER, Risk.MEDIUM);
         risks.put(UI_SCREENS, Risk.HIGH);
         risks.put(UI_CUSTOM_SCREENS, Risk.LOW);
+        risks.put(UI_RESOURCES, Risk.HIGH);
+        risks.put(UI_STRINGS, Risk.HIGH);
         risks.put(MESSAGES_READ, Risk.HIGH);
         risks.put(MESSAGES_SEND, Risk.HIGH);
         risks.put(MESSAGES_MODIFY, Risk.HIGH);
         risks.put(MESSAGES_BACKGROUND, Risk.CRITICAL);
+        risks.put(MESSAGES_REACT, Risk.MEDIUM);
+        risks.put(MESSAGES_AUTOMATION, Risk.CRITICAL);
         risks.put(CHATS_READ, Risk.MEDIUM);
+        risks.put(CHATS_MEMBERS_READ, Risk.HIGH);
+        risks.put(CHATS_CREATE, Risk.HIGH);
+        risks.put(CHATS_JOIN, Risk.MEDIUM);
+        risks.put(CHATS_ADMIN, Risk.CRITICAL);
+        risks.put(INTERNAL_ACCESS, Risk.CRITICAL);
         risks.put(USERS_READ, Risk.MEDIUM);
         risks.put(CONTACTS_READ, Risk.HIGH);
         risks.put(MEDIA_READ, Risk.HIGH);
-        risks.put(MEDIA_WRITE, Risk.MEDIUM);
+        risks.put(MEDIA_WRITE, Risk.HIGH);
         risks.put(NOTIFICATIONS_READ, Risk.HIGH);
         risks.put(NOTIFICATIONS_MANAGE, Risk.MEDIUM);
         risks.put(ACCOUNTS_LIST, Risk.LOW);
@@ -85,6 +104,18 @@ public final class Permissions {
         blocked.add("payments");
         blocked.add("calls");
         BLOCKED = Collections.unmodifiableSet(blocked);
+
+        Set<String> requiresMinHost = new LinkedHashSet<>();
+        requiresMinHost.add(UI_RESOURCES);
+        requiresMinHost.add(UI_STRINGS);
+        requiresMinHost.add(MESSAGES_REACT);
+        requiresMinHost.add(MESSAGES_AUTOMATION);
+        requiresMinHost.add(CHATS_MEMBERS_READ);
+        requiresMinHost.add(CHATS_CREATE);
+        requiresMinHost.add(CHATS_JOIN);
+        requiresMinHost.add(CHATS_ADMIN);
+        requiresMinHost.add(INTERNAL_ACCESS);
+        REQUIRES_MIN_HOST = Collections.unmodifiableSet(requiresMinHost);
     }
 
     private Permissions() {
@@ -113,5 +144,17 @@ public final class Permissions {
     public static boolean isDefaultGranted(String permission) {
         Risk risk = RISKS.get(permission);
         return risk == Risk.LOW;
+    }
+
+    public static boolean requiresMinHost(String permission) {
+        return REQUIRES_MIN_HOST.contains(permission);
+    }
+
+    public static Set<String> requiresMinHost() {
+        return REQUIRES_MIN_HOST;
+    }
+
+    public static boolean isInert(String permission) {
+        return MESSAGES_BACKGROUND.equals(permission);
     }
 }

@@ -42,6 +42,9 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     private static final int ID_OVERRIDE_REVOCATION = 7;
     private static final int ID_APPEARANCE_PROVIDER = 8;
     private static final int ID_APPEARANCE_RESET = 9;
+    private static final int ID_AUTOMATION = 10;
+    private static final int ID_INTERNAL_ACCESS = 11;
+    private static final int ID_RESOURCES_RESET = 12;
     private static final ScreenKey[] SCREEN_KEYS = {
             ScreenKey.CHAT_LIST,
             ScreenKey.CHAT,
@@ -158,6 +161,27 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         }
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsStatus)));
+        if (plugin.granted().contains(dev.nextgram.plugin.v1.Permissions.MESSAGES_AUTOMATION)) {
+            UItem automation = UItem.asSwitchNoIcon(
+                    ID_AUTOMATION,
+                    LocaleController.getString(R.string.NextGramPluginAutomationToggle)
+            ).setChecked(runtime.isAutomationEnabled() && runtime.isPluginAutomationEnabled(plugin.id()));
+            automation.setEnabled(runtime.isAutomationEnabled());
+            items.add(automation);
+        }
+        if (plugin.granted().contains(dev.nextgram.plugin.v1.Permissions.INTERNAL_ACCESS)) {
+            items.add(UItem.asSwitchNoIcon(
+                    ID_INTERNAL_ACCESS,
+                    LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
+            ).setChecked(runtime.isInternalAccessEnabled()));
+        }
+        if (plugin.id().equals(runtime.activeResourceProvider())) {
+            items.add(UItem.asButton(
+                    ID_RESOURCES_RESET,
+                    R.drawable.msg_reset,
+                    LocaleController.getString(R.string.NextGramPluginResetResources)
+            ));
+        }
         if (plugin.core()) {
             items.add(UItem.asSettingsCell(ID_ENABLED, LocaleController.getString(R.string.NextGramPluginsEnabled),
                     LocaleController.getString(R.string.NextGramPluginsCore)));
@@ -166,13 +190,10 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
                     ID_ENABLED,
                     LocaleController.getString(R.string.NextGramPluginsEnabled)
             ).setChecked(plugin.enabled() && (revocation == null || !revocation.critical()));
-            if ((revocation != null && revocation.critical()) || plugin.kind() == PluginKind.SCRIPT) {
+            if (revocation != null && revocation.critical()) {
                 enabled.setEnabled(false);
             }
             items.add(enabled);
-        }
-        if (plugin.kind() == PluginKind.SCRIPT) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallUnsupported)));
         }
         if (plugin.pendingRestart()) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsPendingRestart)));
@@ -398,12 +419,28 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             try {
                 runtime.setEnabled(plugin.id(), !item.checked);
                 listView.adapter.update(true);
-                if (!plugin.builtIn()) {
+                if (!plugin.builtIn() && plugin.kind() != null && plugin.kind().isTrustedCode()) {
                     showRestartDialog();
                 }
             } catch (Exception error) {
                 Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
             }
+            return;
+        }
+        if (item.id == ID_AUTOMATION) {
+            runtime.setPluginAutomationEnabled(plugin.id(), item.checked);
+            listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_INTERNAL_ACCESS) {
+            runtime.setInternalAccessEnabled(item.checked);
+            listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_RESOURCES_RESET) {
+            runtime.resetResources(plugin.id());
+            Toast.makeText(getContext(), R.string.NextGramPluginResetResources, Toast.LENGTH_SHORT).show();
+            listView.adapter.update(true);
             return;
         }
         if (item.id == ID_FINGERPRINT) {
@@ -531,8 +568,12 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     }
 
     private String kindName(InstalledPlugin plugin) {
-        if (plugin.kind() == PluginKind.SCRIPT) {
+        PluginKind kind = plugin.kind();
+        if (kind == PluginKind.SCRIPT) {
             return LocaleController.getString(R.string.NextGramPluginsKindScript);
+        }
+        if (kind == PluginKind.HYBRID) {
+            return LocaleController.getString(R.string.NextGramPluginsKindHybrid);
         }
         return LocaleController.getString(R.string.NextGramPluginsKindCode);
     }

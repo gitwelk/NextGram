@@ -115,22 +115,40 @@ public final class PluginScreenContextImpl implements ScreenContext, ChatListScr
         } catch (RuntimeException error) {
             windowInsets = null;
         }
-        if (windowInsets == null) {
-            return ScreenInsets.of(0, 0, 0, 0, 0, 0, 0);
+        int statusTop = systemDimension("status_bar_height");
+        int navigationBottom = systemDimension("navigation_bar_height");
+        int imeBottom = 0;
+        int left = 0;
+        int right = 0;
+        int top = statusTop;
+        int bottom = navigationBottom;
+        if (windowInsets != null) {
+            Insets statusBars = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars());
+            Insets navigationBars = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            Insets systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            if (statusBars.top > 0 || !windowInsets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+                statusTop = statusBars.top;
+            }
+            if (navigationBars.bottom > 0
+                    || !windowInsets.isVisible(WindowInsetsCompat.Type.navigationBars())) {
+                navigationBottom = navigationBars.bottom;
+            }
+            imeBottom = ime.bottom;
+            left = Math.max(systemBars.left, cutout.left);
+            right = Math.max(systemBars.right, cutout.right);
+            top = Math.max(statusTop, Math.max(systemBars.top, cutout.top));
+            bottom = Math.max(navigationBottom, Math.max(systemBars.bottom, cutout.bottom));
         }
-        Insets statusBars = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars());
-        Insets navigationBars = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
-        Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-        Insets systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-        Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
         return ScreenInsets.of(
-                statusBars.top,
-                navigationBars.bottom,
-                ime.bottom,
-                Math.max(systemBars.left, cutout.left),
-                Math.max(systemBars.right, cutout.right),
-                Math.max(systemBars.top, cutout.top),
-                Math.max(systemBars.bottom, cutout.bottom)
+                statusTop,
+                navigationBottom,
+                imeBottom,
+                left,
+                right,
+                top,
+                bottom
         );
     }
 
@@ -144,6 +162,11 @@ public final class PluginScreenContextImpl implements ScreenContext, ChatListScr
         return resources().getConfiguration().fontScale;
     }
 
+    private int systemDimension(String name) {
+        int id = resources().getIdentifier(name, "dimen", "android");
+        return id == 0 ? 0 : resources().getDimensionPixelSize(id);
+    }
+
     @Override
     public boolean isDark() {
         return Theme.isCurrentThemeDark();
@@ -151,8 +174,9 @@ public final class PluginScreenContextImpl implements ScreenContext, ChatListScr
 
     @Override
     public void requestLayout() {
-        if (rootView != null) {
-            rootView.requestLayout();
+        View root = rootView;
+        if (root != null) {
+            runOnMain(root::requestLayout);
         }
     }
 

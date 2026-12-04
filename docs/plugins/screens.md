@@ -154,17 +154,25 @@ stable catalogue and become visible when their seam is enabled.
 ```java
 public interface PluginScreen {
     View onCreateView(ScreenContext context);
-    default void onResume() {}
-    default void onPause() {}
-    default void onDestroyView() {}
-    default boolean onBackPressed() { return false; }
-    default void onThemeChanged() {}
+    void onResume();
+    void onPause();
+    void onDestroyView();
+    boolean onBackPressed();
+    void onThemeChanged();
+}
+
+public abstract class PluginScreenAdapter implements PluginScreen {
+    // no-op implementations of every callback except onCreateView
 }
 
 public interface PluginScreenFactory {
     PluginScreen create();
 }
 ```
+
+Interface default methods are not used by the plugin API. Extend `PluginScreenAdapter`
+when only `onCreateView` is needed; implement the interface directly to override every
+callback.
 
 `onCreateView` runs on the main thread with the host-provided themed context. It should
 return within 100 ms. The host logs a warning at 100 ms and disables the plugin after
@@ -494,7 +502,7 @@ import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.android.AndroidHost;
 import dev.nextgram.plugin.v1.android.ChatListScreenContext;
-import dev.nextgram.plugin.v1.android.PluginScreen;
+import dev.nextgram.plugin.v1.android.PluginScreenAdapter;
 import dev.nextgram.plugin.v1.android.ScreenContext;
 import dev.nextgram.plugin.v1.android.ScreenKey;
 import dev.nextgram.plugin.v1.android.SlotContext;
@@ -520,7 +528,7 @@ public final class RedesignPlugin extends AbstractNextGramPlugin {
         chatList.close();
     }
 
-    private static final class ChatListScreen implements PluginScreen {
+    private static final class ChatListScreen extends PluginScreenAdapter {
 
         @Override
         public View onCreateView(ScreenContext context) {

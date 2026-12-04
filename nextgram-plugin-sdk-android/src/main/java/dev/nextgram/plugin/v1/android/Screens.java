@@ -15,11 +15,25 @@ public interface Screens {
     Registration replace(ScreenKey key, PluginScreenFactory factory);
 
     /**
+     * Registers a host-rendered declarative screen.
+     *
+     * @return a registration that removes the screen
+     */
+    Registration replace(ScreenKey key, DeclarativeScreen screen);
+
+    /**
      * Registers a contribution for a host insertion point.
      *
      * @return a registration that removes the contribution
      */
     Registration addSlot(SlotKey key, SlotContribution contribution);
+
+    /**
+     * Registers a host-rendered declarative slot.
+     *
+     * @return a registration that removes the contribution
+     */
+    Registration addSlot(SlotKey key, DeclarativeSlot slot);
 
     boolean isReplaced(ScreenKey key);
 }
