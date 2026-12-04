@@ -321,8 +321,9 @@ feature, not a plugin feature.
 ## 8. Script runtime
 
 Script plugins exist for small integrations that do not need native UI or deep access.
-The runtime is scheduled for Phase 3, after the code/installer/appearance core; the
-package format reserves `kind: "script"` from day one.
+The runtime is implemented in this tree: QuickJS is compiled into the app, wrapped by
+the script adapter and wired to the host bridge. `kind: "script"`/`ts` has been part of
+the package format since v1.
 
 - Source is TypeScript, compiled at build time to one JavaScript bundle. The app does
   not ship a TypeScript compiler.

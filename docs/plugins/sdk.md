@@ -640,6 +640,10 @@ context.contributions().addSettingsEntry(
 );
 ```
 
+The host lists the entry in the NextGram settings screen under the plugin settings
+section. A tap opens the declarative screen in a host-owned settings activity, so the
+plugin needs no activity or view of its own.
+
 An entry can run an action instead of opening a declarative screen:
 
 ```java
@@ -1052,7 +1056,9 @@ No plugin may call `Activity.setContentView`, register its own activity, provide
 
 ## 17. Script SDK
 
-Status: planned. There is no QuickJS runtime, no TypeScript SDK and no CLI yet.
+Status: implemented. The QuickJS runtime, the JavaScript bridge, the TypeScript SDK
+(`@nextgram/plugin`) and the CLI (`@nextgram/cli`) ship with this tree. On-device
+runtime checks remain a release gate.
 
 Script plugins use a subset of the same model. The JavaScript types mirror the core
 snapshots and contributions, but there is no custom view API and no raw Android access.

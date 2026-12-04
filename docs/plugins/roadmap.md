@@ -33,8 +33,8 @@ that each slice is testable without a working plugin marketplace.
     `ACTION_SEND` package install and `clipboard.write` enforcement.
   - Release hardening delivered: the release build passes with R8, SDK and built-in
     classes are kept, Gson registry/revocation state survives shrinking, archive and
-    parser fuzz tests cover `.ngp`, catalog and revocation input, script packages are
-    rejected with `E_UNSUPPORTED`, developer mode is compiled out of release builds,
+    parser fuzz tests cover `.ngp`, catalog and revocation input, script packages pass
+    the same verifier and consent flow, developer mode is compiled out of release builds,
     plugin log lines are capped, and performance smoke tests cover the pure-Java hot
     paths. See [security.md](security.md) for the final verifier and revocation rules.
   - Implemented in the maximum-capability slice: TypeScript SDK and CLI, QuickJS
@@ -217,7 +217,8 @@ Acceptance:
 
 ### Phase 3 — Script runtime
 
-Status: not started.
+Status: delivered. QuickJS, the bridge, the TypeScript SDK and the CLI ship in this
+tree; on-device runtime checks remain a release gate.
 
 Deliverables:
 
@@ -237,9 +238,8 @@ Acceptance:
 - A script that exceeds memory is terminated.
 - The TypeScript types match the v1 bridge; the CLI produces a signed `.ngp`.
 
-Phase 3 is scheduled after the core code/installer/appearance release. The manifest and
-package format already reserve `kind: "script"`, so the runtime can land without a
-format break.
+Phase 3 is delivered. The manifest and package format already carried `kind: "script"`,
+so the runtime landed without a format break.
 
 ### Phase 4 — GitHub repository and distribution
 
@@ -565,15 +565,15 @@ The TypeScript CLI must:
 
 Verified on this tree:
 
-- [x] Package format v1 is frozen for code payloads; script payloads are reserved but
-      rejected by the installer in this release. Theme packages are removed and return
+- [x] Package format v1 is frozen for code and script payloads; both install through the
+      same verifier and consent flow. Theme packages are removed and return
       `E_UNSUPPORTED_KIND`.
 - [x] SDK API v1 is frozen in `dev.nextgram.plugin.v1`; the release build keeps the
       package names intact. The pre-release hard break is documented.
 - [x] Archive attacks, parser limits, duplicate keys, deep nesting and malformed
       signatures are rejected by tests.
-- [x] Script packages are rejected with `E_UNSUPPORTED`; the install screen explains
-      that the script runtime is not part of this release.
+- [x] Script packages install and run on the QuickJS runtime behind the host bridge;
+      the install screen shows the TypeScript sandbox badge.
 - [x] Critical revocations disable a plugin at startup and when a signed feed is
       applied; warning overrides stay bounded by the revoked version range.
 - [x] A failed update leaves the previous version installed and enabled.
@@ -644,13 +644,13 @@ Still requires a specific device or account:
 Decided:
 
 - DEX code plugins are trusted code and are allowed by default with an explicit
-  warning. Script plugins are the safer tier when the runtime ships.
+  warning. Script plugins are the safer tier and run sandboxed in QuickJS.
 - Theme packages are removed. Appearance is a code-plugin capability through
   `ui.appearance`; there is no separate theme tier.
 - Screen replacement is a code-plugin capability through `ui.screens`, limited to five
   host screens with protected surfaces excluded.
-- The TypeScript runtime ships in Phase 3, after the core code/installer/appearance
-  work.
+- The TypeScript runtime ships in this tree, on top of the core
+  code/installer/appearance work.
 - The SDK is published under GPL-3.0 with a plugin-linking exception, subject to legal
   review of the wording.
 - Distribution uses a GitHub repository with a signed index; GitHub is transport, not

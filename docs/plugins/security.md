@@ -90,10 +90,10 @@ QuickJS runs in the app process but has no Java/Android bindings. The only bridg
 A script can still exfiltrate data that the bridge returns. Permissions and review
 matter.
 
-The script runtime is not shipped in this release. Script packages still parse for
-preview and diagnostics, but install, enable and update are refused with
-`E_UNSUPPORTED`, and the install screen states that scripts are unsupported. This
-prevents an enabled-but-inert script plugin.
+The script runtime ships in this tree. Script packages install, enable, disable and
+update through the same signed-package flow and consent screen as code packages. The
+QuickJS context is created per plugin with a 32 MB heap and a 6 MB stack, callbacks run
+with a bounded deadline, and a plugin that exceeds a limit is interrupted and disabled.
 
 ### 4.3 Screen replacement
 

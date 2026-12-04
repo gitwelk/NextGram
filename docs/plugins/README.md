@@ -40,7 +40,8 @@ resource overrides, message/chat/admin capabilities, automation, HTTP/media/
 notifications, the internal-access artifact and the TypeScript SDK/CLI toolchain. See
 [typescript.md](typescript.md), [capabilities.md](capabilities.md),
 [declarative-ui.md](declarative-ui.md), [resources.md](resources.md),
-[automation.md](automation.md) and [internal-api.md](internal-api.md). The QuickJS runtime is compiled into the debug build and wired to the host bridge.
+[automation.md](automation.md) and [internal-api.md](internal-api.md). The QuickJS
+runtime is compiled into the app and wired to the host bridge.
 On-device runtime checks, the broad instrumentation suite and custom repositories remain
 release gates. The GitHub-based repository tooling lives in
 [distribution.md](distribution.md) and the separate `nextgram-plugins` repository.
@@ -163,8 +164,8 @@ The design is honest about this:
   providers never resolve for them. A malicious DEX plugin can still attempt reflection;
   that residual risk is documented.
 - The official catalog can mark reviewed plugins, but no badge is a guarantee.
-- Script plugins are the safer tier for untrusted authors when the runtime ships:
-  QuickJS has no Android bindings and every capability goes through the host bridge.
+- Script plugins are the safer tier for untrusted authors: QuickJS has no Android
+  bindings and every capability goes through the host bridge.
 
 See [security.md](security.md) for the full threat model.
 

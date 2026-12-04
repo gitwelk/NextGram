@@ -101,17 +101,15 @@ Compatibility:
 
 ## Not in this release
 
-- Script runtime. Script packages validate but cannot be installed, enabled or updated;
-  install, enable and update return `E_UNSUPPORTED`.
 - Theme packages, theme catalogs, previews and the theme kind.
-- Theme fonts, wallpapers, in-app icons and layout overrides.
+- Layout overrides beyond the resource catalogue.
 - Per-screen or per-chat theme isolation. The applied `.attheme` is global and also
   tints protected surfaces; it does not expose their data.
 - Media, calls, payments and secret chats inside plugin screens.
 - Custom repositories and share-to-chat.
-- Contact, media, notification and Telegram action APIs.
-- Test SDK, Gradle plugin and TypeScript CLI. The shell packaging tool and both SDK
-  modules are available.
+- Contact and Telegram action APIs.
+- Test SDK module and Gradle plugin. The shell packaging tool, the TypeScript CLI and
+  both SDK modules are available.
 
 ## Build
 
