@@ -770,14 +770,25 @@ context.require(AppearanceHost.class).setBlurStrength(strength);
 use the new value, and the main panels refresh after the next app restart. Disabling or
 uninstalling the plugin restores the default.
 
-Avatar shape is global and uses `AVATAR_SHAPE_CIRCLE`, `AVATAR_SHAPE_SQUIRCLE`,
-`AVATAR_SHAPE_ROUNDED` and `AVATAR_SHAPE_SQUARE`:
+Avatar shape is global. Corner tokens use `AVATAR_SHAPE_CIRCLE`, `AVATAR_SHAPE_SQUIRCLE`,
+`AVATAR_SHAPE_ROUNDED`, `AVATAR_SHAPE_SQUARE`, `AVATAR_SHAPE_EXTRA_SMALL`,
+`AVATAR_SHAPE_SMALL`, `AVATAR_SHAPE_MEDIUM`, `AVATAR_SHAPE_LARGE` and
+`AVATAR_SHAPE_EXTRA_LARGE`. Asymmetric and expressive shapes use
+`AVATAR_SHAPE_ARCH`, `AVATAR_SHAPE_LEAF`, `AVATAR_SHAPE_DIAMOND`,
+`AVATAR_SHAPE_PENTAGON`, `AVATAR_SHAPE_HEXAGON`, `AVATAR_SHAPE_FLOWER`,
+`AVATAR_SHAPE_COOKIE`, `AVATAR_SHAPE_CLOVER` and `AVATAR_SHAPE_BURST`.
+The TypeScript SDK exposes the same values as `AvatarShape`:
 
 ```java
 AppearanceHost host = context.require(AppearanceHost.class);
 host.setAvatarShape(AppearanceHost.AVATAR_SHAPE_SQUIRCLE);
 int current = host.avatarShape();
 host.resetAvatarShape();
+```
+
+```ts
+const shape = await context.appearance.avatarShape();
+await context.appearance.setAvatarShape(AvatarShape.Flower);
 ```
 
 `avatarShape()` returns the effective shape, including a shape set by another plugin.

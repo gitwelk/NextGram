@@ -17,6 +17,20 @@ public interface AppearanceHost extends PlatformHost {
     int AVATAR_SHAPE_SQUIRCLE = 1;
     int AVATAR_SHAPE_ROUNDED = 2;
     int AVATAR_SHAPE_SQUARE = 3;
+    int AVATAR_SHAPE_EXTRA_SMALL = 4;
+    int AVATAR_SHAPE_SMALL = 5;
+    int AVATAR_SHAPE_MEDIUM = 6;
+    int AVATAR_SHAPE_LARGE = 7;
+    int AVATAR_SHAPE_EXTRA_LARGE = 8;
+    int AVATAR_SHAPE_ARCH = 9;
+    int AVATAR_SHAPE_LEAF = 10;
+    int AVATAR_SHAPE_DIAMOND = 11;
+    int AVATAR_SHAPE_PENTAGON = 12;
+    int AVATAR_SHAPE_HEXAGON = 13;
+    int AVATAR_SHAPE_FLOWER = 14;
+    int AVATAR_SHAPE_COOKIE = 15;
+    int AVATAR_SHAPE_CLOVER = 16;
+    int AVATAR_SHAPE_BURST = 17;
 
     int blurStrength();
 

@@ -17,13 +17,19 @@ export const icons = {
   },
 } as const;
 
+export interface SettingsScreen {
+  (): UiNode;
+  onAction?(action: string, value?: unknown): void | Promise<void>;
+}
+
 export interface SettingsEntry {
   readonly id: string;
   readonly title: LocalizedText;
   readonly subtitle?: LocalizedText;
   readonly icon?: IconRef;
-  readonly screen?: () => UiNode;
+  readonly screen?: SettingsScreen;
   readonly action?: string;
+  readonly onAction?: (action: string, value?: unknown) => void | Promise<void>;
 }
 
 export interface MessageActionContext {

@@ -209,6 +209,11 @@ host.setAvatarShape(AppearanceHost.AVATAR_SHAPE_SQUIRCLE);
 host.resetAvatarShape();
 ```
 
+Available shapes cover the Material Design 3 corner scale (`EXTRA_SMALL` through
+`EXTRA_LARGE`), asymmetric `ARCH` and `LEAF`, and the expressive `DIAMOND`, `PENTAGON`,
+`HEXAGON`, `FLOWER`, `COOKIE`, `CLOVER` and `BURST` families. A shape change refreshes
+open windows immediately.
+
 ### 7.1 Palette compatibility
 
 Existing code plugins that call the semantic palette API keep working:

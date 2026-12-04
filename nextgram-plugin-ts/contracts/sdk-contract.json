@@ -130,6 +130,24 @@
         "kind": "interface",
         "members": [
           {
+            "name": "avatarShape",
+            "kind": "method",
+            "signature": "avatarShape(): Promise<AvatarShape>;",
+            "optional": false
+          },
+          {
+            "name": "setAvatarShape",
+            "kind": "method",
+            "signature": "setAvatarShape(shape: AvatarShape): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "resetAvatarShape",
+            "kind": "method",
+            "signature": "resetAvatarShape(): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "theme",
             "kind": "method",
             "signature": "theme(): AppearanceTheme;",
@@ -249,6 +267,15 @@
             "optional": false
           }
         ]
+      },
+      {
+        "name": "AvatarShape",
+        "kind": "const"
+      },
+      {
+        "name": "AvatarShape",
+        "kind": "type",
+        "type": "(typeof AvatarShape)[keyof typeof AvatarShape]"
       }
     ],
     "automation": [
@@ -827,13 +854,36 @@
           {
             "name": "screen",
             "kind": "property",
-            "type": "() => UiNode",
+            "type": "SettingsScreen",
             "optional": true
           },
           {
             "name": "action",
             "kind": "property",
             "type": "string",
+            "optional": true
+          },
+          {
+            "name": "onAction",
+            "kind": "property",
+            "type": "(action: string, value?: unknown) => void | Promise<void>",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "name": "SettingsScreen",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "",
+            "kind": "member",
+            "signature": "(): UiNode;"
+          },
+          {
+            "name": "onAction",
+            "kind": "method",
+            "signature": "onAction?(action: string, value?: unknown): void | Promise<void>;",
             "optional": true
           }
         ]
@@ -1163,6 +1213,30 @@
         ]
       },
       {
+        "name": "MessageSendFailedEvent",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "account",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "dialogId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "errorCode",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          }
+        ]
+      },
+      {
         "name": "MessageSentEvent",
         "kind": "interface",
         "members": [
@@ -1230,6 +1304,12 @@
             "name": "message_read",
             "kind": "property",
             "type": "MessageReadEvent",
+            "optional": false
+          },
+          {
+            "name": "message_send_failed",
+            "kind": "property",
+            "type": "MessageSendFailedEvent",
             "optional": false
           },
           {

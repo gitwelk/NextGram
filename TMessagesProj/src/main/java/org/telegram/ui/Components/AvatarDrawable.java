@@ -650,9 +650,7 @@ public class AvatarDrawable extends Drawable {
             }
             int avatarShape = AvatarShape.shape();
             if (avatarShape != AvatarShape.CIRCLE) {
-                float radius = AvatarShape.radiusFor(size);
-                AndroidUtilities.rectTmp.set(0, 0, size, size);
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, radius, radius, backgroundPaint);
+                AvatarShape.drawBackground(canvas, size, backgroundPaint);
             } else if (roundRadius > 0) {
                 AndroidUtilities.rectTmp.set(0, 0, size, size);
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, roundRadius, roundRadius, backgroundPaint);

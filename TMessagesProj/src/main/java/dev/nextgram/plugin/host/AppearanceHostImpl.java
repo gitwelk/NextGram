@@ -1,7 +1,9 @@
 package dev.nextgram.plugin.host;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
+import org.telegram.ui.ActionBar.ThemeBind;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -52,12 +54,18 @@ final class AppearanceHostImpl implements AppearanceHost {
     public void setAvatarShape(int shape) {
         permissions.require(Permissions.UI_APPEARANCE);
         AvatarShape.setShape(pluginId, shape);
+        refreshAvatarShape();
     }
 
     @Override
     public void resetAvatarShape() {
         permissions.require(Permissions.UI_APPEARANCE);
         AvatarShape.reset(pluginId);
+        refreshAvatarShape();
+    }
+
+    private static void refreshAvatarShape() {
+        AndroidUtilities.runOnUIThread(() -> ThemeBind.updateAll(true, null));
     }
 
     @Override

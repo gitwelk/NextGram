@@ -53,6 +53,22 @@ public class AvatarShapeTest {
     public void shapeIsClampedToKnownValues() {
         AvatarShape.setShape("test", 99);
 
-        assertEquals(AvatarShape.SQUARE, AvatarShape.shape());
+        assertEquals(AvatarShape.MAX_SHAPE, AvatarShape.shape());
+    }
+
+    @Test
+    public void pathShapeUsesZeroRadii() {
+        AvatarShape.setShape("test", AvatarShape.BURST);
+
+        assertArrayEquals(new int[]{0, 0, 0, 0},
+                AvatarShape.applyToRadii(new int[]{26, 26, 26, 26}, 52, 52, true));
+    }
+
+    @Test
+    public void archShapeUsesPathRendering() {
+        AvatarShape.setShape("test", AvatarShape.ARCH);
+
+        assertArrayEquals(new int[]{0, 0, 0, 0},
+                AvatarShape.applyToRadii(new int[]{0, 0, 0, 0}, 52, 52, true));
     }
 }

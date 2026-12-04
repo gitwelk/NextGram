@@ -1408,7 +1408,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         if (isRoundRect && useRoundRadius) {
                             try {
                                 if (canvas != null) {
-                                    if (roundRadius[0] == 0) {
+                                    if (AvatarShape.isPathShape() && isAvatarImage()) {
+                                        canvas.drawPath(AvatarShape.pathFor(roundRect.left, roundRect.top, roundRect.right, roundRect.bottom), roundPaint);
+                                    } else if (roundRadius[0] == 0) {
                                         canvas.drawRect(roundRect, roundPaint);
                                     } else {
                                         canvas.drawRoundRect(roundRect, roundRadius[0], roundRadius[0], roundPaint);
@@ -1419,12 +1421,16 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                 FileLog.e(e);
                             }
                         } else {
-                            for (int a = 0; a < roundRadius.length; a++) {
-                                radii[a * 2] = roundRadius[a];
-                                radii[a * 2 + 1] = roundRadius[a];
-                            }
                             roundPath.reset();
-                            roundPath.addRoundRect(roundRect, radii, Path.Direction.CW);
+                            if (AvatarShape.isPathShape() && isAvatarImage()) {
+                                roundPath.set(AvatarShape.pathFor(roundRect.left, roundRect.top, roundRect.right, roundRect.bottom));
+                            } else {
+                                for (int a = 0; a < roundRadius.length; a++) {
+                                    radii[a * 2] = roundRadius[a];
+                                    radii[a * 2 + 1] = roundRadius[a];
+                                }
+                                roundPath.addRoundRect(roundRect, radii, Path.Direction.CW);
+                            }
                             roundPath.close();
                             if (canvas != null) {
                                 canvas.drawPath(roundPath, roundPaint);
@@ -1518,7 +1524,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         if (isRoundRect && useRoundRadius) {
                             try {
                                 if (canvas != null) {
-                                    if (roundRadius[0] == 0) {
+                                    if (AvatarShape.isPathShape() && isAvatarImage()) {
+                                        canvas.drawPath(AvatarShape.pathFor(roundRect.left, roundRect.top, roundRect.right, roundRect.bottom), roundPaint);
+                                    } else if (roundRadius[0] == 0) {
                                         if (reactionLastFrame) {
                                             AndroidUtilities.rectTmp.set(roundRect);
                                             AndroidUtilities.rectTmp.inset(-(drawRegion.width() * ReactionLastFrame.LAST_FRAME_SCALE - drawRegion.width()) / 2f, -(drawRegion.height() * ReactionLastFrame.LAST_FRAME_SCALE - drawRegion.height()) / 2f);
@@ -1537,12 +1545,16 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                 FileLog.e(e);
                             }
                         } else {
-                            for (int a = 0; a < roundRadius.length; a++) {
-                                radii[a * 2] = roundRadius[a];
-                                radii[a * 2 + 1] = roundRadius[a];
-                            }
                             roundPath.reset();
-                            roundPath.addRoundRect(roundRect, radii, Path.Direction.CW);
+                            if (AvatarShape.isPathShape() && isAvatarImage()) {
+                                roundPath.set(AvatarShape.pathFor(roundRect.left, roundRect.top, roundRect.right, roundRect.bottom));
+                            } else {
+                                for (int a = 0; a < roundRadius.length; a++) {
+                                    radii[a * 2] = roundRadius[a];
+                                    radii[a * 2 + 1] = roundRadius[a];
+                                }
+                                roundPath.addRoundRect(roundRect, radii, Path.Direction.CW);
+                            }
                             roundPath.close();
                             if (canvas != null) {
                                 canvas.drawPath(roundPath, roundPaint);
@@ -1563,12 +1575,17 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             ((AnimatedFileDrawable) bitmapDrawable).setActualDrawRect(drawRegion.left, drawRegion.top, drawRegion.width(), drawRegion.height());
                         }
                     }
-                    if (backgroundThreadDrawHolder != null && roundRadius != null && roundRadius[0] > 0) {
+                    boolean pathShape = AvatarShape.isPathShape() && isAvatarImage();
+                    if (backgroundThreadDrawHolder != null && roundRadius != null && (roundRadius[0] > 0 || pathShape)) {
                         canvas.save();
                         Path path = backgroundThreadDrawHolder.roundPath == null ? backgroundThreadDrawHolder.roundPath = new Path() : backgroundThreadDrawHolder.roundPath;
                         path.rewind();
                         AndroidUtilities.rectTmp.set(imageX, imageY, imageX + imageW, imageY + imageH);
-                        path.addRoundRect(AndroidUtilities.rectTmp, roundRadius[0], roundRadius[2], Path.Direction.CW);
+                        if (pathShape) {
+                            path.set(AvatarShape.pathFor(imageX, imageY, imageX + imageW, imageY + imageH));
+                        } else {
+                            path.addRoundRect(AndroidUtilities.rectTmp, roundRadius[0], roundRadius[2], Path.Direction.CW);
+                        }
                         canvas.clipPath(path);
                     }
                     if (isVisible) {
@@ -1583,7 +1600,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         }
                     }
                     canvas.restore();
-                    if (backgroundThreadDrawHolder != null && roundRadius != null && roundRadius[0] > 0) {
+                    if (backgroundThreadDrawHolder != null && roundRadius != null && (roundRadius[0] > 0 || pathShape)) {
                         canvas.restore();
                     }
                 } else {
@@ -2069,11 +2086,15 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                             restore = true;
                             roundPath.rewind();
                             AndroidUtilities.rectTmp.set(imageX, imageY, imageX + imageW, imageY + imageH);
-                            for (int a = 0; a < roundRadius.length; a++) {
-                                radii[a * 2] = roundRadius[a];
-                                radii[a * 2 + 1] = roundRadius[a];
+                            if (AvatarShape.isPathShape() && isAvatarImage()) {
+                                roundPath.set(AvatarShape.pathFor(imageX, imageY, imageX + imageW, imageY + imageH));
+                            } else {
+                                for (int a = 0; a < roundRadius.length; a++) {
+                                    radii[a * 2] = roundRadius[a];
+                                    radii[a * 2 + 1] = roundRadius[a];
+                                }
+                                roundPath.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
                             }
-                            roundPath.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
                             canvas.clipPath(roundPath);
                             float s = 1f + crossfadeByScale * (1f - CubicBezierInterpolator.EASE_IN.getInterpolation(crossfadeProgress));
                             canvas.scale(s, s, getCenterX(), getCenterY());
@@ -2607,13 +2628,16 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         currentAccount = value;
     }
 
+    private boolean isAvatarImage() {
+        ImageLocation location = currentImageLocation != null ? currentImageLocation : currentMediaLocation;
+        return location != null && location.photoPeer != null;
+    }
+
     private int[] shapedRadii(int[] radii, float width, float height) {
         if (AvatarShape.shape() == AvatarShape.CIRCLE || width <= 0 || height <= 0) {
             return radii;
         }
-        ImageLocation location = currentImageLocation != null ? currentImageLocation : currentMediaLocation;
-        boolean avatar = location != null && location.photoPeer != null;
-        return AvatarShape.applyToRadii(radii, (int) width, (int) height, avatar);
+        return AvatarShape.applyToRadii(radii, (int) width, (int) height, isAvatarImage());
     }
 
     public int[] getRoundRadius() {

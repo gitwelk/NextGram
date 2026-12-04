@@ -8,9 +8,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.BuildVars;
+import org.telegram.ui.ActionBar.ThemeBind;
 
 import java.io.File;
 import java.io.IOException;
@@ -510,7 +512,12 @@ public final class PluginRuntime {
         }
         BlurIntensity.reset(pluginId);
         AvatarShape.reset(pluginId);
+        refreshAvatarShape();
         PluginScreenRuntime.onPluginUnloaded(pluginId);
+    }
+
+    private static void refreshAvatarShape() {
+        AndroidUtilities.runOnUIThread(() -> ThemeBind.updateAll(true, null));
     }
 
     public void shutdown() {
@@ -811,6 +818,7 @@ public final class PluginRuntime {
             }
             BlurIntensity.resetAll();
             AvatarShape.resetAll();
+            refreshAvatarShape();
             appearanceRuntime.onSafeModeEnabled();
         }
     }
