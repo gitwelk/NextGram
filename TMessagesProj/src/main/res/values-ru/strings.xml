@@ -282,6 +282,10 @@
     <string name="NextGramPluginsEmpty">Плагинов пока нет</string>
     <string name="NextGramPluginsEmptyInfo">Отправьте файл .ngp в чат или установите его с устройства. Плагины добавляют в NextGram новые настройки и действия.</string>
     <string name="NextGramPluginsSecurity">Безопасность</string>
+    <string name="NextGramPluginsSecurityExternalOn">Внешние плагины включены</string>
+    <string name="NextGramPluginsSecurityExternalOff">Внешние плагины выключены</string>
+    <string name="NextGramPluginsSecurityScreensOn">замена экранов разрешена</string>
+    <string name="NextGramPluginsSecurityScreensOff">замена экранов запрещена</string>
     <string name="NextGramPluginsDeveloperMode">Режим разработчика</string>
     <string name="NextGramPluginsDeveloperModeInfo">Разрешить неподписанные пакеты и установку для разработки</string>
     <string name="NextGramPluginsExternalCode">Внешние плагины</string>

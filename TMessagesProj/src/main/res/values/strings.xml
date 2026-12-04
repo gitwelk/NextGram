@@ -10885,6 +10885,10 @@
     <string name="NextGramPluginsEmpty">No plugins installed yet</string>
     <string name="NextGramPluginsEmptyInfo">Send a .ngp file in a chat or install one from your device. Plugins add new settings and actions to NextGram.</string>
     <string name="NextGramPluginsSecurity">Security</string>
+    <string name="NextGramPluginsSecurityExternalOn">External plugins on</string>
+    <string name="NextGramPluginsSecurityExternalOff">External plugins off</string>
+    <string name="NextGramPluginsSecurityScreensOn">screen replacement on</string>
+    <string name="NextGramPluginsSecurityScreensOff">screen replacement off</string>
     <string name="NextGramPluginsDeveloperMode">Developer mode</string>
     <string name="NextGramPluginsDeveloperModeInfo">Allow unsigned packages and developer installs</string>
     <string name="NextGramPluginsExternalCode">External plugins</string>

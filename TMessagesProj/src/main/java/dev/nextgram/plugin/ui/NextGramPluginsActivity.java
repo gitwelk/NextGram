@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.text.InputType;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -13,12 +11,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
-import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -42,16 +38,12 @@ import dev.nextgram.plugin.repository.RepositoryException;
 public class NextGramPluginsActivity extends UniversalFragment {
 
     private static final int ID_INSTALL = 1;
-    private static final int ID_DEVELOPER = 2;
-    private static final int ID_EXTERNAL = 3;
     private static final int ID_SAFE_MODE = 4;
     private static final int ID_REPOSITORY = 5;
     private static final int ID_CHECK_UPDATES = 6;
     private static final int ID_AUTO_UPDATE = 7;
-    private static final int ID_REPOSITORY_URL = 8;
     private static final int ID_APPEARANCE_PROVIDER = 9;
     private static final int ID_APPEARANCE_RESET = 10;
-    private static final int ID_SCREEN_OVERRIDES = 11;
     private static final int ID_SCREEN_BASE = 20;
     private static final int ID_UPDATE_BASE = 1000;
     private static final ScreenKey[] SCREEN_KEYS = {
@@ -283,34 +275,31 @@ public class NextGramPluginsActivity extends UniversalFragment {
         ));
         items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsRestartNeeded)));
 
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsSecurity)));
-        if (BuildVars.DEBUG_VERSION) {
-            items.add(UItem.asSwitchNoIcon(ID_DEVELOPER, LocaleController.getString(R.string.NextGramPluginsDeveloperMode))
-                    .setChecked(runtime.isDeveloperMode()));
-            if (runtime.isDeveloperMode()) {
-                items.add(UItem.asButton(
-                        ID_REPOSITORY_URL,
-                        R.drawable.msg_link2,
-                        LocaleController.getString(R.string.NextGramPluginRepositoryUrl)
-                ));
-                items.add(UItem.asShadow(runtime.repositoryBaseUrl()));
-            }
-        }
-        items.add(UItem.asSwitchNoIcon(ID_EXTERNAL, LocaleController.getString(R.string.NextGramPluginsExternalCode))
-                .setChecked(runtime.isExternalCodeEnabled()));
-        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
-        boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
-        items.add(UItem.asSwitchNoIcon(
-                ID_SCREEN_OVERRIDES,
-                LocaleController.getString(R.string.NextGramScreenOverridesTitle)
-        ).setChecked(screenOverrides));
-        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramScreenOverridesDescription)));
+        SecuritySummaryCell securityCell = new SecuritySummaryCell(getContext());
+        securityCell.setContent(
+                R.drawable.outline_shield_plain_24,
+                LocaleController.getString(R.string.NextGramPluginsSecurity),
+                securitySummary(runtime)
+        );
+        securityCell.setOnClickListener(v -> presentFragment(new NextGramPluginsSecurityActivity()));
+        items.add(UItem.asCustom(securityCell, LayoutHelper.WRAP_CONTENT));
         items.add(UItem.asSwitchNoIcon(ID_SAFE_MODE, LocaleController.getString(R.string.NextGramPluginsSafeMode))
                 .setChecked(runtime.isSafeMode()));
         items.add(UItem.asShadow(runtime.isSafeMode()
                 ? LocaleController.getString(R.string.NextGramPluginsSafeModeOn)
                 : LocaleController.getString(R.string.NextGramPluginsSafeModeOff)));
-        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsTrust)));
+    }
+
+    private String securitySummary(PluginRuntime runtime) {
+        String external = LocaleController.getString(runtime.isExternalCodeEnabled()
+                ? R.string.NextGramPluginsSecurityExternalOn
+                : R.string.NextGramPluginsSecurityExternalOff);
+        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+        boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
+        String screens = LocaleController.getString(screenOverrides
+                ? R.string.NextGramPluginsSecurityScreensOn
+                : R.string.NextGramPluginsSecurityScreensOff);
+        return external + " · " + screens;
     }
 
     private void fillAppearance(ArrayList<UItem> items, PluginRuntime runtime) {
@@ -431,31 +420,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
             startUpdate(updateTargets.get(item.id - ID_UPDATE_BASE));
             return;
         }
-        if (item.id == ID_DEVELOPER) {
-            runtime.setDeveloperMode(!item.checked);
-            listView.adapter.update(true);
-            return;
-        }
-        if (item.id == ID_REPOSITORY_URL) {
-            showRepositoryUrlDialog(runtime);
-            return;
-        }
-        if (item.id == ID_EXTERNAL) {
-            runtime.setExternalCodeEnabled(!item.checked);
-            if (!item.checked) {
-                AndroidUtilities.runOnUIThread(() -> showRestartDialog());
-            }
-            listView.adapter.update(true);
-            return;
-        }
-        if (item.id == ID_SCREEN_OVERRIDES) {
-            PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
-            if (screenRuntime != null) {
-                screenRuntime.setOverridesEnabled(!item.checked);
-            }
-            listView.adapter.update(true);
-            return;
-        }
         if (item.id == ID_SAFE_MODE) {
             runtime.setSafeMode(!item.checked);
             if (!item.checked) {
@@ -549,41 +513,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
             }
             showError(error.getMessage());
         }
-    }
-
-    private void showRepositoryUrlDialog(PluginRuntime runtime) {
-        Context context = getContext();
-        if (context == null) {
-            return;
-        }
-        EditTextBoldCursor input = new EditTextBoldCursor(context);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        input.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText));
-        input.setBackground(null);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setText(runtime.repositoryBaseUrl());
-        input.setSelection(input.getText().length());
-        FrameLayout frame = new FrameLayout(context);
-        int padding = AndroidUtilities.dp(24);
-        frame.setPadding(padding, AndroidUtilities.dp(8), padding, 0);
-        frame.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48));
-        org.telegram.ui.ActionBar.AlertDialog.Builder builder =
-                new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(R.string.NextGramPluginRepositoryUrl));
-        builder.setMessage(LocaleController.getString(R.string.NextGramPluginRepositoryUrlInfo));
-        builder.setView(frame);
-        builder.setPositiveButton(LocaleController.getString(R.string.Save), (dialog, which) -> {
-            runtime.setRepositoryBaseUrl(input.getText().toString());
-            refreshUpdater();
-        });
-        builder.setNeutralButton(LocaleController.getString(R.string.Reset), (dialog, which) -> {
-            runtime.setRepositoryBaseUrl(null);
-            refreshUpdater();
-        });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
     private void showError(String message) {
