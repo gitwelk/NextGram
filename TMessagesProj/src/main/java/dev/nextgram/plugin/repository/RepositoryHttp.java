@@ -11,6 +11,10 @@ import java.net.URL;
 
 final class RepositoryHttp {
 
+    interface ProgressListener {
+        void onProgress(long downloaded, long total);
+    }
+
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 20000;
     private static final int MAX_REDIRECTS = 2;
@@ -63,7 +67,8 @@ final class RepositoryHttp {
         }
     }
 
-    static long downloadTo(String url, File target, long limit) throws RepositoryException {
+    static long downloadTo(String url, File target, long limit, ProgressListener listener)
+            throws RepositoryException {
         HttpURLConnection connection = openFollowingRedirects(url, null);
         try {
             int code = responseCode(connection);
@@ -94,6 +99,9 @@ final class RepositoryHttp {
                         );
                     }
                     output.write(buffer, 0, read);
+                    if (listener != null) {
+                        listener.onProgress(total, length);
+                    }
                 }
             }
             return total;

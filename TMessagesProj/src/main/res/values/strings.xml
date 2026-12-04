@@ -10961,17 +10961,14 @@
     <string name="NextGramPluginRepositoryUrl">Repository URL</string>
     <string name="NextGramPluginRepositoryUrlInfo">Developer override for the catalog address. Leave empty for the official repository.</string>
     <string name="NextGramRepositoryTitle">Plugin repository</string>
-    <string name="NextGramRepositoryLoading">Loading repository…</string>
-    <string name="NextGramRepositoryRefresh">Refresh</string>
-    <string name="NextGramRepositoryStale">Showing the last saved index. Refresh to get the latest list.</string>
+    <string name="NextGramRepositoryStale">Showing the last saved index. Pull down to get the latest list.</string>
     <string name="NextGramRepositoryUnsigned">Unsigned index accepted in developer mode. Entries are not verified.</string>
     <string name="NextGramRepositoryNotConfigured">Repository is not configured. This build has no official index key.</string>
     <string name="NextGramRepositoryError">Repository error</string>
+    <string name="NextGramRepositoryRetryHint">Pull down to retry.</string>
     <string name="NextGramRepositoryEmpty">No plugins in the repository yet.</string>
     <string name="NextGramRepositoryNoResults">No plugins match the search.</string>
     <string name="NextGramRepositorySearch">Search by name, summary or tag</string>
-    <string name="NextGramRepositoryCategory">Category</string>
-    <string name="NextGramRepositoryAllCategories">All categories</string>
     <string name="NextGramRepositoryPluginsCount">Plugins (%1$d)</string>
     <string name="NextGramRepositoryVerified">Verified</string>
     <string name="NextGramRepositoryInstalled">Installed</string>
@@ -10982,6 +10979,7 @@
     <string name="NextGramRepositoryPermissionsNote">Permissions are shown at install after the package is downloaded.</string>
     <string name="NextGramRepositoryInstall">Download and install</string>
     <string name="NextGramRepositoryDownloading">Downloading plugin…</string>
+    <string name="NextGramRepositoryDownloadingProgress">Downloading plugin… %1$d%%</string>
     <string name="NextGramRepositoryDownloadFailed">Download failed</string>
     <string name="NextGramPluginInstallTitle">Install plugin</string>
     <string name="NextGramPluginUpdateTitle">Update plugin</string>

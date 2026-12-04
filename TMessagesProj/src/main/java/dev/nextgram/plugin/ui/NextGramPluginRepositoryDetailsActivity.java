@@ -45,6 +45,7 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
     private RepositoryIconLoader iconLoader;
     private boolean downloading;
     private boolean destroyed;
+    private RepositoryDownloadCell downloadCell;
 
     public NextGramPluginRepositoryDetailsActivity(RepositoryEntry entry, boolean verifiedIndex) {
         this.entry = entry;
@@ -148,7 +149,10 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
         items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryPermissionsNote)));
 
         if (downloading) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryDownloading)));
+            if (downloadCell == null) {
+                downloadCell = new RepositoryDownloadCell(getContext());
+            }
+            items.add(UItem.asCustom(downloadCell, LayoutHelper.WRAP_CONTENT));
             return;
         }
         items.add(UItem.asButton(
@@ -243,11 +247,13 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
             return;
         }
         downloading = true;
+        downloadCell = new RepositoryDownloadCell(getContext());
         refresh();
         final RepositoryRelease release = entry.latest();
         new Thread(() -> {
             File file = null;
             Exception failure = null;
+            final int[] lastPercent = { -1 };
             try {
                 File directory = new File(runtime.appContext().getCacheDir(), "nextgram-repository");
                 File target = new File(directory,
@@ -256,7 +262,22 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
                         release.downloadUrl(),
                         target,
                         release.size(),
-                        release.sha256()
+                        release.sha256(),
+                        (downloaded, total) -> {
+                            if (total <= 0) {
+                                return;
+                            }
+                            int percent = (int) Math.min(100, downloaded * 100 / total);
+                            if (percent == lastPercent[0]) {
+                                return;
+                            }
+                            lastPercent[0] = percent;
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (!destroyed && downloadCell != null) {
+                                    downloadCell.setProgress(percent / 100f);
+                                }
+                            });
+                        }
                 );
             } catch (Exception error) {
                 failure = error;
@@ -272,10 +293,12 @@ public class NextGramPluginRepositoryDetailsActivity extends UniversalFragment {
                     return;
                 }
                 if (failureResult != null) {
+                    downloadCell = null;
                     refresh();
                     showError(failureResult);
                     return;
                 }
+                downloadCell = null;
                 presentFragment(new NextGramPluginInstallActivity(result));
             });
         }, "ngp-repository-download").start();

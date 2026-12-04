@@ -4,8 +4,17 @@ import java.io.File;
 
 public final class RepositoryArtifactDownloader {
 
+    public interface ProgressListener {
+        void onProgress(long downloaded, long total);
+    }
+
     public File download(String url, File target, long expectedSize, String expectedSha256)
             throws RepositoryException {
+        return download(url, target, expectedSize, expectedSha256, null);
+    }
+
+    public File download(String url, File target, long expectedSize, String expectedSha256,
+                         ProgressListener listener) throws RepositoryException {
         if (!RepositoryUrls.isHttps(url)) {
             throw new RepositoryException(
                     RepositoryException.E_NETWORK,
@@ -26,7 +35,10 @@ public final class RepositoryArtifactDownloader {
             long downloaded = RepositoryHttp.downloadTo(
                     url,
                     partial,
-                    RepositoryArtifactVerifier.MAX_ARTIFACT_SIZE
+                    RepositoryArtifactVerifier.MAX_ARTIFACT_SIZE,
+                    listener != null
+                            ? (value, total) -> listener.onProgress(value, expectedSize)
+                            : null
             );
             if (downloaded != expectedSize) {
                 throw new RepositoryException(

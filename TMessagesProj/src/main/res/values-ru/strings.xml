@@ -358,17 +358,14 @@
     <string name="NextGramPluginRepositoryUrl">URL репозитория</string>
     <string name="NextGramPluginRepositoryUrlInfo">Переопределение адреса каталога для разработки. Оставьте пустым для официального репозитория.</string>
     <string name="NextGramRepositoryTitle">Репозиторий плагинов</string>
-    <string name="NextGramRepositoryLoading">Загрузка репозитория…</string>
-    <string name="NextGramRepositoryRefresh">Обновить</string>
-    <string name="NextGramRepositoryStale">Показан последний сохранённый индекс. Обновите список.</string>
+    <string name="NextGramRepositoryStale">Показан последний сохранённый индекс. Потяните вниз, чтобы получить актуальный список.</string>
     <string name="NextGramRepositoryUnsigned">Неподписанный индекс разрешён в режиме разработчика. Записи не проверены.</string>
     <string name="NextGramRepositoryNotConfigured">Репозиторий не настроен. В этой сборке нет ключа официального индекса.</string>
     <string name="NextGramRepositoryError">Ошибка репозитория</string>
+    <string name="NextGramRepositoryRetryHint">Потяните вниз, чтобы повторить.</string>
     <string name="NextGramRepositoryEmpty">В репозитории пока нет плагинов.</string>
     <string name="NextGramRepositoryNoResults">По запросу ничего не найдено.</string>
     <string name="NextGramRepositorySearch">Поиск по названию, описанию или тегам</string>
-    <string name="NextGramRepositoryCategory">Категория</string>
-    <string name="NextGramRepositoryAllCategories">Все категории</string>
     <string name="NextGramRepositoryPluginsCount">Плагины (%1$d)</string>
     <string name="NextGramRepositoryVerified">Проверен</string>
     <string name="NextGramRepositoryInstalled">Установлен</string>
@@ -379,6 +376,7 @@
     <string name="NextGramRepositoryPermissionsNote">Разрешения показываются при установке после загрузки пакета.</string>
     <string name="NextGramRepositoryInstall">Скачать и установить</string>
     <string name="NextGramRepositoryDownloading">Загрузка плагина…</string>
+    <string name="NextGramRepositoryDownloadingProgress">Загрузка плагина… %1$d%%</string>
     <string name="NextGramRepositoryDownloadFailed">Не удалось скачать</string>
     <string name="NextGramPluginInstallTitle">Установка плагина</string>
     <string name="NextGramPluginUpdateTitle">Обновление плагина</string>

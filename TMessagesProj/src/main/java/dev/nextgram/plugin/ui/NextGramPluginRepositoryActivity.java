@@ -10,10 +10,10 @@ import android.widget.FrameLayout;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.FeedRefreshLayout;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -24,7 +24,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.TreeSet;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginRuntime;
@@ -39,8 +38,7 @@ import dev.nextgram.plugin.repository.RepositoryTrust;
 
 public class NextGramPluginRepositoryActivity extends UniversalFragment {
 
-    private static final int ID_REFRESH = 1;
-    private static final int ID_CATEGORY = 2;
+    private static final int SKELETON_ROWS = 6;
 
     private final List<RepositoryEntry> visible = new ArrayList<>();
     private RepositoryIndexClient client;
@@ -55,9 +53,9 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
     private boolean verifiedIndex;
     private boolean destroyed;
     private String query = "";
-    private String category;
     private EditTextBoldCursor searchField;
     private View searchRow;
+    private FeedRefreshLayout refreshLayout;
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -75,6 +73,13 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
         client = new RepositoryIndexClient(cacheDir, RepositoryTrust.pinned());
         revocationClient = new RepositoryRevocationClient(cacheDir, RepositoryTrust.pinned());
         fragmentView = super.createView(context);
+        contentView.removeView(listView);
+        refreshLayout = new FeedRefreshLayout(context, listView, null, this::load);
+        ThemeBind.backgroundColor(refreshLayout, Theme.key_windowBackgroundGray);
+        contentView.addView(refreshLayout, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT,
+                LayoutHelper.MATCH_PARENT
+        ));
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         load();
@@ -168,6 +173,9 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
 
     private void load() {
         if (client == null) {
+            if (refreshLayout != null) {
+                refreshLayout.setRefreshing(false);
+            }
             return;
         }
         PluginRuntime runtime = PluginRuntime.peek();
@@ -185,6 +193,9 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
             unsigned = result.unsigned();
             verifiedIndex = result.hasIndex() && !result.unsigned();
             refresh();
+            if (refreshLayout != null) {
+                refreshLayout.setRefreshing(false);
+            }
             loadRevocations();
         }));
     }
@@ -216,12 +227,17 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (loading) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryLoading)));
+            for (int i = 0; i < SKELETON_ROWS; i++) {
+                items.add(UItem.asCustom(
+                        new RepositorySkeletonCell(getContext(), i, i < SKELETON_ROWS - 1),
+                        LayoutHelper.WRAP_CONTENT
+                ));
+            }
             return;
         }
         if (index == null) {
             items.add(UItem.asShadow(errorMessage(error)));
-            items.add(UItem.asButton(ID_REFRESH, LocaleController.getString(R.string.NextGramRepositoryRefresh)));
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryRetryHint)));
             return;
         }
 
@@ -241,14 +257,6 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
         if (searchRow != null) {
             items.add(UItem.asCustomShadow(searchRow, LayoutHelper.WRAP_CONTENT));
         }
-        items.add(UItem.asSettingsCell(
-                ID_CATEGORY,
-                LocaleController.getString(R.string.NextGramRepositoryCategory),
-                category != null
-                        ? category
-                        : LocaleController.getString(R.string.NextGramRepositoryAllCategories)
-        ));
-        items.add(UItem.asButton(ID_REFRESH, LocaleController.getString(R.string.NextGramRepositoryRefresh)));
 
         visible.clear();
         collectVisible();
@@ -283,9 +291,6 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
     private void collectVisible() {
         String needle = query.trim().toLowerCase(Locale.ROOT);
         for (RepositoryEntry entry : index.entries()) {
-            if (category != null && !category.equals(entry.category())) {
-                continue;
-            }
             if (!needle.isEmpty() && !matches(entry, needle)) {
                 continue;
             }
@@ -310,41 +315,11 @@ public class NextGramPluginRepositoryActivity extends UniversalFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == ID_REFRESH) {
-            load();
-            return;
-        }
-        if (item.id == ID_CATEGORY) {
-            showCategoryDialog();
-        }
     }
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
-    }
-
-    private void showCategoryDialog() {
-        if (index == null) {
-            return;
-        }
-        TreeSet<String> categories = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        for (RepositoryEntry entry : index.entries()) {
-            categories.add(entry.category());
-        }
-        List<String> values = new ArrayList<>(categories);
-        CharSequence[] options = new CharSequence[values.size() + 1];
-        options[0] = LocaleController.getString(R.string.NextGramRepositoryAllCategories);
-        for (int i = 0; i < values.size(); i++) {
-            options[i + 1] = values.get(i);
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(R.string.NextGramRepositoryCategory));
-        builder.setItems(options, (dialog, which) -> {
-            category = which == 0 ? null : values.get(which - 1);
-            refresh();
-        });
-        showDialog(builder.create());
     }
 
     private String errorMessage(RepositoryException exception) {
