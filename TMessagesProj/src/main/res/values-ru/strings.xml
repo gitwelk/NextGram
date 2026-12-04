@@ -275,7 +275,7 @@
     <string name="NextGramPluginsNotLoaded">Перезапустите NextGram, чтобы загрузить плагин и открыть его настройки.</string>
     <string name="NextGramPluginsKind">Тип</string>
     <string name="NextGramPluginsSummary">%1$d установлено · %2$d включено</string>
-    <string name="NextGramPluginsInfo">Расширения на Java и Kotlin</string>
+    <string name="NextGramPluginsInfo">Плагины на TS и Java</string>
     <string name="NextGramPluginsInstalled">Установленные</string>
     <string name="NextGramPluginSettingsSection">Настройки плагинов</string>
     <string name="NextGramPluginsInstallFromFile">Установить из файла</string>

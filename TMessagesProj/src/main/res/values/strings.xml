@@ -10878,7 +10878,7 @@
     <string name="NextGramPluginsNotLoaded">Restart NextGram to load this plugin and open its settings.</string>
     <string name="NextGramPluginsKind">Kind</string>
     <string name="NextGramPluginsSummary">%1$d installed · %2$d enabled</string>
-    <string name="NextGramPluginsInfo">Java and Kotlin extensions</string>
+    <string name="NextGramPluginsInfo">TS and Java plugins</string>
     <string name="NextGramPluginsInstalled">Installed</string>
     <string name="NextGramPluginSettingsSection">Plugin settings</string>
     <string name="NextGramPluginsInstallFromFile">Install from file</string>
