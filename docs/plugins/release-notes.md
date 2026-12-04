@@ -23,7 +23,7 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
 - `internal.access` and the unstable typed facade for trusted Java and hybrid packages.
 - Install consent and the plugin manager show the new kinds, risks, automation and
   internal-access switches and the global reset actions.
-- Signed `.ngp` packages for Kotlin/Java code plugins, TypeScript plugins and hybrid
+- Signed `.ngp` packages for Java code plugins, TypeScript plugins and hybrid
   packages. The same package verifier, signature rules and limits apply to every kind.
 - Code-plugin appearance through `ui.appearance`: `AppearanceTheme` with `LIGHT`,
   `DARK` and `AMOLED` bases, the semantic `AppearancePalette` tokens, raw upstream
