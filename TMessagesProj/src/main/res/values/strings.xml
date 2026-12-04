@@ -10930,7 +10930,9 @@
     <string name="NextGramPluginsEnabled">Enabled</string>
     <string name="NextGramPluginsDisabled">Disabled</string>
     <string name="NextGramPluginsPendingRestart">Restart NextGram to apply</string>
+    <string name="NextGramPluginsPendingRestartShort">Restart needed</string>
     <string name="NextGramPluginsVersion">Version %1$s</string>
+    <string name="NextGramPluginsVersionCompact">v%1$s</string>
     <string name="NextGramPluginsInstalledOn">Installed</string>
     <string name="NextGramPluginsSize">Package size</string>
     <string name="NextGramPluginsFingerprint">Signing key</string>

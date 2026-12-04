@@ -42,7 +42,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private static final int ID_REPOSITORY = 5;
     private static final int ID_CHECK_UPDATES = 6;
     private static final int ID_AUTO_UPDATE = 7;
-    private static final int ID_APPEARANCE_PROVIDER = 9;
     private static final int ID_APPEARANCE_RESET = 10;
     private static final int ID_SCREEN_BASE = 20;
     private static final int ID_UPDATE_BASE = 1000;
@@ -130,7 +129,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
 
         PluginHeaderView header = new PluginHeaderView(context, true);
         header.setStatic(
-                LocaleController.getString(R.string.NextGramPluginsTitle),
+                LocaleController.getString(R.string.NextGramTitle),
                 LocaleController.formatString(R.string.NextGramPluginsSummary, installed, enabled),
                 R.drawable.settings_nextgram
         );
@@ -143,7 +142,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsUpdates)));
         items.add(UItem.asButton(
                 ID_CHECK_UPDATES,
-                R.drawable.msg_search,
+                R.drawable.msg_retry,
                 LocaleController.getString(R.string.NextGramPluginCheckUpdates)
         ));
         items.add(UItem.asSwitchNoIcon(
@@ -208,7 +207,11 @@ public class NextGramPluginsActivity extends UniversalFragment {
 
         int criticalRevocations = 0;
         int warningRevocations = 0;
+        boolean needsRestart = false;
         for (InstalledPlugin installedPlugin : runtime.installedPlugins()) {
+            if (installedPlugin.pendingRestart()) {
+                needsRestart = true;
+            }
             PluginRevocationStatus status = runtime.revocationStatus(installedPlugin.id());
             if (status == null) {
                 continue;
@@ -234,6 +237,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         if (updatesManager != null) {
             fillUpdates(items);
         }
+        ensureSectionGap(items);
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsInstalled)));
         List<InstalledPlugin> plugins = runtime.installedPlugins();
@@ -259,9 +263,14 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
             }
         }
+        ensureSectionGap(items);
 
         fillAppearance(items, runtime);
-        fillScreens(items, runtime);
+        ensureSectionGap(items);
+
+        if (fillScreens(items, runtime)) {
+            ensureSectionGap(items);
+        }
 
         items.add(UItem.asButton(
                 ID_REPOSITORY,
@@ -273,14 +282,19 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 R.drawable.msg_add,
                 LocaleController.getString(R.string.NextGramPluginsInstallFromFile)
         ));
-        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsRestartNeeded)));
+        if (needsRestart) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsRestartNeeded)));
+        } else {
+            ensureSectionGap(items);
+        }
 
-        SecuritySummaryCell securityCell = new SecuritySummaryCell(getContext());
+        PluginSummaryCell securityCell = new PluginSummaryCell(getContext());
         securityCell.setContent(
                 R.drawable.outline_shield_plain_24,
                 LocaleController.getString(R.string.NextGramPluginsSecurity),
                 securitySummary(runtime)
         );
+        securityCell.setChevronVisible(true);
         securityCell.setOnClickListener(v -> presentFragment(new NextGramPluginsSecurityActivity()));
         items.add(UItem.asCustom(securityCell, LayoutHelper.WRAP_CONTENT));
         items.add(UItem.asSwitchNoIcon(ID_SAFE_MODE, LocaleController.getString(R.string.NextGramPluginsSafeMode))
@@ -288,6 +302,12 @@ public class NextGramPluginsActivity extends UniversalFragment {
         items.add(UItem.asShadow(runtime.isSafeMode()
                 ? LocaleController.getString(R.string.NextGramPluginsSafeModeOn)
                 : LocaleController.getString(R.string.NextGramPluginsSafeModeOff)));
+    }
+
+    private static void ensureSectionGap(ArrayList<UItem> items) {
+        if (!items.isEmpty() && !UniversalAdapter.isShadow(items.get(items.size() - 1).viewType)) {
+            items.add(UItem.asShadow(null));
+        }
     }
 
     private String securitySummary(PluginRuntime runtime) {
@@ -311,11 +331,17 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 : activeId != null
                 ? activeId
                 : LocaleController.getString(R.string.NextGramAppearanceStock);
-        items.add(UItem.asSettingsCell(
-                ID_APPEARANCE_PROVIDER,
+        PluginSummaryCell providerCell = new PluginSummaryCell(getContext());
+        providerCell.setContent(
+                R.drawable.msg_palette,
                 LocaleController.getString(R.string.NextGramAppearanceProvider),
                 providerName
-        ));
+        );
+        providerCell.setChevronVisible(activeId != null);
+        if (activeId != null) {
+            providerCell.setOnClickListener(v -> presentFragment(new NextGramPluginDetailsActivity(activeId)));
+        }
+        items.add(UItem.asCustom(providerCell, LayoutHelper.WRAP_CONTENT));
         UItem reset = UItem.asButton(
                 ID_APPEARANCE_RESET,
                 R.drawable.msg_reset,
@@ -326,10 +352,9 @@ public class NextGramPluginsActivity extends UniversalFragment {
         items.add(reset);
     }
 
-    private void fillScreens(ArrayList<UItem> items, PluginRuntime runtime) {
+    private boolean fillScreens(ArrayList<UItem> items, PluginRuntime runtime) {
         PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramScreensTitle)));
-        int shown = 0;
+        ArrayList<UItem> rows = new ArrayList<>();
         for (int index = 0; index < SCREEN_KEYS.length; index++) {
             String ownerId = screenRuntime != null
                     ? screenRuntime.ownerOf(SCREEN_KEYS[index])
@@ -339,16 +364,18 @@ public class NextGramPluginsActivity extends UniversalFragment {
             }
             InstalledPlugin owner = runtime.registry().get(ownerId);
             String name = owner != null ? owner.name() : ownerId;
-            items.add(UItem.asSettingsCell(
+            rows.add(UItem.asSettingsCell(
                     ID_SCREEN_BASE + index,
                     screenName(SCREEN_KEYS[index]),
                     name
             ));
-            shown++;
         }
-        if (shown == 0) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramScreensStock)));
+        if (rows.isEmpty()) {
+            return false;
         }
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramScreensTitle)));
+        items.addAll(rows);
+        return true;
     }
 
     private static String screenName(ScreenKey key) {
@@ -397,13 +424,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
             runtime.appearanceRuntime().reset();
             Toast.makeText(getContext(), R.string.NextGramAppearanceResetDone, Toast.LENGTH_SHORT).show();
             refreshUpdater();
-            return;
-        }
-        if (item.id == ID_APPEARANCE_PROVIDER) {
-            String activeId = runtime.appearanceRuntime().activePluginId();
-            if (activeId != null) {
-                presentFragment(new NextGramPluginDetailsActivity(activeId));
-            }
             return;
         }
         if (item.id >= ID_SCREEN_BASE && item.id < ID_SCREEN_BASE + SCREEN_KEYS.length) {

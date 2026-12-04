@@ -61,7 +61,7 @@ public class PluginCell extends FrameLayout {
         ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText2);
         addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP,
-                LocaleController.isRTL ? 72 : 79, 34, LocaleController.isRTL ? 79 : 72, 0));
+                LocaleController.isRTL ? 64 : 79, 34, LocaleController.isRTL ? 79 : 64, 0));
 
         switchView = new Switch(context);
         switchView.setColors(
@@ -98,7 +98,8 @@ public class PluginCell extends FrameLayout {
                 ? runtime.revocationStatus(plugin.id())
                 : null;
         boolean criticalRevocation = revocation != null && revocation.critical();
-        String subtitle = LocaleController.formatString(R.string.NextGramPluginsVersion, plugin.version());
+        String compactVersion = LocaleController.formatString(R.string.NextGramPluginsVersionCompact, plugin.version());
+        String subtitle = compactVersion;
         if (!TextUtils.isEmpty(plugin.author())) {
             subtitle += " · " + plugin.author();
         }
@@ -106,10 +107,10 @@ public class PluginCell extends FrameLayout {
             subtitle = LocaleController.getString(R.string.NextGramPluginsBuiltIn);
             ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText2);
         } else if (criticalRevocation) {
-            subtitle += " · " + LocaleController.getString(R.string.NextGramPluginRevokedShort);
+            subtitle = compactVersion + " · " + LocaleController.getString(R.string.NextGramPluginRevokedShort);
             ThemeBind.textColor(subtitleView, Theme.key_text_RedRegular);
         } else if (plugin.pendingRestart()) {
-            subtitle += " · " + LocaleController.getString(R.string.NextGramPluginsPendingRestart);
+            subtitle = compactVersion + " · " + LocaleController.getString(R.string.NextGramPluginsPendingRestartShort);
             ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteBlueText4);
         } else {
             ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText2);

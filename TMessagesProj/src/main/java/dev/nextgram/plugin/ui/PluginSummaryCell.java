@@ -11,22 +11,25 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
 
-public class SecuritySummaryCell extends LinearLayout {
+public class PluginSummaryCell extends LinearLayout {
 
     private final ImageView iconView;
     private final TextView titleView;
     private final TextView summaryView;
+    private final ImageView chevronView;
 
-    public SecuritySummaryCell(Context context) {
+    public PluginSummaryCell(Context context) {
         super(context);
         setOrientation(HORIZONTAL);
         setBackground(Theme.getSelectorDrawable(false));
         setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12));
+        setMinimumHeight(AndroidUtilities.dp(60));
+        setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10));
 
         iconView = new ImageView(context);
         iconView.setScaleType(ImageView.ScaleType.CENTER);
@@ -40,7 +43,7 @@ public class SecuritySummaryCell extends LinearLayout {
         textLayout.setOrientation(VERTICAL);
         addView(textLayout, LayoutHelper.createLinear(
                 0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL,
-                LocaleController.isRTL ? 21 : 14, 0, LocaleController.isRTL ? 14 : 21, 0
+                LocaleController.isRTL ? 14 : 14, 0, LocaleController.isRTL ? 14 : 14, 0
         ));
 
         titleView = new TextView(context);
@@ -60,11 +63,26 @@ public class SecuritySummaryCell extends LinearLayout {
         textLayout.addView(summaryView, LayoutHelper.createLinear(
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0
         ));
+
+        chevronView = new ImageView(context);
+        chevronView.setImageResource(R.drawable.msg_arrowright);
+        chevronView.setScaleType(ImageView.ScaleType.CENTER);
+        chevronView.setScaleX(LocaleController.isRTL ? -1f : 1f);
+        ThemeBind.colorFilter(chevronView, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.SRC_IN);
+        chevronView.setVisibility(GONE);
+        addView(chevronView, LayoutHelper.createLinear(
+                24, 24, Gravity.CENTER_VERTICAL,
+                LocaleController.isRTL ? 14 : 0, 0, LocaleController.isRTL ? 0 : 14, 0
+        ));
     }
 
     public void setContent(int iconRes, CharSequence title, CharSequence summary) {
         iconView.setImageResource(iconRes);
         titleView.setText(title);
         summaryView.setText(summary);
+    }
+
+    public void setChevronVisible(boolean visible) {
+        chevronView.setVisibility(visible ? VISIBLE : GONE);
     }
 }

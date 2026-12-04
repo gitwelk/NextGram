@@ -327,7 +327,9 @@
     <string name="NextGramPluginsEnabled">Включён</string>
     <string name="NextGramPluginsDisabled">Отключён</string>
     <string name="NextGramPluginsPendingRestart">Перезапустите NextGram</string>
+    <string name="NextGramPluginsPendingRestartShort">Нужен перезапуск</string>
     <string name="NextGramPluginsVersion">Версия %1$s</string>
+    <string name="NextGramPluginsVersionCompact">v%1$s</string>
     <string name="NextGramPluginsInstalledOn">Установлен</string>
     <string name="NextGramPluginsSize">Размер пакета</string>
     <string name="NextGramPluginsFingerprint">Ключ подписи</string>

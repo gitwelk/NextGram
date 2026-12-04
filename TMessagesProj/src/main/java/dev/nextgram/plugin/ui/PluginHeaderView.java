@@ -79,7 +79,7 @@ public class PluginHeaderView extends FrameLayout {
     }
 
     public void setStatic(String title, CharSequence subtitle, int iconResId) {
-        avatar.setStaticIcon(iconResId);
+        avatar.setStaticIcon(iconResId, Theme.key_windowBackgroundWhiteBlackText);
         titleView.setText(title);
         subtitleView.setText(subtitle);
     }

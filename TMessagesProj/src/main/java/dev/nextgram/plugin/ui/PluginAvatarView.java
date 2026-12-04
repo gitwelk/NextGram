@@ -3,14 +3,18 @@ package dev.nextgram.plugin.ui;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -21,6 +25,7 @@ public class PluginAvatarView extends FrameLayout {
     };
 
     private final BackupImageView imageView;
+    private final ImageView staticView;
     private final TextView letterView;
     private final int sizeDp;
     private String currentKey;
@@ -35,6 +40,11 @@ public class PluginAvatarView extends FrameLayout {
         imageView.setAspectFit(false);
         imageView.setVisibility(INVISIBLE);
         addView(imageView, LayoutHelper.createFrame(sizeDp, sizeDp));
+
+        staticView = new ImageView(context);
+        staticView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        staticView.setVisibility(GONE);
+        addView(staticView, LayoutHelper.createFrame(sizeDp, sizeDp));
 
         letterView = new TextView(context);
         letterView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp / 2.5f);
@@ -55,9 +65,15 @@ public class PluginAvatarView extends FrameLayout {
     }
 
     public void setStaticIcon(int resId) {
-        currentKey = "res:" + resId;
-        imageView.setImageResource(resId);
-        imageView.setVisibility(VISIBLE);
+        setStaticIcon(resId, Theme.key_windowBackgroundWhiteGrayIcon);
+    }
+
+    public void setStaticIcon(int resId, int colorKey) {
+        currentKey = "res:" + resId + ":" + colorKey;
+        staticView.setImageResource(resId);
+        ThemeBind.colorFilter(staticView, colorKey, PorterDuff.Mode.SRC_IN);
+        staticView.setVisibility(VISIBLE);
+        imageView.setVisibility(INVISIBLE);
         letterView.setVisibility(GONE);
         setBackground(null);
     }
@@ -86,6 +102,7 @@ public class PluginAvatarView extends FrameLayout {
 
     private void apply(String pluginId, String name, Bitmap bitmap) {
         if (bitmap != null) {
+            staticView.setVisibility(GONE);
             imageView.setImageBitmap(bitmap);
             imageView.setVisibility(VISIBLE);
             letterView.setVisibility(GONE);
@@ -95,6 +112,7 @@ public class PluginAvatarView extends FrameLayout {
     }
 
     private void applyInitial(String name, int accentColor) {
+        staticView.setVisibility(GONE);
         imageView.clearImage();
         imageView.setVisibility(INVISIBLE);
         letterView.setVisibility(VISIBLE);
