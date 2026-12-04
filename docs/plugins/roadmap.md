@@ -37,11 +37,15 @@ that each slice is testable without a working plugin marketplace.
     rejected with `E_UNSUPPORTED`, developer mode is compiled out of release builds,
     plugin log lines are capped, and performance smoke tests cover the pure-Java hot
     paths. See [security.md](security.md) for the final verifier and revocation rules.
-  - Not implemented yet: `nextgram-plugin-sdk-test`, the Gradle plugin and TypeScript
-    CLI, script runtime, custom repositories, remaining host APIs (contacts, media,
-    notifications, Telegram actions, send/edit/delete), per-screen theme isolation,
-    media/calls in a replaced chat, more slots and screens, and the broad
-    instrumentation suite. A focused on-device package test exists.
+  - Implemented in the maximum-capability slice: TypeScript SDK and CLI, QuickJS
+    runtime and bridge, hybrid native modules, declarative UI and Canvas, the expanded
+    screen/slot catalogue, resource overrides, message send/edit/delete/forward/react,
+    member and chat-admin APIs, automation, HTTP/media/notifications, the internal
+    facade, consent and manager switches, schema and documentation.
+  - Not implemented yet: the test SDK module, custom repositories, per-screen theme
+    isolation, media/calls inside a replaced chat, WorkManager-backed automation while
+    the process is dead, and the broad instrumentation suite. A focused on-device
+    package test exists.
   - Verified on this tree: `:TMessagesProj_App:assembleDebug`,
     `:TMessagesProj:testDebugUnitTest --tests 'dev.nextgram.plugin.*'`,
     `:nextgram-plugin-sdk-android:assembleDebug` and
@@ -72,8 +76,9 @@ and avoids adding API surface that the host cannot enforce.
    `nextgram-plugin-sdk-android`, screen/slot registries, the `BaseFragment` and
    `MainTabsActivity` seams, contexts, slots, `openScreen` and the kill switch.
    Follow-ups: per-screen theme isolation, chat media/calls, more screens and slots.
-5. **Script runtime.** QuickJS behind `ScriptRuntime`, TypeScript SDK/CLI, sandbox
-   limits and a TypeScript sample.
+5. **Script runtime.** Delivered: QuickJS behind the script adapter, TypeScript SDK
+   and CLI, sandbox limits, templates and examples. On-device runtime checks remain a
+   release gate.
 6. **GitHub repository and updates.** Repository scaffold, signed index, publishing
    workflow, Repository screen, install, update checks, permission diff and revocation
    are delivered. Custom repositories and share-to-chat remain. Follow

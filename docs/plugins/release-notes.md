@@ -5,8 +5,26 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
 
 ## Features
 
-- Signed `.ngp` packages for Kotlin/Java code plugins and future scripts. The same
-  package verifier, signature rules and limits apply to every kind.
+- Maximum-capability v1 slice: TypeScript is the primary plugin language with a QuickJS
+  runtime, a JavaScript bridge and live enable/disable; `java`/`code` and `hybrid`
+  packages keep trusted native access.
+- TypeScript SDK and CLI (`@nextgram/plugin`, `@nextgram/cli`) with templates and
+  examples for screens, slots, admin, automation and resources.
+- Declarative UI trees, Canvas display lists, 23 node types, 14 screen keys and 13 slot
+  keys with host-owned accessibility, RTL, density, font scale and lifecycle.
+- Resource overrides for fonts, sounds, wallpaper, icons, allowlisted strings, haptics,
+  motion and chrome colors, with an atomic provider stack and reset.
+- Message send, edit, delete, forward, reaction, typing, draft and mark-read; chat
+  members, join/leave, group/channel creation and the full chat-admin surface.
+- Automation rules with message/member/schedule triggers, bounded wildcard filters,
+  actions, rate limits, audit, flood-wait handling and destructive confirmation.
+- HTTPS-only HTTP client, media picker and sending, notification list/cancel/update,
+  and outgoing/notification interceptors.
+- `internal.access` and the unstable typed facade for trusted Java and hybrid packages.
+- Install consent and the plugin manager show the new kinds, risks, automation and
+  internal-access switches and the global reset actions.
+- Signed `.ngp` packages for Kotlin/Java code plugins, TypeScript plugins and hybrid
+  packages. The same package verifier, signature rules and limits apply to every kind.
 - Code-plugin appearance through `ui.appearance`: `AppearanceTheme` with `LIGHT`,
   `DARK` and `AMOLED` bases, the semantic `AppearancePalette` tokens, raw upstream
   `Theme.key_*` colors and plugin-scoped custom colors. Apply, reset, persistence,

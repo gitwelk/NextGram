@@ -103,10 +103,13 @@ tools, translators or themes as features, the boundary is wrong.
 | Kind | Payload | Code | Trust |
 | --- | --- | --- | --- |
 | `code` | `android/dex/classes.dex` | Kotlin/Java, DEX | Trusted code, signed, not sandboxed |
-| `script` | `script/main.js` | TypeScript/JavaScript | Sandboxed QuickJS context |
+| `ts` (`script`) | `script/main.js` | TypeScript/JavaScript | Sandboxed QuickJS context |
+| `hybrid` | both payloads | TypeScript primary, Java native module | QuickJS plus trusted DEX module |
 
 Each package has exactly one payload. A code plugin can apply a theme through the
-appearance API; a script cannot create views or replace screens. Theme packages and the
+appearance API; a code plugin may also create raw views. TypeScript plugins use the
+declarative tree and Canvas and cannot create framework views directly. Hybrid packages
+combine a TypeScript entry point with an explicit Java native module. Theme packages and the
 removed theme payload no longer exist.
 
 ### 4.2 Origin

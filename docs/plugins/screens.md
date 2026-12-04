@@ -1,12 +1,14 @@
 # Screen Replacement and Slots
 
-Code plugins can replace the content of the five main Telegram screens with a normal
-`android.view.View`. The host keeps ownership of the stock fragment, navigation,
-lifecycle, insets, back handling, permissions and protected surfaces. A plugin view is
-an overlay, not a plugin-owned `BaseFragment`.
+Plugins can replace a catalogued Telegram screen with a normal `android.view.View`
+(Java/hybrid) or a declarative tree (all kinds). The host keeps ownership of the stock
+fragment, navigation, lifecycle, insets, back handling, permissions and protected
+surfaces. A plugin view is an overlay, not a plugin-owned `BaseFragment`.
 
-Status: **delivered for code plugins on Android**. Script plugins, desktop screens and
-plugin-owned Android components are not part of this milestone.
+Status: the SDK catalogue contains 14 screen keys and 13 slot keys. This host build
+wires seams for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION`; the
+remaining keys are registered and validated but resolve to stock until their upstream
+seam is added. TypeScript plugins use the same keys through `ctx.screens`.
 
 ## 1. Module and imports
 
@@ -105,15 +107,23 @@ public final class ScreenKey {
     public static final ScreenKey SETTINGS;
     public static final ScreenKey PROFILE;
     public static final ScreenKey MAIN_NAVIGATION;
+    public static final ScreenKey CONTACTS;
+    public static final ScreenKey CHAT_TOPICS;
+    public static final ScreenKey CHAT_EDIT;
+    public static final ScreenKey CHAT_MEMBERS;
+    public static final ScreenKey INVITE_LINKS;
+    public static final ScreenKey GROUP_CREATE;
+    public static final ScreenKey CHANNEL_CREATE;
+    public static final ScreenKey THEME;
+    public static final ScreenKey DATA;
 
+    public static ScreenKey of(String id);
     public String id();
 }
 ```
 
-The set is exactly these five values. `ScreenKey` has no public constructor. There is no
-drawer key: this Telegram tree has no classic drawer. `DrawerLayoutContainer` is a layout
-wrapper, and the fifth surface is the glass tab bar in `MainTabsActivity`. If a drawer is
-reintroduced upstream, a `DRAWER` key can be added as an additive API change.
+The set is exactly these 14 values. `ScreenKey.of` accepts only catalogued,
+non-protected ids. There is no drawer key: this Telegram tree has no classic drawer.
 
 | Key | Stock host | Area covered | Replacement permission | Slot |
 | --- | --- | --- | --- | --- |
@@ -121,9 +131,23 @@ reintroduced upstream, a `DRAWER` key can be added as an additive API change.
 | `CHAT` | `ChatActivity` | Content root | `ui.screens` | none |
 | `SETTINGS` | `SettingsActivity` | Content root | `ui.screens` | `SETTINGS_HEADER`, `ui.settings` |
 | `PROFILE` | `ProfileActivity` / `ProfileActivity2` | Content root | `ui.screens` | none |
-| `MAIN_NAVIGATION` | `MainTabsActivity` tab bar | Bottom tab area only | `ui.screens` | none |
+| `MAIN_NAVIGATION` | `MainTabsActivity` tab bar | Bottom tab area only | `ui.screens` | `MAIN_NAVIGATION_START`, `MAIN_NAVIGATION_END` |
+| `CONTACTS` | contacts list | Content root | `ui.screens` | none |
+| `CHAT_TOPICS` | topic list | Content root | `ui.screens` | none |
+| `CHAT_EDIT` | chat edit | Content root | `ui.screens` | none |
+| `CHAT_MEMBERS` | member list | Content root | `ui.screens` | none |
+| `INVITE_LINKS` | invite links | Content root | `ui.screens` | none |
+| `GROUP_CREATE` | group creation | Content root | `ui.screens` | none |
+| `CHANNEL_CREATE` | channel creation | Content root | `ui.screens` | none |
+| `THEME` | theme settings | Content root | `ui.screens` | none |
+| `DATA` | data settings | Content root | `ui.screens` | none |
 
-Only `CHAT_LIST_HEADER` and `SETTINGS_HEADER` slots exist in this milestone.
+Slot catalogue: `CHAT_LIST_HEADER`, `CHAT_LIST_FOOTER`, `SETTINGS_HEADER`,
+`SETTINGS_FOOTER`, `CHAT_HEADER`, `CHAT_COMPOSER`, `PROFILE_HEADER`,
+`MAIN_NAVIGATION_START`, `MAIN_NAVIGATION_END`, `MESSAGE_BUBBLE_HEADER`,
+`MESSAGE_BUBBLE_FOOTER`, `CHAT_LIST_ITEM_BADGE`, `NOTIFICATION_FOOTER`. This host build
+renders the chat-list and settings header slots; the other slot keys are part of the
+stable catalogue and become visible when their seam is enabled.
 
 ## 5. Screen contract
 

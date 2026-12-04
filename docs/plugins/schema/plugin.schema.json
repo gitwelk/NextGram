@@ -44,7 +44,8 @@
       "minimum": 1
     },
     "kind": {
-      "enum": ["code", "script"]
+      "enum": ["code", "script", "java", "ts", "hybrid"],
+      "description": "code/java: DEX; script/ts: JavaScript; hybrid: both with script as the primary entry point."
     },
     "api": {
       "const": 1
@@ -222,6 +223,23 @@
     },
     "script": {
       "const": "script/main.js"
+    },
+    "nativeMethods": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
+      }
+    },
+    "resources": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 8,
+      "items": {
+        "enum": ["font", "sound", "wallpaper", "icon", "strings", "haptics", "motion", "chrome"]
+      }
     }
   },
   "allOf": [
@@ -251,15 +269,89 @@
       "if": {
         "properties": {
           "kind": {
+            "const": "java"
+          }
+        },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["entrypoints"],
+        "properties": {
+          "script": false,
+          "platforms": {
+            "type": "array",
+            "items": {
+              "enum": ["android", "desktop"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
             "const": "script"
           }
         },
         "required": ["kind"]
       },
       "then": {
-        "required": ["script"],
+        "required": ["script", "minHost"],
         "properties": {
           "entrypoints": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ts"
+          }
+        },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["script", "minHost"],
+        "properties": {
+          "entrypoints": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "hybrid"
+          }
+        },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["script", "entrypoints", "minHost"],
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "contains": {
+              "const": "android"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": ["hybrid", "script", "ts"]
+          }
+        },
+        "required": ["kind"]
+      },
+      "else": {
+        "properties": {
+          "nativeMethods": false
         }
       }
     },
@@ -336,11 +428,20 @@
         "ui.composer",
         "ui.screens",
         "ui.custom_screens",
+        "ui.resources",
+        "ui.strings",
         "messages.read",
         "messages.send",
         "messages.modify",
         "messages.background",
+        "messages.react",
+        "messages.automation",
         "chats.read",
+        "chats.members.read",
+        "chats.create",
+        "chats.join",
+        "chats.admin",
+        "internal.access",
         "users.read",
         "contacts.read",
         "media.read",

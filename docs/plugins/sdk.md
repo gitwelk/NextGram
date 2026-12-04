@@ -7,35 +7,29 @@ change, not a reflection trick.
 
 ## 0. Implementation status
 
-This document describes the target v1 API. Only the subset below exists in the current
-tree; everything else is a design target and must not be treated as callable.
+This document describes the shipped v1 API. The maximum-capability slice is present in
+the tree:
 
-Available now:
-
-- lifecycle callbacks, plugin info, host info, storage, preferences, scheduler, logger,
-  permissions, declarative settings, message actions, chat toolbar actions;
-- `contributions()`, `events()`, `interceptors()` and `services()` with the limitations
-  listed below;
-- `accounts()`, `chats()` and `messages()` read-only, with explicit account ids;
-- snapshots for accounts, messages and dialogs;
-- outgoing text interceptor, wired through `SendMessagesHelper`;
-- host UI helpers: toast, dialog, confirm, clipboard;
-- `require(AppearanceHost.class)` for blur strength, avatar shape, code themes and
-  plugin-scoped custom colors;
-- `require(AndroidHost.class)` for screen replacement, slots and plugin-owned screens
-  from `nextgram-plugin-sdk-android`.
-
-Target only:
-
-- `contacts()`, `media()`, `notifications()` and `telegram()`;
-- message send, edit and delete through the core `Messages` API;
-- account switching;
-- script SDK and test kit;
-- services with host-defined default providers.
+- lifecycle callbacks, plugin info, host info, storage, scheduler, logger, permissions,
+  declarative settings, message actions, chat toolbar actions and services;
+- `accounts()`, `chats()` and `messages()` with read, send, edit, delete, forward,
+  reaction, typing and draft methods;
+- `chatAdmin()`, `automation()`, `http()`, `media()` and `notifications()`;
+- `require(AppearanceHost.class)`, `require(ResourcesHost.class)`,
+  `require(AndroidHost.class)` and, for trusted kinds only,
+  `require(InternalHost.class)`;
+- declarative UI trees, Canvas, screens, slots and the expanded screen catalogue;
+- outgoing message and notification interceptors;
+- the TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`) and QuickJS bridge.
 
 The source of truth for the actual surface is `nextgram-plugin-sdk/`,
-`nextgram-plugin-sdk-android/` plus
-`TMessagesProj/src/main/java/dev/nextgram/plugin/host/`.
+`nextgram-plugin-sdk-android/`, `nextgram-plugin-sdk-internal/`, `nextgram-plugin-ts/`
+and `TMessagesProj/src/main/java/dev/nextgram/plugin/`.
+
+See [capabilities.md](capabilities.md), [resources.md](resources.md),
+[automation.md](automation.md), [declarative-ui.md](declarative-ui.md),
+[typescript.md](typescript.md) and [internal-api.md](internal-api.md) for the new
+surfaces. The stable `formatVersion` and `api` stay `1`.
 
 ## 1. Artifact and packages
 
@@ -43,13 +37,14 @@ The source of truth for the actual surface is `nextgram-plugin-sdk/`,
 | --- | --- | --- |
 | `dev.nextgram:plugin-sdk-v1` | Core contracts, data snapshots, permissions, settings spec | Available as `nextgram-plugin-sdk` |
 | `dev.nextgram:plugin-sdk-v1-android` | Android host, screen/slot contracts, view creation | Available as `nextgram-plugin-sdk-android` |
+| `dev.nextgram:plugin-sdk-v1-internal` | Unstable typed facade for trusted Java and hybrid packages | Available as `nextgram-plugin-sdk-internal` |
 | `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit rules, snapshot fixtures | Planned |
-| `@nextgram/plugin` | TypeScript types and helpers for script plugins | Planned |
-| `@nextgram/cli` | TypeScript build and `.ngp` packaging | Planned |
+| `@nextgram/plugin` | TypeScript types and helpers for script plugins | Available in `nextgram-plugin-ts/packages/plugin` |
+| `@nextgram/cli` | TypeScript build and `.ngp` packaging | Available in `nextgram-plugin-ts/packages/cli` |
 
-The repository modules today are `nextgram-plugin-sdk` and
-`nextgram-plugin-sdk-android`. The test module and the TypeScript packages do not exist
-yet; do not add imports from the planned packages.
+The repository modules today are `nextgram-plugin-sdk`,
+`nextgram-plugin-sdk-android` and `nextgram-plugin-sdk-internal`. The TypeScript
+packages live in `nextgram-plugin-ts/packages`. The test module is still planned.
 
 Packages:
 
@@ -534,14 +529,32 @@ v1; this is deliberate for account safety and API stability.
 Interceptors change an operation. They run synchronously on the operation thread and
 must return within 50 ms.
 
-Status: the outgoing text interceptor is wired through `SendMessagesHelper`. Only
-plain text messages are covered; media captions, polls, invoices and other kinds are
-not. Secret chats are excluded. The notification interceptor is not in the SDK.
+Status: the outgoing text interceptor is wired through `SendMessagesHelper`; only plain
+text messages are covered. The notification interceptor is wired through
+`NotificationsController` for per-chat notifications. Secret chats are excluded from
+both paths.
 
 ```java
 public interface Interceptors {
     Registration addOutgoingMessageInterceptor(OutgoingMessageInterceptor interceptor);
-    Registration addNotificationInterceptor(NotificationInterceptor interceptor); // phase 2
+    Registration addNotificationInterceptor(NotificationInterceptor interceptor);
+}
+
+public interface NotificationInterceptor {
+    void intercept(NotificationContext context);
+}
+
+public interface NotificationContext {
+    int account();
+    long dialogId();
+    String title();
+    String text();
+    String channelId();
+    void setTitle(String title);
+    void setText(String text);
+    void setChannelId(String channelId);
+    void cancel();
+    boolean isCancelled();
 }
 
 public interface OutgoingMessageInterceptor {
@@ -562,10 +575,11 @@ public interface OutgoingMessageContext {
 
 Rules:
 
-- `messages.send` is required to modify or cancel an outgoing message.
+- `messages.send` is required to modify or cancel an outgoing message;
+  `notifications.manage` is required to modify or cancel a notification.
 - Interceptors run in priority order; each sees the previous interceptor's changes.
-- The 50 ms budget is measured, not preemptive. A slow interceptor delays that send;
-  repeated violations disable it.
+- The 50 ms per-interceptor and 150 ms total budgets are measured, not preemptive. A
+  slow chain leaves the operation unmodified and records a timeout.
 - Cancelling stops the send and shows the host's normal "message not sent" state.
 - Secret chats never reach an interceptor.
 - A plugin cannot send a new message from an interceptor; it can only modify or cancel
@@ -1075,13 +1089,13 @@ export default definePlugin({
 
 Script capabilities:
 
-- `ctx.settings` and `ctx.storage`;
-- `ctx.ui` (settings, dialogs, toasts, bulletins);
-- `ctx.messages` (read, send, edit, delete with the same permissions);
-- `ctx.chats`, `ctx.contacts`, `ctx.notifications`;
-- `ctx.events`;
-- `ctx.http` (permission `network`);
-- `ctx.log`.
+- `ctx.storage`, `ctx.scheduler`, `ctx.logger` and `ctx.permissions`;
+- `ctx.ui`, `ctx.screens`, `ctx.contributions` and `ctx.navigation`;
+- `ctx.appearance`, `ctx.resources` and `ctx.events`;
+- `ctx.interceptors` for outgoing messages and notifications;
+- `ctx.messages()`, `ctx.chats()`, `ctx.chatAdmin()` and `ctx.automation()`;
+- `ctx.http()`, `ctx.media()` and `ctx.notifications()`;
+- `ctx.native.call` for a hybrid package's registered Java methods.
 
 Rules:
 
@@ -1094,14 +1108,14 @@ Rules:
   outside the bridge.
 - A script callback that exceeds the time limit is interrupted and the plugin is
   disabled.
-- `onLoad` may return a Promise; the host waits up to 500 ms before treating the plugin
-  as failed.
-- Interceptors are not exposed to scripts in v1; scripts use events and message
-  actions. A synchronous script interceptor would need a stricter engine budget first.
-- Scripts require a restart to enable/update in v1, like code plugins.
+- `onLoad` may return a Promise; the host waits up to 1 s before treating the plugin as
+  failed.
+- TypeScript-only plugins enable and disable live. Hybrid and Java packages need a
+  restart when their DEX changes.
 
-The TypeScript package ships a `.d.ts` file with the exact v1 subset. The CLI compiles
-with esbuild to a single IIFE, checks the manifest, and signs the package.
+The TypeScript package ships the exact v1 types. The CLI compiles with esbuild to a
+single IIFE, checks the manifest, and signs the package. See
+[typescript.md](typescript.md).
 
 ## 18. Threading rules
 

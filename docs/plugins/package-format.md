@@ -34,10 +34,10 @@ README.md                       optional, shown in plugin details
 
 android/
   dex/
-    classes.dex                 required for kind=code
+    classes.dex                 required for kind=code/java and kind=hybrid
 
 script/
-  main.js                       required for kind=script
+  main.js                       required for kind=script/ts and kind=hybrid
 
 assets/
   icon.png                      required, referenced by manifest
@@ -58,9 +58,10 @@ Allowed root entries are exactly: `plugin.json`, `LICENSE`, `CHANGELOG.md`,
 Anything else is rejected. Future format versions may add entries; a v1 client rejects
 unknown entries instead of guessing.
 
-A package contains exactly one payload kind. A code package must not contain `script/`;
-a script package must not contain `android/`. This keeps the trust decision simple: a
-script cannot hide code.
+`code`/`java` packages must not contain `script/`; `script`/`ts` packages must not
+contain `android/`. Only `hybrid` contains both payloads. This keeps the trust decision
+simple: a sandboxed script package cannot hide code, and a hybrid package is explicitly
+marked as trusted code with a TypeScript entry point.
 
 ### 1.2 Limits
 
@@ -73,7 +74,7 @@ script cannot hide code.
 | Compression ratio | 200:1 per entry |
 | `plugin.json` | 256 KB |
 | `classes.dex` | 32 MB |
-| `script/main.js` | 4 MB |
+| `script/main.js` | 8 MB |
 | Icon | 2 MB, max 1024x1024 |
 | Screenshot | 4 MB each, max 6 |
 | `i18n` file | 128 KB each, max 20 locales |
@@ -112,7 +113,7 @@ rejected. The formal schema is
 | `name` | string | 1–64 chars, English/default name |
 | `version` | string | Semver, for example `1.2.0` |
 | `versionCode` | integer | Positive, monotonic per plugin ID |
-| `kind` | string | `code` or `script` |
+| `kind` | string | `code`, `script`, `java`, `ts` or `hybrid`; `java` is an alias of `code`, `ts` is an alias of `script` |
 | `api` | integer | Public SDK major version, `1` in this spec |
 | `platforms` | array | `["android"]`, `["desktop"]` or `["*"]` for script |
 | `description` | string | 1–2000 chars |
@@ -125,14 +126,17 @@ Kind-specific fields:
 
 | Kind | Field | Rules |
 | --- | --- | --- |
-| `code` | `entrypoints` | Object with `android` class name |
-| `script` | `script` | `script/main.js` |
+| `code` / `java` | `entrypoints.android` | Class that implements `NextGramPlugin` |
+| `script` / `ts` | `script` | Exactly `script/main.js` |
+| `hybrid` | `script`, `entrypoints.android` | `script/main.js` is the primary entry point; the class implements `NextGramNativeModule` |
+| `hybrid` | `nativeMethods` | Optional method allowlist; each name matches `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`. Missing entries make `ctx.native.call` fail closed |
+| all | `resources` | Optional declared resource kinds for consent and validation: `font`, `sound`, `wallpaper`, `icon`, `strings`, `haptics`, `motion`, `chrome` |
 
 ### 2.2 Optional fields
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `minHost` | string | Semver range, for example `">=13.4.0"` |
+| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1 (resources, automation, chat admin, internal access) |
 | `maxHost` | string | Semver range, for example `"<14.0.0"` |
 | `homepage` | string | HTTPS URL |
 | `source` | string | HTTPS URL to source code |
@@ -324,21 +328,40 @@ reinstall with data loss.
   the keep rule automatically; a plugin that minifies without it fails at load time
   with a clear error.
 
-### 4.3 Script
+### 4.3 Script and TypeScript
 
-Status in this release: the install, enable and update paths reject script packages with
-`E_UNSUPPORTED`. The rules below describe the reserved format and the planned runtime,
-not a shipped capability.
+Script packages install, enable, disable and update without a process restart.
 
-- `script/main.js` is parsed by QuickJS at install time. A syntax error rejects the
-  package.
-- The bundle must not import files, use `fetch`, `XMLHttpRequest`, `WebSocket` or
-  Node APIs. The QuickJS context simply does not provide them.
-- Top-level code must terminate within 500 ms and allocate less than 8 MB. The install
-  screen shows a timeout error otherwise.
+- `script/main.js` is checked at install time and parsed by QuickJS when the plugin is
+  loaded. A syntax error rejects the install; a runtime parse error disables the plugin
+  and is reported in the logs.
+- The bundle is a single IIFE. It must not import files, use `fetch`,
+  `XMLHttpRequest`, `WebSocket`, `require` or Node APIs. The QuickJS context provides
+  only the `__ngp` bridge.
+- Top-level code must terminate within 1 s and allocate less than 32 MB. The plugin is
+  interrupted and disabled otherwise.
 - Source maps are not loaded by the client.
+- Every plugin gets its own QuickJS context on a dedicated thread with a 32 MB heap and a 6 MB stack. Values cross
+  the bridge as UTF-8 JSON, with a 1 MB request and a 4 MB response limit.
+- The declarative tree, Canvas display list and bridge payloads are bounded before they
+  reach the host.
 
-### 4.4 Unsupported kinds
+### 4.4 Hybrid
+
+A hybrid package contains both `script/main.js` and `android/dex/classes.dex`.
+
+- TypeScript is the primary entry point. The class in `entrypoints.android` implements
+  `NextGramNativeModule`, not `NextGramPlugin`.
+- `nativeMethods` is the manifest allowlist. `methods()` must register an intersecting
+  set; a call to a method present in only one list fails closed.
+- Arguments and return values are JSON values. A call is limited to 5 s; a timeout is
+  fatal for the hybrid plugin.
+- The package is trusted code because of its DEX payload. The install screen shows both
+  the TypeScript sandbox badge and the trusted-code warning.
+- Changing the DEX needs a restart; a TypeScript-only change can be hot-reloaded in
+  developer mode.
+
+### 4.5 Unsupported kinds
 
 `kind: "theme"` is not a package kind in format version 1. The manifest parser and the
 verifier reject it with `E_UNSUPPORTED_KIND` and the message:
@@ -352,7 +375,7 @@ appearance, screen replacement, settings and actions in one package.
 Existing packages with `kind: "code"` or `kind: "script"` keep their layout. A plugin
 source that referenced `PluginKind.THEME` must be rebuilt against the current SDK.
 
-### 4.5 Assets
+### 4.6 Assets
 
 - Images are decoded with bounds-only options first. Dimensions and pixel count are
   capped.

@@ -10,7 +10,7 @@ There are two trust tiers in the shipped runtime:
 
 | Tier | Example | Isolation | What it can access |
 | --- | --- | --- | --- |
-| Sandboxed code (not shipped) | TypeScript plugin | QuickJS context with a host bridge | Only the bridge APIs and granted permissions |
+| Sandboxed code | TypeScript plugin | QuickJS context with a host bridge | Only the bridge APIs and granted permissions |
 | Trusted code | Kotlin/Java DEX plugin | None beyond the Android app sandbox | Everything the NextGram process can access |
 
 The second tier is the important one. A DEX plugin runs in the NextGram process, under
@@ -336,7 +336,7 @@ The catalog can publish a signed revocation list:
   permissions and payload paths are rejected.
 - Assets are not decoded until after install; icons are bounds-checked, including a
   minimum PNG header length, before dimensions are read.
-- `script/main.js` is limited to 4 MB; script packages are not installable.
+- `script/main.js` is limited to 8 MB; script and hybrid packages install and enable.
 - DEX is extracted to a private directory and marked read-only before loading.
 - The installer copies the verified package into staging, re-checks its size and
   SHA-256, and extracts only from that staged copy, so a source file swapped after

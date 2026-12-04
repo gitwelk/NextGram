@@ -35,13 +35,15 @@ Theme packages are removed. There is no `kind: "theme"`, no `theme/theme.json`, 
 preview and no theme catalog. A code plugin with `ui.appearance` is the only theme
 provider.
 
-Not implemented in this release: the script runtime, the remaining host API (contacts,
-media, notifications, Telegram actions, send/edit/delete), custom repositories, the test
-SDK module, Gradle and TypeScript tooling, and the broad instrumentation suite. A
-focused on-device package test covers signed code packages. Script packages parse for
-preview but cannot be installed, enabled or updated and are labelled unsupported. The
-GitHub-based repository tooling lives in [distribution.md](distribution.md) and the
-separate `nextgram-plugins` repository.
+The maximum-capability slice adds the TypeScript/hybrid contract, declarative UI,
+resource overrides, message/chat/admin capabilities, automation, HTTP/media/
+notifications, the internal-access artifact and the TypeScript SDK/CLI toolchain. See
+[typescript.md](typescript.md), [capabilities.md](capabilities.md),
+[declarative-ui.md](declarative-ui.md), [resources.md](resources.md),
+[automation.md](automation.md) and [internal-api.md](internal-api.md). The QuickJS runtime is compiled into the debug build and wired to the host bridge.
+On-device runtime checks, the broad instrumentation suite and custom repositories remain
+release gates. The GitHub-based repository tooling lives in
+[distribution.md](distribution.md) and the separate `nextgram-plugins` repository.
 
 The platform is usable for testing Java/Kotlin plugins with appearance and screen
 replacement. `assembleRelease` with R8 passes; the remaining release gates in
@@ -101,8 +103,12 @@ a small number of reviewed seams.
 
 | Kind | Author writes | Payload | Runtime | UI | Status |
 | --- | --- | --- | --- | --- | --- |
-| `code` | Kotlin or Java | `android/dex/classes.dex` | Isolated `DexClassLoader` | Declarative contributions, appearance, screen replacement, slots, plugin-owned screens | Implemented |
-| `script` | TypeScript | `script/main.js` | QuickJS context, host bridge | Declarative settings and actions only | Not shipped; install, enable and update are rejected as unsupported |
+| `java` (`code`) | Kotlin or Java | `android/dex/classes.dex` | Isolated `DexClassLoader` | Native `View`, declarative tree, appearance, screens, slots | Implemented |
+| `ts` (`script`) | TypeScript | `script/main.js` | QuickJS context, host bridge | Declarative UI, Canvas, screens, slots | Shipped: SDK, CLI, verifier, QuickJS runtime and bridge; on-device checks are a release gate |
+| `hybrid` | TypeScript + Java | both payloads | QuickJS plus `DexClassLoader` native module | TypeScript is primary; Java supplies native methods | Shipped: SDK, CLI, verifier, QuickJS runtime and native-module loader; on-device checks are a release gate |
+
+`java` is an alias of `code`; `ts` is an alias of `script`. New packages and docs use
+the new names, and the old names remain accepted forever in v1.
 
 Both use the same `.ngp` container and the same manifest. The `kind` field selects the
 payload. A code plugin declares `ui.appearance` to apply a theme and `ui.screens` to
@@ -120,7 +126,7 @@ The client does not ship a TypeScript compiler.
 | Runtime loading | External code is loaded at runtime from `.ngp`; no rebuild required |
 | Built-in features | Compiled into the APK, registered through the same plugin contracts |
 | Code format | DEX, one `classes.dex` per plugin in v1, no native libraries |
-| Script format | TypeScript compiled to a single JavaScript bundle, executed by QuickJS; runtime ships in Phase 3 |
+| Script format | TypeScript compiled to a single JavaScript bundle, executed by QuickJS with a JSON host bridge |
 | Appearance | Code plugin with `ui.appearance`; semantic tokens, raw keys and custom colors; no theme kind |
 | Screen replacement | Code plugin with `ui.screens`; host-owned overlay on five screens; protected surfaces stay stock |
 | API style | Typed extension points, events, contributions and services; no reflection hooks |
@@ -170,7 +176,13 @@ See [security.md](security.md) for the full threat model.
 | [package-format.md](package-format.md) | `.ngp` container, manifest, signing, validation, install and update flows, chat integration |
 | [sdk.md](sdk.md) | Public API, extension points, UI model, events, services, permissions, script API, versioning |
 | [themes.md](themes.md) | Appearance API for code plugins: tokens, raw keys, custom colors, apply/reset, safe mode |
-| [screens.md](screens.md) | Screen replacement, five screen keys, contexts, slots, protected surfaces, kill switch |
+| [typescript.md](typescript.md) | TypeScript as the primary plugin language: SDK, CLI, bundle, sandbox, hybrid packages |
+| [declarative-ui.md](declarative-ui.md) | Node model, styling tokens, Canvas, accessibility, screens and slots |
+| [capabilities.md](capabilities.md) | Messages, chats, chat admin, HTTP, media, notifications, events and interceptors |
+| [resources.md](resources.md) | Fonts, sounds, wallpaper, icons, strings, haptics, motion and chrome |
+| [automation.md](automation.md) | Rules, triggers, filters, actions, rate limits, audit and confirmation |
+| [internal-api.md](internal-api.md) | Trusted Java/hybrid access to the unstable internal facade |
+| [screens.md](screens.md) | Screen replacement, catalogue keys, contexts, slots, protected surfaces, kill switch |
 | [security.md](security.md) | Threat model, trust boundaries, protected surfaces, permissions, safe mode, plugin policy |
 | [distribution.md](distribution.md) | GitHub plugin repository, catalog index, artifact layout, moderation and updates |
 | [roadmap.md](roadmap.md) | Phases, deliverables, acceptance criteria, risks and open questions |
