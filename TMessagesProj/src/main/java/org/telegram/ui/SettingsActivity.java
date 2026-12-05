@@ -36,6 +36,7 @@ import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -528,14 +529,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
-        final StringBuilder sb = new StringBuilder();
-        if (user != null) {
-            sb.append(PhoneFormat.getInstance().format("+" + user.phone));
+        final SpannableStringBuilder sb = new SpannableStringBuilder();
+        if (user != null && !PhonePrivacy.isHidden(true)) {
+            sb.append(PhonePrivacy.display(PhoneFormat.getInstance().format("+" + user.phone), true));
         }
         final String username = UserObject.getPublicUsername(user);
         if (username != null) {
-            sb.append(" • @").append(username);
+            if (sb.length() > 0) {
+                sb.append(" • ");
+            }
+            sb.append("@").append(username);
         }
+        subtitleView.setLayerType(PhonePrivacy.hasBlur(sb) ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
         subtitleView.setText(sb);
 
         versionView.setText(getVersionName());
@@ -1374,6 +1379,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         public void setValue(CharSequence value) {
             valueView.setVisibility(!TextUtils.isEmpty(value) ? View.VISIBLE : View.GONE);
+            valueView.setLayerType(PhonePrivacy.hasBlur(value) ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
             valueView.setText(value);
         }
 

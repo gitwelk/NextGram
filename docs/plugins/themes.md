@@ -31,6 +31,8 @@ Rules:
 - A package with `kind: "theme"` is rejected with `E_UNSUPPORTED_KIND` and the message
   `Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission.`
 - One code plugin can combine appearance, settings, actions and screen replacement.
+- The same permission also masks the profile phone display through `setPhoneDisplay`.
+  This is display-only: the real account number is never changed.
 
 ## 2. `AppearanceTheme`
 

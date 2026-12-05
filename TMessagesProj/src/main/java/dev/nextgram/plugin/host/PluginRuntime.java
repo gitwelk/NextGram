@@ -13,6 +13,7 @@ import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
 import org.telegram.messenger.BuildVars;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.PhonePrivacy;
 
 import java.io.File;
 import java.io.IOException;
@@ -594,6 +595,7 @@ public final class PluginRuntime {
         }
         BlurIntensity.reset(pluginId);
         AvatarShape.reset(pluginId);
+        PhonePrivacy.reset(pluginId);
         HostResourceResolver.clearIconCache();
         refreshAvatarShape();
         PluginOverlayRuntime.onPluginUnloaded(pluginId);
@@ -671,6 +673,7 @@ public final class PluginRuntime {
         }
         if (Permissions.UI_APPEARANCE.equals(permission)) {
             appearanceRuntime.onPluginDisabled(pluginId);
+            PhonePrivacy.reset(pluginId);
         }
         PluginOverlayRuntime.onPermissionsChanged();
         PluginScreenRuntime.onPermissionsChanged();
@@ -979,6 +982,7 @@ public final class PluginRuntime {
             }
             BlurIntensity.resetAll();
             AvatarShape.resetAll();
+            PhonePrivacy.resetAll();
             refreshAvatarShape();
             appearanceRuntime.onSafeModeEnabled();
         }

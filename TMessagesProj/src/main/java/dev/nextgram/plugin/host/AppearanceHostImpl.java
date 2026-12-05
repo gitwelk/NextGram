@@ -4,6 +4,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.PhonePrivacy;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -65,6 +66,48 @@ final class AppearanceHostImpl implements AppearanceHost {
     }
 
     private static void refreshAvatarShape() {
+        AndroidUtilities.runOnUIThread(() -> ThemeBind.updateAll(true, null));
+    }
+
+    @Override
+    public int phoneDisplayMode() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return PhonePrivacy.mode();
+    }
+
+    @Override
+    public int phoneDisplayScope() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return PhonePrivacy.scope();
+    }
+
+    @Override
+    public String phoneDisplayReplacement() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return PhonePrivacy.replacement();
+    }
+
+    @Override
+    public void setPhoneDisplay(int mode, int scope, String replacement) {
+        permissions.require(Permissions.UI_APPEARANCE);
+        if (mode < PHONE_DISPLAY_DEFAULT || mode > PHONE_DISPLAY_HIDE) {
+            throw new IllegalArgumentException("Unknown phone display mode");
+        }
+        if ((scope & PHONE_SCOPE_ALL) == 0) {
+            throw new IllegalArgumentException("Unknown phone display scope");
+        }
+        PhonePrivacy.set(pluginId, mode, scope, replacement);
+        refreshPhoneDisplay();
+    }
+
+    @Override
+    public void resetPhoneDisplay() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        PhonePrivacy.reset(pluginId);
+        refreshPhoneDisplay();
+    }
+
+    private static void refreshPhoneDisplay() {
         AndroidUtilities.runOnUIThread(() -> ThemeBind.updateAll(true, null));
     }
 

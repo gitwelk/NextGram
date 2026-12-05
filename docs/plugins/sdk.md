@@ -266,7 +266,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | Permission | Risk | Grants |
 | --- | --- | --- |
 | `ui.settings` | low | Add a settings entry/screen and the settings header/footer slots |
-| `ui.appearance` | low | Blur strength, avatar shape, code themes and custom colors through `AppearanceHost` |
+| `ui.appearance` | low | Blur strength, avatar shape, profile phone masking, code themes and custom colors through `AppearanceHost` |
 | `ui.chat` | medium | Chat toolbar, message actions and the chat header/composer slots |
 | `ui.chatlist` | medium | Chat list actions, decorations and the chat list header/footer slots |
 | `ui.profile` | medium | Profile actions and the profile header slot |
@@ -822,6 +822,28 @@ await context.appearance.setAvatarShape(AvatarShape.Flower);
 `avatarShape()` returns the effective shape, including a shape set by another plugin.
 Only one plugin owns the shape at a time; the last writer wins and reset affects only
 that writer.
+
+Profile phone masking is display-only and never changes the account number:
+
+```java
+AppearanceHost host = context.require(AppearanceHost.class);
+host.setPhoneDisplay(
+        AppearanceHost.PHONE_DISPLAY_BLUR,
+        AppearanceHost.PHONE_SCOPE_OWN,
+        "+1 555 0100"
+);
+int mode = host.phoneDisplayMode();
+int scope = host.phoneDisplayScope();
+String replacement = host.phoneDisplayReplacement();
+host.resetPhoneDisplay();
+```
+
+Modes are `PHONE_DISPLAY_REPLACE`, `PHONE_DISPLAY_BLUR` and `PHONE_DISPLAY_HIDE`.
+Scopes are `PHONE_SCOPE_OWN`, `PHONE_SCOPE_OTHERS` and `PHONE_SCOPE_ALL`. Replacement
+text is trimmed to `MAX_PHONE_REPLACEMENT_LENGTH`. Masking covers the phone rows on the
+own profile and other user profiles. Only one plugin owns the mask at a time; the last
+writer wins and reset affects only that writer. Disabling, uninstalling, revoking or
+entering safe mode restores the real number.
 
 A code plugin can apply a complete theme, a semantic palette or a mix of both through
 `AppearanceHost`:

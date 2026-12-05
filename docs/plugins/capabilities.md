@@ -37,6 +37,7 @@ available in Java and, through the bridge, in TypeScript.
 | `Notifications.list` | `notifications.read` |
 | `Notifications.cancel/update` | `notifications.manage` |
 | `ResourcesHost.apply` | `ui.resources`; strings also `ui.strings` |
+| `AppearanceHost.setPhoneDisplay/resetPhoneDisplay` | `ui.appearance` |
 | `Screens.replace/addSlot` | `ui.screens` plus the screen content permissions |
 | `AndroidHost.overlay().show` / `ctx.overlays.show` | `ui.overlay` |
 | `InternalHost` | `internal.access` and kind `java`/`hybrid` |
