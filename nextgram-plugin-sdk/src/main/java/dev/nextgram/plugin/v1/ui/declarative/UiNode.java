@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import dev.nextgram.plugin.v1.ui.IconRef;
+
 public final class UiNode {
 
     private final String type;
@@ -18,6 +20,7 @@ public final class UiNode {
     private final String text;
     private final String src;
     private final String name;
+    private final IconRef icon;
     private final String value;
     private final String placeholder;
     private final String action;
@@ -51,6 +54,7 @@ public final class UiNode {
         this.text = builder.text != null ? builder.text : "";
         this.src = builder.src != null ? builder.src : "";
         this.name = builder.name != null ? builder.name : "";
+        this.icon = builder.icon;
         this.value = builder.value != null ? builder.value : "";
         this.placeholder = builder.placeholder != null ? builder.placeholder : "";
         this.action = builder.action != null ? builder.action : "";
@@ -248,6 +252,10 @@ public final class UiNode {
         return name;
     }
 
+    public IconRef icon() {
+        return icon;
+    }
+
     public String value() {
         return value;
     }
@@ -345,6 +353,7 @@ public final class UiNode {
         private String text;
         private String src;
         private String name;
+        private IconRef icon;
         private String value;
         private String placeholder;
         private String action;
@@ -450,6 +459,11 @@ public final class UiNode {
 
         public Builder name(String name) {
             this.name = name;
+            return this;
+        }
+
+        public Builder icon(IconRef icon) {
+            this.icon = icon;
             return this;
         }
 

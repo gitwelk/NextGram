@@ -19,7 +19,7 @@ public final class UiTreeValidator {
 
     private static final Set<String> TYPES = new LinkedHashSet<>(Arrays.asList(
             "column", "row", "stack", "scroll", "list", "grid", "text", "richText",
-            "image", "icon", "button", "iconButton", "textField", "switch", "slider",
+            "image", "icon", "button", "iconButton", "settingsPage", "textField", "switch", "slider",
             "select", "checkbox", "spacer", "divider", "card", "avatar", "badge",
             "progress", "canvas"
     ));
@@ -91,6 +91,9 @@ public final class UiTreeValidator {
                 || tooLong(node.onTouch())) {
             return "String exceeds " + MAX_STRING_LENGTH + " characters";
         }
+        if (node.icon() != null && (tooLong(node.icon().hostName()) || tooLong(node.icon().assetPath()))) {
+            return "Icon reference exceeds " + MAX_STRING_LENGTH + " characters";
+        }
         if (node.spans() != null) {
             if (node.spans().size() > MAX_NODES) {
                 return "Too many text spans";
@@ -106,6 +109,10 @@ public final class UiTreeValidator {
 
     private static String checkShape(UiNode node) {
         String type = node.type();
+        if ("settingsPage".equals(type) && (node.key().trim().isEmpty() || node.text().trim().isEmpty()
+                || tooLong(node.key()))) {
+            return "Settings page requires a key and title";
+        }
         if ("button".equals(type) || "iconButton".equals(type)) {
             if (node.action() == null || node.action().isEmpty()) {
                 return "Interactive " + type + " requires an action id";
