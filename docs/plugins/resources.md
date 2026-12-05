@@ -97,8 +97,38 @@ color, a gradient becomes a linear gradient. Asset dimensions are read first, sa
 down to at most 4096 px per edge and treated as "no wallpaper" when the file is corrupt.
 A gradient with fewer than two colors falls back to a solid color or no wallpaper. An
 asset copy failure rejects the apply before the provider is committed, so the state never
-reports a wallpaper the applier did not load. Blur and dim are not applied yet. Existing
-chat screens keep their current background until recreated.
+reports a wallpaper the applier did not load. Blur and dim are not applied by
+`ResourcesHost`; use `WallpaperHost` for a device image with blur. Existing chat screens
+keep their current background until recreated.
+
+### 5.1 Wallpaper from a picked image
+
+`WallpaperHost` imports an image chosen through `Media.pickFile`, keeps a private copy in
+the plugin data directory, applies wallpaper-only blur and restores it on the next start:
+
+```java
+WallpaperHost wallpaper = context.require(WallpaperHost.class);
+context.media().pickFile(PickFileRequest.builder()
+        .kind(MediaKind.PHOTO)
+        .maxBytes(16L * 1024 * 1024)
+        .mimeTypes(new String[]{"image/*"})
+        .build())
+    .thenCompose(picked -> wallpaper.applyFromUri(picked.contentUri(), 40));
+
+wallpaper.setBlur(75);
+wallpaper.clear();
+```
+
+- `applyFromUri` accepts a `content://` or `file://` image up to 16 MB, decodes it and
+  stores a private copy; the picker temp file may disappear afterwards.
+- Blur is `1..100`, applied to the wallpaper bitmap itself and independent of
+  `AppearanceHost` blur strength. `Better Blur` therefore does not change it.
+- `restore(blur)` re-applies the stored copy after a process restart.
+- `setBlur` re-decodes the stored copy; it fails when no wallpaper is stored.
+- `clear` deletes the stored copy and restores the theme background.
+- The state is per plugin. Disabling, unloading or revoking `ui.resources` clears the
+  applied wallpaper; uninstall removes the stored copy with the plugin data directory.
+- `hasStoredWallpaper` reports whether the private copy exists.
 
 Status and navigation bar colors are applied to the current activity window when the
 `chrome` declaration is present. Screen changes may reapply Telegram's own bar colors;

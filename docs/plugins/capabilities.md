@@ -36,6 +36,7 @@ available in Java and, through the bridge, in TypeScript.
 | `Notifications.list` | `notifications.read` |
 | `Notifications.cancel/update` | `notifications.manage` |
 | `ResourcesHost.apply` | `ui.resources`; strings also `ui.strings` |
+| `WallpaperHost.applyFromUri/restore/setBlur/clear` | `ui.resources` + `media.read` for the picker |
 | `AppearanceHost.setPhoneDisplay/resetPhoneDisplay` | `ui.appearance` |
 | `Screens.replace/addSlot` | `ui.screens` plus the screen content permissions |
 | `PrivacyHost.*` | `privacy.control` |

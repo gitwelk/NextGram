@@ -1974,6 +1974,7 @@ public class Theme {
     private static Drawable wallpaper;
     private static Drawable themedWallpaper;
     private static Drawable pluginWallpaper;
+    private static String pluginWallpaperOwner;
     private static int themedWallpaperFileOffset;
     private static String themedWallpaperLink;
     private static boolean isWallpaperMotion;
@@ -9624,7 +9625,21 @@ public class Theme {
     }
 
     public static void setPluginWallpaper(Drawable drawable) {
+        setPluginWallpaper(drawable, null);
+    }
+
+    public static void setPluginWallpaper(Drawable drawable, String owner) {
         pluginWallpaper = drawable;
+        pluginWallpaperOwner = drawable != null ? owner : null;
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
+    }
+
+    public static void clearPluginWallpaper(String owner) {
+        if (owner == null || owner.equals(pluginWallpaperOwner)) {
+            pluginWallpaper = null;
+            pluginWallpaperOwner = null;
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
+        }
     }
 
     public static boolean isWallpaperMotion() {

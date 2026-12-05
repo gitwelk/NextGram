@@ -115,14 +115,22 @@ public class PluginSettingsCell extends FrameLayout {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
-        int contentWidth = Math.max(0, width - AndroidUtilities.dp(81));
+        int titleSpace = Math.max(0, width - AndroidUtilities.dp(64) - AndroidUtilities.dp(67));
         int subtitleWidth = 0;
         if (subtitleView.getVisibility() == VISIBLE) {
-            subtitleWidth = (int) Math.ceil(subtitleView.getPaint().measureText(
+            int measured = (int) Math.ceil(subtitleView.getPaint().measureText(
                     subtitleView.getText().toString())) + AndroidUtilities.dp(8);
-            subtitleWidth = Math.min(subtitleWidth, contentWidth / 2);
+            int titleWidth = (int) Math.ceil(titleView.getPaint().measureText(
+                    titleView.getText().toString())) + AndroidUtilities.dp(12);
+            int available = titleSpace - titleWidth - AndroidUtilities.dp(12);
+            if (available > 0 && measured <= available) {
+                subtitleWidth = measured;
+                subtitleView.setMaxWidth(Math.max(0, measured - AndroidUtilities.dp(8)));
+            } else {
+                subtitleView.setMaxWidth(0);
+            }
         }
-        titleView.setMaxWidth(Math.max(0, contentWidth - subtitleWidth));
+        titleView.setMaxWidth(Math.max(0, titleSpace - subtitleWidth));
         super.onMeasure(
                 MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(56), MeasureSpec.EXACTLY)

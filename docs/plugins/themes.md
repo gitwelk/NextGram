@@ -214,6 +214,9 @@ host.setAvatarShape(AppearanceHost.AVATAR_SHAPE_SQUIRCLE);
 host.resetAvatarShape();
 ```
 
+A device image wallpaper with its own blur is applied through `WallpaperHost`, not
+through `AppearanceHost`; see [resources.md](resources.md#51-wallpaper-from-a-picked-image).
+
 Available shapes cover the Material Design 3 corner scale (`EXTRA_SMALL` through
 `EXTRA_LARGE`), asymmetric `ARCH` and `LEAF`, and the expressive `DIAMOND`, `PENTAGON`,
 `HEXAGON`, `FLOWER`, `COOKIE`, `CLOVER` and `BURST` families. A shape change refreshes

@@ -13,7 +13,9 @@ on Telegram 13.4.4. It is the changelog and the verification checklist for the r
 - Declarative UI trees, Canvas display lists, 25 node types, 14 screen keys and 13 slot
   keys with host-owned accessibility, RTL, density, font scale and lifecycle.
 - Resource overrides for fonts, sounds, wallpaper, icons, allowlisted strings, haptics,
-  motion and chrome colors, with an atomic provider stack and reset.
+  motion and chrome colors, with an atomic provider stack and reset. `WallpaperHost`
+  imports a picked device image, stores it privately and applies wallpaper-only blur
+  from 1 to 100 independently of the global blur strength.
 - Message send, edit, delete, forward, reaction, typing, draft and mark-read; chat
   members, join/leave, group/channel creation and the chat-admin surface except invite
   link creation.
@@ -30,7 +32,8 @@ on Telegram 13.4.4. It is the changelog and the verification checklist for the r
 - Code-plugin appearance through `ui.appearance`: `AppearanceTheme` with `LIGHT`,
   `DARK` and `AMOLED` bases, the semantic `AppearancePalette` tokens, raw upstream
   `Theme.key_*` colors and plugin-scoped custom colors. Apply, reset, persistence,
-  previous-theme restore and safe mode are included.
+  previous-theme restore and safe mode are included. Semantic text and accent tokens
+  also cover chat-list names, previews, dates, drafts and action labels.
 - Screen replacement through `ui.screens` for `CHAT_LIST`, `CHAT`, `SETTINGS`,
   `PROFILE` and `MAIN_NAVIGATION`. The host owns an opaque overlay, lifecycle,
   navigation, insets, back handling and the protected-surface resolver.

@@ -18,8 +18,9 @@ the tree:
 - `files()` for the plugin sandbox and `integrations()` for clipboard, location,
   contacts and WebSocket;
 - `require(AppearanceHost.class)`, `require(PrivacyHost.class)`,
-  `require(ResourcesHost.class)`, `require(AndroidHost.class)` and, for trusted kinds
-  only, `require(InternalHost.class)`;
+  `require(ResourcesHost.class)`, `require(WallpaperHost.class)`,
+  `require(AndroidHost.class)` and, for trusted kinds only,
+  `require(InternalHost.class)`;
 - declarative UI trees, Canvas, screens, slots and the expanded screen catalogue;
 - outgoing message and notification interceptors;
 - the TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`) and QuickJS bridge.
@@ -182,8 +183,9 @@ public interface PluginContext {
 `accounts()`, `chats()` and `messages()` expose both reads and the mutating methods
 documented in [capabilities.md](capabilities.md). `Files` and `Integrations` are
 described in [integrations.md](integrations.md). `require(...)` supports
-`AppearanceHost`, `AndroidHost`, `ResourcesHost` and, for trusted kinds,
-`InternalHost`; any other platform host throws `UnsupportedOperationException`.
+`AppearanceHost`, `AndroidHost`, `ResourcesHost`, `WallpaperHost` and, for trusted
+kinds, `InternalHost`; any other platform host throws
+`UnsupportedOperationException`.
 
 `PluginContext` is valid until `onUnload`. Do not store it in static fields of the
 plugin beyond the plugin's own lifetime; the host may create a new context after a

@@ -143,6 +143,10 @@ public final class AppearanceMapper {
             colors.put(K_TEXT_PRIMARY, primary);
             colors.put("dialogTextBlack", primary);
             colors.put("chat_messagePanelText", primary);
+            colors.put("chats_name", primary);
+            colors.put("chats_nameArchived", primary);
+            colors.put("chats_nameMessage", primary);
+            colors.put("chat_topPanelTitle", primary);
         }
         Integer secondary = token(spec, ThemeTokens.TEXT_SECONDARY);
         if (secondary != null) {
@@ -152,6 +156,15 @@ public final class AppearanceMapper {
             colors.put("dialogTextGray2", secondary);
             colors.put("chat_messagePanelHint", secondary);
             colors.put("chat_messagePanelIcons", secondary);
+            colors.put("chats_message", secondary);
+            colors.put("chats_messageArchived", secondary);
+            colors.put("chats_message_threeLines", secondary);
+            colors.put("chats_nameMessageArchived", secondary);
+            colors.put("chats_nameMessageArchived_threeLines", secondary);
+            colors.put("chats_nameMessage_threeLines", secondary);
+            colors.put("chats_date", secondary);
+            colors.put("chat_topPanelMessage", secondary);
+            colors.put("windowBackgroundWhiteGrayIcon", secondary);
         }
         Integer disabled = token(spec, ThemeTokens.TEXT_DISABLED);
         if (disabled != null) {
@@ -171,10 +184,15 @@ public final class AppearanceMapper {
         colors.put("windowBackgroundWhiteInputFieldActivated", accent);
         colors.put("windowBackgroundWhiteBlueText", accent);
         colors.put("windowBackgroundWhiteBlueText4", accent);
+        colors.put("windowBackgroundWhiteValueText", accent);
         colors.put("dialogTextBlue2", accent);
         colors.put("chat_messagePanelSend", accent);
         colors.put("chats_actionBackground", accent);
         colors.put("chats_actionPressedBackground", ThemeColorUtil.darken(accent, 0.12));
+        colors.put("chats_actionMessage", accent);
+        colors.put("chats_attachMessage", accent);
+        colors.put("chat_topPanelLine", accent);
+        colors.put("windowBackgroundWhiteBlueHeader", accent);
         colors.put(K_ACCENT, accent);
         colors.put("featuredStickers_addButton2", accent);
         colors.put("featuredStickers_addButtonPressed", ThemeColorUtil.darken(accent, 0.12));
@@ -251,6 +269,7 @@ public final class AppearanceMapper {
         Integer danger = token(spec, ThemeTokens.DANGER);
         if (danger != null) {
             colors.put(K_DANGER, danger);
+            colors.put("chats_draft", danger);
         }
         Integer warning = token(spec, ThemeTokens.WARNING);
         if (warning != null) {
@@ -273,6 +292,7 @@ public final class AppearanceMapper {
         int glassTarget = colors.get(K_DIALOG);
         colors.put("glass_targetMainTabs", glassTarget);
         colors.put("glass_targetMainTopPanel", glassTarget);
+        colors.put("chat_topPanelBackground", glassTarget);
         Integer text = token(spec, ThemeTokens.DIALOG_TEXT);
         if (text != null) {
             colors.put(K_DIALOG_TEXT, text);
@@ -570,6 +590,23 @@ public final class AppearanceMapper {
         c.put(K_BADGE_MUTED, 0xFF3E546A);
         c.put(K_BADGE_TEXT, 0xFFFFFFFF);
         c.put("chats_mentionIcon", 0xFFFFFFFF);
+        c.put("chats_name", 0xFFF5F5F5);
+        c.put("chats_nameArchived", 0xFFF5F5F5);
+        c.put("chats_nameMessage", 0xFFF5F5F5);
+        c.put("chats_nameMessageArchived", 0xFF9AA6B2);
+        c.put("chats_nameMessage_threeLines", 0xFFC4CBD3);
+        c.put("chats_nameMessageArchived_threeLines", 0xFF9AA6B2);
+        c.put("chats_message", 0xFF9AA6B2);
+        c.put("chats_message_threeLines", 0xFF9AA6B2);
+        c.put("chats_date", 0xFF7D8B99);
+        c.put("chats_actionMessage", 0xFF62A9E3);
+        c.put("chats_attachMessage", 0xFF62A9E3);
+        c.put("chats_draft", 0xFFFF6B6B);
+        c.put("windowBackgroundWhiteGrayIcon", 0xFF9AA6B2);
+        c.put("chat_topPanelBackground", 0xFF1E2C3A);
+        c.put("chat_topPanelTitle", 0xFFF5F5F5);
+        c.put("chat_topPanelMessage", 0xFF9AA6B2);
+        c.put("chat_topPanelLine", 0xFF62A9E3);
         c.put("chats_actionBackground", 0xFF3E88C8);
         c.put("chats_actionPressedBackground", 0xFF3679B3);
         c.put("chats_tabletSelectedOverlay", 0x1AFFFFFF);
@@ -641,6 +678,23 @@ public final class AppearanceMapper {
         c.put(K_BADGE_MUTED, 0xFF2A3440);
         c.put(K_BADGE_TEXT, 0xFFFFFFFF);
         c.put("chats_mentionIcon", 0xFFFFFFFF);
+        c.put("chats_name", 0xFFF5F5F5);
+        c.put("chats_nameArchived", 0xFFF5F5F5);
+        c.put("chats_nameMessage", 0xFFF5F5F5);
+        c.put("chats_nameMessageArchived", 0xFF9AA0A6);
+        c.put("chats_nameMessage_threeLines", 0xFFC7C7C7);
+        c.put("chats_nameMessageArchived_threeLines", 0xFF9AA0A6);
+        c.put("chats_message", 0xFF9AA0A6);
+        c.put("chats_message_threeLines", 0xFF9AA0A6);
+        c.put("chats_date", 0xFF8A8A8A);
+        c.put("chats_actionMessage", 0xFF62A9E3);
+        c.put("chats_attachMessage", 0xFF62A9E3);
+        c.put("chats_draft", 0xFFFF6B6B);
+        c.put("windowBackgroundWhiteGrayIcon", 0xFF9AA6B2);
+        c.put("chat_topPanelBackground", 0xFF1E2C3A);
+        c.put("chat_topPanelTitle", 0xFFF5F5F5);
+        c.put("chat_topPanelMessage", 0xFF9AA6B2);
+        c.put("chat_topPanelLine", 0xFF62A9E3);
         c.put("chats_actionBackground", 0xFF3E88C8);
         c.put("chats_actionPressedBackground", 0xFF3679B3);
         c.put("chats_tabletSelectedOverlay", 0x1AFFFFFF);
