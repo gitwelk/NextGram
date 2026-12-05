@@ -232,9 +232,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
             case SWITCH: {
                 boolean value = !item.checked;
                 preferences.put(row.key(), value);
-                if (screen != null) {
-                    screen.onChanged(row.key());
-                }
+                notifyChanged(row);
                 listView.adapter.update(true);
                 break;
             }
@@ -254,6 +252,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                 try {
                     if (row.action() != null) {
                         row.action().onClick(settingsContext(pluginContext));
+                        invalidateSpec();
                         listView.adapter.update(true);
                     }
                 } catch (Exception error) {
@@ -300,9 +299,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
             } else {
                 preferences.put(row.key(), value);
             }
-            if (screen != null) {
-                screen.onChanged(row.key());
-            }
+            notifyChanged(row);
             listView.adapter.update(true);
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
@@ -319,12 +316,22 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
         builder.setTitle(row.title());
         builder.setItems(values, (dialog, which) -> {
             preferences.put(row.key(), options.get(which));
-            if (screen != null) {
-                screen.onChanged(row.key());
-            }
+            notifyChanged(row);
             listView.adapter.update(true);
         });
         showDialog(builder.create());
+    }
+
+    private void notifyChanged(SettingsRow row) {
+        if (screen != null) {
+            screen.onChanged(row.key());
+        }
+        invalidateSpec();
+    }
+
+    private void invalidateSpec() {
+        spec = null;
+        icons.clear();
     }
 
     @Override
