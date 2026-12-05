@@ -7,6 +7,9 @@ import android.text.TextUtils;
 import android.text.style.MaskFilterSpan;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.Components.TextStyleSpan;
 
 public final class PhonePrivacy {
@@ -92,6 +95,7 @@ public final class PhonePrivacy {
         mode = clampMode(newMode);
         scope = clampScope(newScope);
         replacement = sanitize(newReplacement);
+        notifyChanged();
     }
 
     public static void reset(String pluginId) {
@@ -100,6 +104,7 @@ public final class PhonePrivacy {
             mode = MODE_DEFAULT;
             scope = SCOPE_OWN;
             replacement = DEFAULT_REPLACEMENT;
+            notifyChanged();
         }
     }
 
@@ -108,6 +113,19 @@ public final class PhonePrivacy {
         mode = MODE_DEFAULT;
         scope = SCOPE_OWN;
         replacement = DEFAULT_REPLACEMENT;
+        notifyChanged();
+    }
+
+    private static void notifyChanged() {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                if (UserConfig.getInstance(account).isClientActivated()) {
+                    NotificationCenter.getInstance(account).postNotificationName(
+                            NotificationCenter.updateInterfaces,
+                            MessagesController.UPDATE_MASK_PHONE);
+                }
+            }
+        });
     }
 
     private static String replacementText() {

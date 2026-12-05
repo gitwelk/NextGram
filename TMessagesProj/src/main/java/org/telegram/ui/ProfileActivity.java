@@ -9326,11 +9326,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     updateProfileData(true);
                 }
                 if ((mask & MessagesController.UPDATE_MASK_PHONE) != 0) {
-                    if (listView != null) {
-                        RecyclerListView.Holder holder = (RecyclerListView.Holder) listView.findViewHolderForPosition(phoneRow);
-                        if (holder != null) {
-                            listAdapter.onBindViewHolder(holder, phoneRow);
-                        }
+                    updateRowsIds();
+                    if (listAdapter != null) {
+                        listAdapter.notifyDataSetChanged();
                     }
                 }
             } else if (chatId != 0) {
