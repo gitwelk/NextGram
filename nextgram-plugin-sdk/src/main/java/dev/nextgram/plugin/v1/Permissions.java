@@ -45,6 +45,7 @@ public final class Permissions {
     public static final String ACCOUNTS_LIST = "accounts.list";
     public static final String ACCOUNTS_SWITCH = "accounts.switch";
     public static final String TELEGRAM_ACTIONS = "telegram.actions";
+    public static final String PRIVACY_CONTROL = "privacy.control";
     public static final String NETWORK = "network";
     public static final String CLIPBOARD_READ = "clipboard.read";
     public static final String CLIPBOARD_WRITE = "clipboard.write";
@@ -103,6 +104,7 @@ public final class Permissions {
         risks.put(ACCOUNTS_LIST, Risk.LOW);
         risks.put(ACCOUNTS_SWITCH, Risk.MEDIUM);
         risks.put(TELEGRAM_ACTIONS, Risk.HIGH);
+        risks.put(PRIVACY_CONTROL, Risk.HIGH);
         risks.put(NETWORK, Risk.MEDIUM);
         risks.put(CLIPBOARD_READ, Risk.HIGH);
         risks.put(CLIPBOARD_WRITE, Risk.LOW);
@@ -134,6 +136,7 @@ public final class Permissions {
         requiresMinHost.add(MEDIA_RECORD);
         requiresMinHost.add(MEDIA_CAMERA);
         requiresMinHost.add(MEDIA_TTS);
+        requiresMinHost.add(PRIVACY_CONTROL);
         requiresMinHost.add(CLIPBOARD_READ);
         requiresMinHost.add(CLIPBOARD_WRITE);
         requiresMinHost.add(LOCATION);

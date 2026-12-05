@@ -52,6 +52,7 @@ import dev.nextgram.plugin.v1.capabilities.ForwardRequest;
 import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
+import dev.nextgram.plugin.v1.host.PrivacyHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
 import dev.nextgram.plugin.v1.ui.MessageAction;
@@ -75,6 +76,7 @@ final class PluginContextImpl implements PluginContext {
     private final HostInfo hostInfo;
     private final Services services;
     private final AppearanceHost appearance;
+    private final PrivacyHost privacy;
     private final AndroidHost androidHost;
     private final InternalHostImpl internalHost;
     private final ChatAdmin chatAdmin;
@@ -122,6 +124,7 @@ final class PluginContextImpl implements PluginContext {
                 .build();
         this.hostInfo = readHostInfo(appContext);
         this.appearance = new AppearanceHostImpl(runtime, descriptor.id(), permissions);
+        this.privacy = new PrivacyHostImpl(runtime, descriptor.id(), permissions);
         this.androidHost = new AndroidHostImpl(runtime, this, permissions);
         this.internalHost = new InternalHostImpl(appContext);
         this.chatAdmin = new PluginChatAdminImpl(permissions, runtime.auditLog(), descriptor.id());
@@ -311,6 +314,10 @@ final class PluginContextImpl implements PluginContext {
     public <T extends PlatformHost> T require(Class<T> type) {
         if (type == AppearanceHost.class) {
             return type.cast(appearance);
+        }
+        if (type == PrivacyHost.class) {
+            permissions.require(Permissions.PRIVACY_CONTROL);
+            return type.cast(privacy);
         }
         if (type == AndroidHost.class) {
             return type.cast(androidHost);

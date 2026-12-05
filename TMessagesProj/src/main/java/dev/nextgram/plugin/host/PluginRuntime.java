@@ -598,6 +598,7 @@ public final class PluginRuntime {
         BlurIntensity.reset(pluginId);
         AvatarShape.reset(pluginId);
         PhonePrivacy.reset(pluginId);
+        PluginPrivacyGate.remove(pluginId);
         HostResourceResolver.clearIconCache();
         refreshAvatarShape();
         PluginOverlayRuntime.onPluginUnloaded(pluginId);

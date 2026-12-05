@@ -108,6 +108,7 @@ import org.telegram.ui.TwoStepVerificationActivity;
 import org.telegram.ui.TwoStepVerificationSetupActivity;
 
 import dev.nextgram.plugin.host.PluginMessageEvents;
+import dev.nextgram.plugin.host.PluginOutgoingDelay;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -4443,6 +4444,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        if (PluginOutgoingDelay.handle(this, sendMessageParams)) {
+            return;
+        }
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;

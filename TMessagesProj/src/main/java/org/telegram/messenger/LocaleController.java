@@ -48,6 +48,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.RestrictedLanguagesSelectActivity;
 import org.xmlpull.v1.XmlPullParser;
 
+import dev.nextgram.plugin.host.PluginPrivacyGate;
 import dev.nextgram.plugin.resources.HostResourceResolver;
 
 import java.io.BufferedWriter;
@@ -2984,6 +2985,21 @@ public class LocaleController {
     }
 
     public static String formatUserStatus(int currentAccount, TLRPC.User user, boolean[] isOnline, boolean[] madeShorter) {
+        if (user != null && user.id == UserConfig.getInstance(currentAccount).getClientUserId()) {
+            int mode = PluginPrivacyGate.presenceMode();
+            if (mode == PluginPrivacyGate.PRESENCE_INVISIBLE) {
+                if (isOnline != null) {
+                    isOnline[0] = false;
+                }
+                return getString("NextGramPrivacyOffline", R.string.NextGramPrivacyOffline);
+            }
+            if (mode == PluginPrivacyGate.PRESENCE_ALWAYS_ONLINE) {
+                if (isOnline != null) {
+                    isOnline[0] = true;
+                }
+                return getString("Online", R.string.Online);
+            }
+        }
         if (user != null && user.status != null && user.status.expires == 0) {
             if (user.status instanceof TLRPC.TL_userStatusRecently) {
                 user.status.expires = user.status.by_me ? -1000 : -100;

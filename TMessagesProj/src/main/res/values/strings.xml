@@ -10884,6 +10884,8 @@
     <string name="NextGramPluginsInfo">TS and Java plugins</string>
     <string name="NextGramPluginsInstalled">Installed</string>
     <string name="NextGramPluginSettingsSection">Plugin settings</string>
+    <string name="NextGramPluginSendDelayed">Message will be sent in %1$d s</string>
+    <string name="NextGramPrivacyOffline">offline</string>
     <string name="NextGramPluginsInstallFromFile">Install from file</string>
     <string name="NextGramPluginsEmpty">No plugins installed yet</string>
     <string name="NextGramPluginsEmptyInfo">Send a .ngp file in a chat or install one from your device. Plugins add new settings and actions to NextGram.</string>
@@ -11150,6 +11152,8 @@
     <string name="NextGramPluginPermissionTelegramActionsDesc">Marks read, mutes, archives and similar actions.</string>
     <string name="NextGramPluginPermissionNetwork">Network</string>
     <string name="NextGramPluginPermissionNetworkDesc">Uses the network through the host HTTP API.</string>
+    <string name="NextGramPluginPermissionPrivacyControl">Privacy control</string>
+    <string name="NextGramPluginPermissionPrivacyControlDesc">Controls online presence, typing, read receipts, story views and outgoing message delay.</string>
     <string name="NextGramPluginPermissionClipboardRead">Read clipboard</string>
     <string name="NextGramPluginPermissionClipboardReadDesc">Reads clipboard text while NextGram is in the foreground. Android shows a privacy notice on every read.</string>
     <string name="NextGramPluginPermissionClipboardWrite">Write clipboard</string>

@@ -17,9 +17,9 @@ the tree:
 - `chatAdmin()`, `automation()`, `http()`, `media()` and `notifications()`;
 - `files()` for the plugin sandbox and `integrations()` for clipboard, location,
   contacts and WebSocket;
-- `require(AppearanceHost.class)`, `require(ResourcesHost.class)`,
-  `require(AndroidHost.class)` and, for trusted kinds only,
-  `require(InternalHost.class)`;
+- `require(AppearanceHost.class)`, `require(PrivacyHost.class)`,
+  `require(ResourcesHost.class)`, `require(AndroidHost.class)` and, for trusted kinds
+  only, `require(InternalHost.class)`;
 - declarative UI trees, Canvas, screens, slots and the expanded screen catalogue;
 - outgoing message and notification interceptors;
 - the TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`) and QuickJS bridge.
@@ -284,6 +284,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | `accounts.list` | low | List Telegram accounts |
 | `accounts.switch` | medium | Switch the active account |
 | `telegram.actions` | high | Mark read, mute, archive, pin and similar actions |
+| `privacy.control` | high | Presence, typing, read receipts, story views and outgoing send delay through `PrivacyHost` |
 | `network` | medium | Use the host HTTP and WebSocket APIs |
 | `clipboard.read` | high | Read the clipboard through the host API |
 | `clipboard.write` | low | Write to the clipboard through the host API |

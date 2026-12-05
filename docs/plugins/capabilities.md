@@ -38,6 +38,7 @@ available in Java and, through the bridge, in TypeScript.
 | `ResourcesHost.apply` | `ui.resources`; strings also `ui.strings` |
 | `AppearanceHost.setPhoneDisplay/resetPhoneDisplay` | `ui.appearance` |
 | `Screens.replace/addSlot` | `ui.screens` plus the screen content permissions |
+| `PrivacyHost.*` | `privacy.control` |
 | `AndroidHost.overlay().show` / `ctx.overlays.show` | `ui.overlay` |
 | `InternalHost` | `internal.access` and kind `java`/`hybrid` |
 
@@ -81,6 +82,28 @@ Pinning is an admin action:
 ```java
 context.chatAdmin().pinMessage(account, dialogId, messageId, true);
 ```
+
+## 2.1 Privacy controls
+
+`context.require(PrivacyHost.class)` requires `privacy.control`. It lets a plugin keep
+the account invisible, hide typing and upload actions, suppress read receipts and story
+views, or hold outgoing messages for up to 120 seconds.
+
+```java
+PrivacyHost privacy = context.require(PrivacyHost.class);
+privacy.setPresenceMode(PrivacyHost.PRESENCE_INVISIBLE);
+privacy.setHideTyping(true);
+privacy.setHideReadReceipts(true);
+privacy.setHideStoryViews(true);
+privacy.setSendDelaySeconds(10);
+privacy.goOfflineNow();
+```
+
+The host aggregates all loaded providers: a signal stays hidden while any provider
+hides it, the strongest presence mode wins, and the largest send delay is used. The
+local client still marks dialogs and stories as read; only the server-visible counters
+are suppressed. Presence and delay settings are process-local and reset when the plugin
+is disabled. `updateTimerProc` honours the presence mode for every account.
 
 ## 3. Deleting
 

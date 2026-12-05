@@ -124,6 +124,7 @@ import org.telegram.ui.community.CommunityUtils;
 import org.telegram.utils.twidget.WidgetMedia;
 
 import dev.nextgram.plugin.host.PluginMessageEvents;
+import dev.nextgram.plugin.host.PluginPrivacyGate;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -8591,6 +8592,35 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+    public void updateStatusNow(boolean offline) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!getUserConfig().isClientActivated()) {
+                return;
+            }
+            if (statusRequest != 0) {
+                getConnectionsManager().cancelRequest(statusRequest, true);
+                statusRequest = 0;
+            }
+            statusSettingState = offline ? 2 : 1;
+            TL_account.updateStatus req = new TL_account.updateStatus();
+            req.offline = offline;
+            statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
+                if (error == null) {
+                    if (offline) {
+                        offlineSent = true;
+                    } else {
+                        lastStatusUpdateTime = System.currentTimeMillis();
+                        offlineSent = false;
+                    }
+                } else if (!offline && lastStatusUpdateTime != 0) {
+                    lastStatusUpdateTime += 5000;
+                }
+                statusSettingState = 0;
+                statusRequest = 0;
+            });
+        });
+    }
+
     public void updateTimerProc() {
         long currentTime = System.currentTimeMillis();
 
@@ -8598,8 +8628,14 @@ public class MessagesController extends BaseController implements NotificationCe
         checkReadTasks();
 
         if (getUserConfig().isClientActivated()) {
-            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
-                if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
+            int privacyPresence = PluginPrivacyGate.presenceMode();
+            boolean forceOffline = privacyPresence == PluginPrivacyGate.PRESENCE_INVISIBLE;
+            boolean forceOnline = privacyPresence == PluginPrivacyGate.PRESENCE_ALWAYS_ONLINE;
+            boolean onlineState = !ignoreSetOnline && !forceOffline
+                    && (forceOnline || (getConnectionsManager().getPauseTime() == 0
+                    && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue));
+            if (onlineState) {
+                if (forceOnline || (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000)) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
                         statusSettingState = 1;
 
@@ -8623,7 +8659,8 @@ public class MessagesController extends BaseController implements NotificationCe
                         });
                     }
                 }
-            } else if (statusSettingState != 2 && !offlineSent && Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000) {
+            } else if (!forceOnline && statusSettingState != 2 && !offlineSent
+                    && (forceOffline || Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000)) {
                 statusSettingState = 2;
                 if (statusRequest != 0) {
                     getConnectionsManager().cancelRequest(statusRequest, true);
@@ -9470,6 +9507,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
+            return false;
+        }
+        if (PluginPrivacyGate.shouldSuppressTyping()) {
             return false;
         }
         final long selfId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
@@ -12675,6 +12715,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        if (PluginPrivacyGate.shouldSuppressReadReceipts()) {
+            return;
+        }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -12781,6 +12824,9 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         getMessagesStorage().resetMentionsCount(dialogId, topicId, 0);
+        if (PluginPrivacyGate.shouldSuppressReadReceipts()) {
+            return;
+        }
         TLRPC.TL_messages_readMentions req = new TLRPC.TL_messages_readMentions();
         req.peer = getInputPeer(dialogId);
         if (topicId != 0) {

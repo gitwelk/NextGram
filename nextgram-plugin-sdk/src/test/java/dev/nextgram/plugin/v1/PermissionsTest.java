@@ -11,6 +11,7 @@ public class PermissionsTest {
     @Test
     public void exposesNewCapabilityPermissions() {
         String[] added = {
+                Permissions.PRIVACY_CONTROL,
                 Permissions.UI_RESOURCES,
                 Permissions.UI_STRINGS,
                 Permissions.MESSAGES_REACT,

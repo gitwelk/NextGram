@@ -278,6 +278,8 @@
     <string name="NextGramPluginsInfo">Плагины на TS и Java</string>
     <string name="NextGramPluginsInstalled">Установленные</string>
     <string name="NextGramPluginSettingsSection">Настройки плагинов</string>
+    <string name="NextGramPluginSendDelayed">Сообщение будет отправлено через %1$d с</string>
+    <string name="NextGramPrivacyOffline">не в сети</string>
     <string name="NextGramPluginsInstallFromFile">Установить из файла</string>
     <string name="NextGramPluginsEmpty">Плагинов пока нет</string>
     <string name="NextGramPluginsEmptyInfo">Отправьте файл .ngp в чат или установите его с устройства. Плагины добавляют в NextGram новые настройки и действия.</string>
@@ -544,6 +546,8 @@
     <string name="NextGramPluginPermissionTelegramActionsDesc">Отмечает прочитанным, отключает уведомления, архивирует и т. п.</string>
     <string name="NextGramPluginPermissionNetwork">Сеть</string>
     <string name="NextGramPluginPermissionNetworkDesc">Использует сеть через API NextGram.</string>
+    <string name="NextGramPluginPermissionPrivacyControl">Управление приватностью</string>
+    <string name="NextGramPluginPermissionPrivacyControlDesc">Управляет статусом в сети, «печатает», прочтением, просмотром историй и задержкой отправки сообщений.</string>
     <string name="NextGramPluginPermissionClipboardRead">Чтение буфера</string>
     <string name="NextGramPluginPermissionClipboardReadDesc">Читает текст из буфера, пока NextGram на экране. Android показывает уведомление при каждом чтении.</string>
     <string name="NextGramPluginPermissionClipboardWrite">Запись в буфер</string>

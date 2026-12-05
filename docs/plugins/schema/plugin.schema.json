@@ -459,6 +459,7 @@
         "accounts.list",
         "accounts.switch",
         "telegram.actions",
+        "privacy.control",
         "network",
         "clipboard.read",
         "clipboard.write",

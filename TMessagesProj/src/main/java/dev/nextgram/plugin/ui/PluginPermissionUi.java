@@ -48,6 +48,7 @@ public final class PluginPermissionUi {
             case Permissions.ACCOUNTS_LIST: return R.string.NextGramPluginPermissionAccountsList;
             case Permissions.ACCOUNTS_SWITCH: return R.string.NextGramPluginPermissionAccountsSwitch;
             case Permissions.TELEGRAM_ACTIONS: return R.string.NextGramPluginPermissionTelegramActions;
+            case Permissions.PRIVACY_CONTROL: return R.string.NextGramPluginPermissionPrivacyControl;
             case Permissions.NETWORK: return R.string.NextGramPluginPermissionNetwork;
             case Permissions.CLIPBOARD_READ: return R.string.NextGramPluginPermissionClipboardRead;
             case Permissions.CLIPBOARD_WRITE: return R.string.NextGramPluginPermissionClipboardWrite;
@@ -98,6 +99,7 @@ public final class PluginPermissionUi {
             case Permissions.ACCOUNTS_LIST: return R.string.NextGramPluginPermissionAccountsListDesc;
             case Permissions.ACCOUNTS_SWITCH: return R.string.NextGramPluginPermissionAccountsSwitchDesc;
             case Permissions.TELEGRAM_ACTIONS: return R.string.NextGramPluginPermissionTelegramActionsDesc;
+            case Permissions.PRIVACY_CONTROL: return R.string.NextGramPluginPermissionPrivacyControlDesc;
             case Permissions.NETWORK: return R.string.NextGramPluginPermissionNetworkDesc;
             case Permissions.CLIPBOARD_READ: return R.string.NextGramPluginPermissionClipboardReadDesc;
             case Permissions.CLIPBOARD_WRITE: return R.string.NextGramPluginPermissionClipboardWriteDesc;
