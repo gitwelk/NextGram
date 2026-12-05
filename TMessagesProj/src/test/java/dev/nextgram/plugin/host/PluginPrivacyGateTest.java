@@ -30,6 +30,13 @@ public class PluginPrivacyGateTest {
     }
 
     @Test
+    public void invisiblePresenceSuppressesTyping() {
+        PluginPrivacyGate.setPresenceMode("test.one", PluginPrivacyGate.PRESENCE_INVISIBLE);
+
+        assertTrue(PluginPrivacyGate.shouldSuppressTyping());
+    }
+
+    @Test
     public void strongestPresenceWinsAndRemovalRestoresDefaults() {
         PluginPrivacyGate.setPresenceMode("test.one", PluginPrivacyGate.PRESENCE_ALWAYS_ONLINE);
         PluginPrivacyGate.setPresenceMode("test.two", PluginPrivacyGate.PRESENCE_INVISIBLE);

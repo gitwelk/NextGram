@@ -84,6 +84,8 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 import org.telegram.ui.Components.VectorAvatarThumbDrawable;
 
+import dev.nextgram.plugin.host.PluginPrivacyGate;
+
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
@@ -746,7 +748,14 @@ public class ProfileActivity2 extends BaseFragment implements
         if (user != null) {
             title.setText(UserObject.getUserName(user));
             if (self) {
-                subtitle.setText(getString(R.string.Online));
+                boolean invisible = PluginPrivacyGate.presenceMode()
+                        == PluginPrivacyGate.PRESENCE_INVISIBLE;
+                if (invisible) {
+                    isOnline[0] = false;
+                }
+                subtitle.setText(invisible
+                        ? getString(R.string.NextGramPrivacyOffline)
+                        : getString(R.string.Online));
             } else if (dialogId == UserObject.VERIFY) {
                 subtitle.setText(getString(R.string.VerifyCodesNotifications));
             } else if (dialogId == 333000 || user.id == 777000 || user.id == 42777) {

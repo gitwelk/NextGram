@@ -100,9 +100,10 @@ privacy.goOfflineNow();
 ```
 
 The host aggregates all loaded providers: a signal stays hidden while any provider
-hides it, the strongest presence mode wins, and the largest send delay is used. The
-local client still marks dialogs and stories as read; only the server-visible counters
-are suppressed. Presence and delay settings are process-local and reset when the plugin
+hides it, the strongest presence mode wins, and the largest send delay is used.
+Invisible presence also suppresses typing and upload actions, because they would
+otherwise reveal that the account is online. The local client still marks dialogs and
+stories as read; only the server-visible counters are suppressed. Presence and delay settings are process-local and reset when the plugin
 is disabled. `updateTimerProc` honours the presence mode for every account.
 
 ## 3. Deleting

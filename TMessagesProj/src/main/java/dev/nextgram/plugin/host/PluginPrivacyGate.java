@@ -104,7 +104,7 @@ public final class PluginPrivacyGate {
     }
 
     public static boolean shouldSuppressTyping() {
-        return hideTyping;
+        return hideTyping || presenceMode == PRESENCE_INVISIBLE;
     }
 
     public static boolean shouldSuppressReadReceipts() {
