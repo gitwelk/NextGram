@@ -11077,7 +11077,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 String username = UserObject.getPublicUsername(user);
                 boolean hasInfo = userInfo != null && !TextUtils.isEmpty(userInfo.about) || user != null && !TextUtils.isEmpty(username);
-                boolean phoneHidden = PhonePrivacy.isHidden(false);
+                boolean phoneHidden = PhonePrivacy.isHidden(myProfile);
                 boolean hasPhone = user != null && (!TextUtils.isEmpty(user.phone) || !TextUtils.isEmpty(vcardPhone)) && !phoneHidden;
 
                 if (!isBot && userInfo != null && userInfo.unofficial_security_risk) {
@@ -13688,13 +13688,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         TLRPC.User user = getMessagesController().getUser(userId);
                         String phoneNumber;
                         if (user != null && !TextUtils.isEmpty(vcardPhone)) {
-                            text = PhonePrivacy.display(PhoneFormat.getInstance().format("+" + vcardPhone), false);
+                            text = PhonePrivacy.display(PhoneFormat.getInstance().format("+" + vcardPhone), myProfile);
                             phoneNumber = vcardPhone;
                         } else if (user != null && !TextUtils.isEmpty(user.phone)) {
-                            text = PhonePrivacy.display(PhoneFormat.getInstance().format("+" + user.phone), false);
+                            text = PhonePrivacy.display(PhoneFormat.getInstance().format("+" + user.phone), myProfile);
                             phoneNumber = user.phone;
                         } else {
-                            text = PhonePrivacy.display(LocaleController.getString(R.string.PhoneHidden), false);
+                            text = PhonePrivacy.display(LocaleController.getString(R.string.PhoneHidden), myProfile);
                             phoneNumber = null;
                         }
                         isFragmentPhoneNumber = phoneNumber != null && phoneNumber.matches("888\\d{8}");
