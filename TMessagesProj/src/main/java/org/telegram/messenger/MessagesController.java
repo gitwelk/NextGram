@@ -6804,6 +6804,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void setParticipantBannedRole(long chatId, TLRPC.User user, TLRPC.Chat chat, TLRPC.TL_chatBannedRights rights, boolean isChannel, BaseFragment parentFragment, Runnable whenDone) {
+        setParticipantBannedRole(chatId, user, chat, rights, isChannel, parentFragment, whenDone, null);
+    }
+
+    public void setParticipantBannedRole(long chatId, TLRPC.User user, TLRPC.Chat chat, TLRPC.TL_chatBannedRights rights, boolean isChannel, BaseFragment parentFragment, Runnable whenDone, java.util.function.Consumer<TLRPC.TL_error> whenFailed) {
         if (user == null && chat == null || rights == null) {
             return;
         }
@@ -6822,6 +6826,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (whenDone != null) {
                     AndroidUtilities.runOnUIThread(whenDone);
                 }
+            } else if (whenFailed != null) {
+                whenFailed.accept(error);
             } else {
                 AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, parentFragment, req, isChannel));
             }
@@ -13949,6 +13955,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void deleteParticipantFromChat(long chatId, TLRPC.InputPeer peer, boolean forceDelete, boolean revoke, Runnable whenDone) {
+        deleteParticipantFromChat(chatId, peer, forceDelete, revoke, whenDone, null);
+    }
+
+    public void deleteParticipantFromChat(long chatId, TLRPC.InputPeer peer, boolean forceDelete, boolean revoke, Runnable whenDone, java.util.function.Consumer<TLRPC.TL_error> whenFailed) {
         if (peer == null) {
             return;
         }
@@ -14007,6 +14017,9 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         getConnectionsManager().sendRequest(request, (response, error) -> {
             if (error != null) {
+                if (whenFailed != null) {
+                    whenFailed.accept(error);
+                }
                 return;
             }
             TLRPC.Updates updates = (TLRPC.Updates) response;

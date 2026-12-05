@@ -112,7 +112,8 @@ public final class PluginChatAdminImpl implements ChatAdmin {
                             CapabilityValidation.E_TELEGRAM, "member input peer is unavailable");
                 }
                 MessagesController.getInstance(account).deleteParticipantFromChat(
-                        chat.id, peer, false, true, () -> result.complete(null));
+                        chat.id, peer, false, true, () -> result.complete(null),
+                        rpcError -> result.completeExceptionally(telegramError(rpcError)));
                 return null;
             });
             record("kick_member", account, dialogId, userId, null, "ok");
@@ -564,6 +565,11 @@ public final class PluginChatAdminImpl implements ChatAdmin {
         try {
             MainThreadReads.read(() -> {
                 TLRPC.Chat chat = requireChat(account, dialogId);
+                if (!ChatObject.isChannel(chat)) {
+                    throw CapabilityValidation.error(
+                            CapabilityValidation.E_INVALID_ARGUMENT,
+                            "mute and ban are available only in supergroups");
+                }
                 requireRight(chat, ChatObject.canBlockUsers(chat) || chat.creator, "restrict members");
                 TLRPC.User user = requireUser(account, userId);
                 MessagesController.getInstance(account).setParticipantBannedRole(
@@ -571,9 +577,10 @@ public final class PluginChatAdminImpl implements ChatAdmin {
                         user,
                         chat,
                         rights,
-                        ChatObject.isChannel(chat),
+                        true,
                         null,
-                        () -> result.complete(null));
+                        () -> result.complete(null),
+                        rpcError -> result.completeExceptionally(telegramError(rpcError)));
                 return null;
             });
             record(action, account, dialogId, userId, null, "ok");
@@ -623,6 +630,13 @@ public final class PluginChatAdminImpl implements ChatAdmin {
             throw CapabilityValidation.error(
                     CapabilityValidation.E_PERMISSION, "current account cannot " + right);
         }
+    }
+
+    private static RuntimeException telegramError(TLRPC.TL_error error) {
+        String detail = error != null && error.text != null && !error.text.isEmpty()
+                ? error.text
+                : "request failed";
+        return CapabilityValidation.error(CapabilityValidation.E_TELEGRAM, detail);
     }
 
     private static BaseFragment requireFragment() {
