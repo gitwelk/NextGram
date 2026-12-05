@@ -186,7 +186,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
                 automationStatus(runtime, plugin)
         ));
         if (plugin.granted().contains(Permissions.MESSAGES_AUTOMATION)) {
-            UItem automation = UItem.asSwitchNoIcon(
+            UItem automation = NextGramSwitchItemFactory.item(
                     ID_AUTOMATION,
                     LocaleController.getString(R.string.NextGramPluginAutomationToggle)
             ).setChecked(runtime.isAutomationEnabled() && runtime.isPluginAutomationEnabled(plugin.id()));
@@ -194,7 +194,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             items.add(automation);
         }
         if (plugin.granted().contains(Permissions.INTERNAL_ACCESS)) {
-            items.add(UItem.asSwitchNoIcon(
+            items.add(NextGramSwitchItemFactory.item(
                     ID_INTERNAL_ACCESS,
                     LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
             ).setChecked(runtime.isInternalAccessEnabled()));
@@ -217,7 +217,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             items.add(UItem.asSettingsCell(ID_ENABLED, LocaleController.getString(R.string.NextGramPluginsEnabled),
                     LocaleController.getString(R.string.NextGramPluginsCore)));
         } else {
-            UItem enabled = UItem.asSwitchNoIcon(
+            UItem enabled = NextGramSwitchItemFactory.item(
                     ID_ENABLED,
                     LocaleController.getString(R.string.NextGramPluginsEnabled)
             ).setChecked(plugin.enabled() && (revocation == null || !revocation.critical()));
@@ -321,7 +321,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsAdvanced)));
         items.add(UItem.asButton(ID_LOGS, R.drawable.msg_info, LocaleController.getString(R.string.NextGramPluginsLogs)));
         if (!plugin.core() && !plugin.builtIn()) {
-            items.add(UItem.asSwitchNoIcon(ID_KEEP_DATA, LocaleController.getString(R.string.NextGramPluginsKeepData))
+            items.add(NextGramSwitchItemFactory.item(ID_KEEP_DATA, LocaleController.getString(R.string.NextGramPluginsKeepData))
                     .setChecked(keepData));
             items.add(UItem.asButton(ID_UNINSTALL, R.drawable.msg_delete, LocaleController.getString(R.string.NextGramPluginsUninstall)).red());
         }
@@ -445,7 +445,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     private void fillDeveloper(ArrayList<UItem> items, InstalledPlugin plugin) {
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginDeveloper)));
         items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginDeveloperInfo)));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_TRACE_ENABLED,
                 LocaleController.getString(R.string.NextGramPluginTraceEnabled)
         ).setChecked(BridgeTrace.isEnabled()));

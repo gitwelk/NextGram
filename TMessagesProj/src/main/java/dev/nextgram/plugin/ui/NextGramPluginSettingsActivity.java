@@ -140,7 +140,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                     continue;
                 case SWITCH: {
                     boolean value = preferences.getBoolean(row.key(), row.defaultValue());
-                    item = UItem.asSwitchNoIcon(id, row.title()).setChecked(value);
+                    item = NextGramSwitchItemFactory.item(id, row.title()).setChecked(value);
                     break;
                 }
                 case TEXT: {

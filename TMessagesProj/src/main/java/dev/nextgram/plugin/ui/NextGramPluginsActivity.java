@@ -177,7 +177,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         );
         checkItem.setEnabled(!checking);
         items.add(checkItem);
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_AUTO_UPDATE,
                 LocaleController.getString(R.string.NextGramPluginAutoUpdates)
         ).setChecked(updatesManager.isAutoCheckEnabled()));
@@ -352,7 +352,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         securityCell.setChevronVisible(true);
         securityCell.setOnClickListener(v -> presentFragment(new NextGramPluginsSecurityActivity()));
         items.add(UItem.asCustom(securityCell, LayoutHelper.WRAP_CONTENT));
-        items.add(UItem.asSwitchNoIcon(ID_SAFE_MODE, LocaleController.getString(R.string.NextGramPluginsSafeMode))
+        items.add(NextGramSwitchItemFactory.item(ID_SAFE_MODE, LocaleController.getString(R.string.NextGramPluginsSafeMode))
                 .setChecked(runtime.isSafeMode()));
         items.add(UItem.asShadow(runtime.isSafeMode()
                 ? LocaleController.getString(R.string.NextGramPluginsSafeModeOn)
@@ -437,19 +437,19 @@ public class NextGramPluginsActivity extends UniversalFragment {
         PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
         boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsGlobalControls)));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_GLOBAL_EXTERNAL,
                 LocaleController.getString(R.string.NextGramPluginsExternalCode)
         ).setChecked(runtime.isExternalCodeEnabled()));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_GLOBAL_AUTOMATION,
                 LocaleController.getString(R.string.NextGramPluginAutomationToggle)
         ).setChecked(runtime.isAutomationEnabled()));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_GLOBAL_INTERNAL,
                 LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
         ).setChecked(runtime.isInternalAccessEnabled()));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_GLOBAL_SCREEN,
                 LocaleController.getString(R.string.NextGramScreenOverridesTitle)
         ).setChecked(screenOverrides));

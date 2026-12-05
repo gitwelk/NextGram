@@ -100,21 +100,21 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
         ).setChecked(mode == PluginPermissionMode.TURBO));
         items.add(UItem.asShadow(permissionModeDescription(mode)));
 
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_EXTERNAL,
                 LocaleController.getString(R.string.NextGramPluginsExternalCode)
         ).setChecked(runtime.isExternalCodeEnabled()));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_AUTOMATION,
                 LocaleController.getString(R.string.NextGramPluginAutomationToggle)
         ).setChecked(runtime.isAutomationEnabled()));
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_INTERNAL_ACCESS,
                 LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
         ).setChecked(runtime.isInternalAccessEnabled()));
         PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
         boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
-        items.add(UItem.asSwitchNoIcon(
+        items.add(NextGramSwitchItemFactory.item(
                 ID_SCREEN_OVERRIDES,
                 LocaleController.getString(R.string.NextGramScreenOverridesTitle)
         ).setChecked(screenOverrides));
@@ -125,7 +125,7 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
                 LocaleController.getString(R.string.NextGramPluginResetResources)
         ));
         if (BuildVars.DEBUG_VERSION) {
-            items.add(UItem.asSwitchNoIcon(
+            items.add(NextGramSwitchItemFactory.item(
                     ID_DEVELOPER,
                     LocaleController.getString(R.string.NextGramPluginsDeveloperMode)
             ).setChecked(runtime.isDeveloperMode()));
