@@ -239,7 +239,12 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
             lastSecondPartTextWidth = width;
         }
 
-        return (mainTextLayout == null ? 0 : mainTextLayout.getHeight()) + (int) (secondPartTextLayout != null ? (secondPartTextLayout.getHeight() - lastLineHeight) * (full ? 1 : loadT) : 0);
+        return getTextLayoutHeight(full);
+    }
+
+    private int getTextLayoutHeight(boolean full) {
+        return (mainTextLayout == null ? 0 : mainTextLayout.getHeight())
+                + (secondPartTextLayout == null ? 0 : (int) ((secondPartTextLayout.getHeight() - lastLineHeight) * (full ? 1 : loadT)));
     }
 
     private int lastWidth = -1;
@@ -260,7 +265,7 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
             contentWidth = 0;
         }
         int contentHeight = updateLayout(contentWidth, false);
-        int height = contentHeight + getPaddingTop() + getPaddingBottom();
+        int height = Math.max(getSuggestedMinimumHeight(), contentHeight + getPaddingTop() + getPaddingBottom());
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
@@ -269,7 +274,8 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
         super.onDraw(canvas);
         if (mainTextLayout != null) {
             canvas.save();
-            canvas.translate(getPaddingLeft(), getPaddingTop());
+            canvas.translate(getPaddingLeft(), Math.max(getPaddingTop(),
+                    (getHeight() - getTextLayoutHeight(false)) / 2f));
             textPaint.setAlpha(255);
             mainTextLayout.draw(canvas);
             if (loadingDrawable != null && loadingDrawableBoundsSet) {
