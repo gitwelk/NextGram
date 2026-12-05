@@ -18,6 +18,7 @@ public final class PhonePrivacy {
     public static final int MODE_REPLACE = 1;
     public static final int MODE_BLUR = 2;
     public static final int MODE_HIDE = 3;
+    public static final int MODE_SPOILER = 4;
 
     public static final int SCOPE_OWN = 1;
     public static final int SCOPE_OTHERS = 2;
@@ -25,6 +26,8 @@ public final class PhonePrivacy {
 
     public static final int MAX_REPLACEMENT_LENGTH = 32;
     public static final String DEFAULT_REPLACEMENT = "••• ••• •• ••";
+
+    private static final float BLUR_RADIUS_DP = 6f;
 
     private static volatile String owner;
     private static volatile int mode = MODE_DEFAULT;
@@ -60,10 +63,18 @@ public final class PhonePrivacy {
             SpannableString value = new SpannableString(original);
             int end = value.length();
             value.setSpan(
-                    new MaskFilterSpan(new BlurMaskFilter(AndroidUtilities.dp(2.5f), BlurMaskFilter.Blur.NORMAL)),
+                    new MaskFilterSpan(new BlurMaskFilter(AndroidUtilities.dp(BLUR_RADIUS_DP), BlurMaskFilter.Blur.NORMAL)),
                     0,
                     end,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return value;
+        }
+        if (mode == MODE_SPOILER) {
+            if (TextUtils.isEmpty(original)) {
+                return original;
+            }
+            SpannableString value = new SpannableString(original);
+            int end = value.length();
             TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
             run.start = 0;
             run.end = end;
@@ -147,8 +158,8 @@ public final class PhonePrivacy {
         if (value <= MODE_DEFAULT) {
             return MODE_DEFAULT;
         }
-        if (value >= MODE_HIDE) {
-            return MODE_HIDE;
+        if (value >= MODE_SPOILER) {
+            return MODE_SPOILER;
         }
         return value;
     }

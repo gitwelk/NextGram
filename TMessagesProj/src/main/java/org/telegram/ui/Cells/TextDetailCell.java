@@ -30,6 +30,7 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.PhonePrivacy;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.RecyclerListView;
@@ -194,6 +195,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
+        textView.setLayerType(PhonePrivacy.hasBlur(text) ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
         textView.setText(text);
         valueTextView.setText(value);
         rightValueTextView.setVisibility(View.GONE);
@@ -202,6 +204,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, CharSequence value2, boolean divider) {
+        textView.setLayerType(PhonePrivacy.hasBlur(text) ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
         textView.setText(text);
         valueTextView.setText(value);
         rightValueTextView.setVisibility(View.VISIBLE);

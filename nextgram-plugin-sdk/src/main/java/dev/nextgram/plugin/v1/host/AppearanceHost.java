@@ -36,6 +36,7 @@ public interface AppearanceHost extends PlatformHost {
     int PHONE_DISPLAY_REPLACE = 1;
     int PHONE_DISPLAY_BLUR = 2;
     int PHONE_DISPLAY_HIDE = 3;
+    int PHONE_DISPLAY_SPOILER = 4;
 
     int PHONE_SCOPE_OWN = 1;
     int PHONE_SCOPE_OTHERS = 2;

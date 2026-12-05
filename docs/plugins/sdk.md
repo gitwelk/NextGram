@@ -848,7 +848,10 @@ String replacement = host.phoneDisplayReplacement();
 host.resetPhoneDisplay();
 ```
 
-Modes are `PHONE_DISPLAY_REPLACE`, `PHONE_DISPLAY_BLUR` and `PHONE_DISPLAY_HIDE`.
+Modes are `PHONE_DISPLAY_REPLACE`, `PHONE_DISPLAY_BLUR`, `PHONE_DISPLAY_HIDE` and
+`PHONE_DISPLAY_SPOILER`. `PHONE_DISPLAY_BLUR` applies a strong blur that leaves the
+number unreadable; `PHONE_DISPLAY_SPOILER` hides the number behind an animated spoiler
+that reveals on tap.
 Scopes are `PHONE_SCOPE_OWN`, `PHONE_SCOPE_OTHERS` and `PHONE_SCOPE_ALL`. Replacement
 text is trimmed to `MAX_PHONE_REPLACEMENT_LENGTH`. Masking covers the phone rows on the
 own profile and other user profiles. Only one plugin owns the mask at a time; the last

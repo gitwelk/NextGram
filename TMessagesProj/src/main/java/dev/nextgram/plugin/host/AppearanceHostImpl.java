@@ -90,7 +90,7 @@ final class AppearanceHostImpl implements AppearanceHost {
     @Override
     public void setPhoneDisplay(int mode, int scope, String replacement) {
         permissions.require(Permissions.UI_APPEARANCE);
-        if (mode < PHONE_DISPLAY_DEFAULT || mode > PHONE_DISPLAY_HIDE) {
+        if (mode < PHONE_DISPLAY_DEFAULT || mode > PHONE_DISPLAY_SPOILER) {
             throw new IllegalArgumentException("Unknown phone display mode");
         }
         if ((scope & PHONE_SCOPE_ALL) == 0) {
