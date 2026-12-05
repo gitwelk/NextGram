@@ -86,6 +86,18 @@
 # The app zygote instantiates it by the name in the manifest (android:zygotePreloadName).
 -keep class org.telegram.utils.twidget.WidgetEnginePreload { *; }
 
+# ngpquickjs: JNI_OnLoad resolves the class and its methods by their original names.
+-keep class org.telegram.widgetsandbox.QuickJSContext {
+    native <methods>;
+    private java.lang.Object dispatch(int, byte[][]);
+    private void raise(byte[]);
+}
+# Host return values resolved by the same JNI_OnLoad.
+-keep class org.telegram.widgetsandbox.HostReturn$ArrayBuffer {
+    <fields>;
+}
+-keep class org.telegram.widgetsandbox.HostReturn$Null
+
 # Huawei Services
 -keep class com.huawei.hianalytics.**{ *; }
 -keep class com.huawei.updatesdk.**{ *; }

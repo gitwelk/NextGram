@@ -4,26 +4,54 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 apk=""
 build=0
+abi=arm64-v8a
 
 while (($#)); do
     case "$1" in
         --build) build=1; shift ;;
         --apk=*) apk="${1#*=}"; shift ;;
+        --abi=*) abi="${1#*=}"; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
 if [[ $build == 1 ]]; then
     cd "$root"
-    flock /tmp/nextgram-android-build.lock ./gradlew :TMessagesProj_App:assembleAfatRelease \
-        --offline -Pandroid.injected.build.abi=arm64-v8a --max-workers=2
+    if [[ $abi == *,* ]]; then
+        abi_init="$(mktemp --suffix=.gradle)"
+        cat > "$abi_init" <<'EOF'
+def abis = (System.getProperty("nextgram.abis") ?: "").tokenize(",")
+allprojects { p ->
+    p.afterEvaluate {
+        def ext = p.extensions.findByName("android")
+        if (ext == null || abis.isEmpty()) {
+            return
+        }
+        ext.defaultConfig.ndk.abiFilters.clear()
+        abis.each { ext.defaultConfig.ndk.abiFilters.add(it) }
+        ext.productFlavors.each { f ->
+            if (f.ndk != null) {
+                f.ndk.abiFilters.clear()
+                abis.each { f.ndk.abiFilters.add(it) }
+            }
+        }
+    }
+}
+EOF
+        flock /tmp/nextgram-android-build.lock ./gradlew :TMessagesProj_App:assembleAfatRelease \
+            --offline -I "$abi_init" -Dnextgram.abis="$abi" --max-workers=2
+        rm -f "$abi_init"
+    else
+        flock /tmp/nextgram-android-build.lock ./gradlew :TMessagesProj_App:assembleAfatRelease \
+            --offline -Pandroid.injected.build.abi="$abi" -Pandroid.injected.testOnly=false --max-workers=2
+    fi
 fi
 
 if [[ -z $apk ]]; then
     apk="$(ls -t \
         "$root/TMessagesProj_App/build/outputs/apk/afat/release/app.apk" \
         "$root/TMessagesProj_App/build/intermediates/apk/afat/release/app.apk" \
-        2>/dev/null | head -n 1)"
+        2>/dev/null | head -n 1 || true)"
 fi
 
 if [[ ! -f $apk ]]; then
@@ -112,7 +140,10 @@ for cls in \
     dev/nextgram/plugin/v1/HostInfo \
     dev/nextgram/builtin/pluginmanager/PluginManagerPlugin \
     dev/nextgram/builtin/community/CommunityPlugin \
-    dev/nextgram/builtin/messageinfo/MessageInfoPlugin; do
+    dev/nextgram/builtin/messageinfo/MessageInfoPlugin \
+    org/telegram/widgetsandbox/QuickJSContext \
+    org/telegram/widgetsandbox/HostReturn\$ArrayBuffer \
+    org/telegram/widgetsandbox/HostReturn\$Null; do
     check_class "$cls"
 done
 
@@ -126,7 +157,10 @@ for entry in \
     dev/nextgram/plugin/v1/NativeModuleContext:declaredMethods \
     dev/nextgram/plugin/v1/NativeModuleContext:plugin \
     dev/nextgram/plugin/v1/PluginContext:require \
-    dev/nextgram/plugin/v1/HostInfo:versionName; do
+    dev/nextgram/plugin/v1/HostInfo:versionName \
+    org/telegram/widgetsandbox/QuickJSContext:nativeCreate \
+    org/telegram/widgetsandbox/QuickJSContext:dispatch \
+    org/telegram/widgetsandbox/QuickJSContext:raise; do
     check_member "${entry%%:*}" "${entry#*:}"
 done
 
