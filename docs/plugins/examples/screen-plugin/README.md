@@ -29,4 +29,6 @@ signs the package with the development key. Pass `--unsigned` only for developer
 ## Permissions
 
 - `ui.screens` replaces the chat list and the main navigation.
-- `ui.appearance` reads theme colors and custom colors through `ScreenContext.appearance()`.
+- `chats.read` is required by the `CHAT_LIST` screen registration.
+- `ui.appearance` is declared for theme-aware colors; reading `themeColor` and
+  `customColor` is currently not permission-checked, while apply and reset are.

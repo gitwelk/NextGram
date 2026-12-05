@@ -174,7 +174,8 @@ context.media().stopSpeaking();
 
 - text is limited to 4,000 UTF-16 units and must not be blank;
 - the queue is bounded to 8 requests; overflow fails with `E_LIMIT`;
-- rate and pitch are clamped to the Android speech-engine range 0.5–2.0;
+- rate and pitch must be in the Android speech-engine range 0.5–2.0; out-of-range values
+are rejected with `E_INVALID_ARGUMENT` before the engine clamps them;
 - an unavailable locale fails with `E_INVALID_ARGUMENT`;
 - `speak` completes when the utterance is accepted by the engine, not when it finishes;
   use `isSpeaking()` for state;

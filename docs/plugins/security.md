@@ -195,8 +195,8 @@ from the plugin signing keys and is stored in CI secrets, never in a pull reques
 | Malicious pull request or CI compromise | Required review; read-only PR workflow; signing key only in release job; least-privilege tokens | Compromised release job or maintainer account |
 | GitHub outage or tampering | Signed index; cached copy; immutable artifact URLs; chat/file fallback | Denial of service; stale catalog |
 | Update MITM | HTTPS; package signature; hash from signed index | Compromised author endpoint |
-| Account ban from automation | No raw MTProto; rate limits; background send confirmation; audit; plugin policy | Malicious code can still use reflection |
-| Spam or bulk messaging | Per-plugin rate limits; background confirmation; policy and revocation | Reflection bypass; user grants |
+| Account ban from automation | No raw MTProto; rate limits; audit; plugin policy | Malicious code can still use reflection |
+| Spam or bulk messaging | Per-plugin rate limits; policy and revocation | Reflection bypass; user grants |
 | Secret chat leak | API filters secret chats; `CHAT` screen provider never resolves for a secret dialog; no events or actions; blocked permission | Malicious DEX can reflect; see 4.1 |
 | Passcode/payment leak | Protected resolver for screen providers; no API access; app-lock and login checks | Malicious DEX can reflect; see 4.1 |
 | Plugin data theft by another plugin | None at the process level | Same UID; documented |
@@ -469,8 +469,10 @@ ban risk:
 
 - No raw MTProto access in v1.
 - No direct access to authorization keys.
-- Rate limits per plugin for reads, sends, edits and deletes.
-- Background sends require a dangerous permission and a confirmation.
+- Rate limits per plugin and account for sends and deletes; reads, edits, forwards and
+  reactions are not separately limited.
+- Sends from `EVENT` or `SCHEDULE` origin require `messages.automation`. The
+  `messages.background` permission is inert in this build.
 - No bulk messaging, mass inviting, scraping or automated account actions.
 - Flood-wait errors are returned to the plugin; the host does not retry in a loop.
 - Plugins cannot change privacy settings, transfer ownership, delete accounts or manage

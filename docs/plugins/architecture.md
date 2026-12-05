@@ -6,7 +6,7 @@ Telegram code is modified only at named seams.
 
 ## 1. Constraints
 
-- Base: Telegram for Android 13.4.3, Java 17 source, `minSdk 23`, `compileSdk 36`.
+- Base: Telegram for Android 13.4.4, Java 17 source, `minSdk 23`, `compileSdk 36`.
 - Package: `app.nextgram.dev`. Upstream code lives in `org.telegram.*`.
 - The app is a single Android process. DEX plugins run in that process.
 - The upstream project is merged regularly. Plugin integration must not turn every
@@ -162,7 +162,8 @@ first frame
     └─ call onStart for plugins that requested a UI-ready callback
 ```
 
-`onLoad` runs on the main thread during `Application.onCreate`. It must be fast and
+`onLoad` runs on the dedicated `nextgram-plugin-loader` thread during boot, before the
+first frame, or on the caller thread for a live install or reload. It must be fast and
 must not touch UI. Plugins that need to do heavy work use `PluginScheduler` and continue
 asynchronously.
 
@@ -223,9 +224,10 @@ cannot dispatch a default method inherited from the host class loader on API 23.
 
 Rules:
 
-- `onLoad` and `onUnload` run on the main thread. Java `onStart`/`onStop` also run on
-  the main thread; script `onStart`/`onStop` and other void lifecycle callbacks are
-  queued to the plugin's script thread so they cannot block the UI.
+- `onLoad` runs on the boot loader thread or the install/reload caller; `onUnload` runs
+  on whatever thread disables or unloads the plugin. Java `onStart`/`onStop` run on the
+  main thread; script `onStart`/`onStop` and other void lifecycle callbacks are queued to
+  the plugin's script thread so they cannot block the UI.
 - Callbacks must not block. A callback that runs longer than 100 ms is logged. A
   plugin that repeatedly blocks the main thread is disabled.
 - `onLoad` may be called before any account exists. Do not assume an account.
@@ -373,15 +375,18 @@ Appearance is a code-plugin capability, not a package kind:
 The screen contract is a host-owned overlay, not a plugin fragment:
 
 - A code plugin declares `ui.screens` and registers a `PluginScreenFactory` for one of
-  the five keys: `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE`, `MAIN_NAVIGATION`.
+  the 14 catalogued keys. This build wires seams for `CHAT_LIST`, `CHAT`, `SETTINGS`,
+  `PROFILE` and `MAIN_NAVIGATION`; the other keys register but resolve to stock until
+  their seam exists.
 - `PluginScreenRegistry` keeps a per-key stack. The top provider wins; removing it
   restores the previous provider; removing all restores stock.
 - `BaseFragment.performCreateView` calls `PluginScreenSeams.attach` after the stock
   view is created. With no provider, the seam is one boolean check and allocates
   nothing.
 - With a provider, `PluginScreenOverlay` adds an opaque `FrameLayout` with
-  `MATCH_PARENT` as the last child of the stock root. The stock fragment,
-  `fragmentView` identity, parent and navigation stack are unchanged.
+  `MATCH_PARENT` as the last child of the stock root and marks the stock siblings
+  invisible and inaccessible. The stock fragment, `fragmentView` identity, parent and
+  navigation stack are unchanged.
 - `MainTabsActivity.createView` has the one extra seam for `MAIN_NAVIGATION`. It covers
   the bottom tab bar only; the page content remains stock. There is no drawer key.
 - `BaseFragment.onResume`, `onPause`, `onFragmentDestroy` and `onBackPressed` drive the
@@ -399,8 +404,9 @@ The screen contract is a host-owned overlay, not a plugin fragment:
 - The kernel-owned **Allow screen replacement plugins** switch disables all overlays
   and slots without uninstalling plugins. Safe mode unloads external plugins and clears
   appearance and screen state.
-- The stock screen keeps running under the overlay. The trade-off buys navigation,
-  lifecycle and upstream stability; detaching stock children is a future optimization.
+- The stock fragment stays in the navigation stack and keeps its lifecycle, but its
+  sibling views are hidden and removed from accessibility while the overlay is
+  attached. Detaching the stock children entirely is a future optimization.
 
 ### 9.3 Floating overlay runtime
 
@@ -452,7 +458,7 @@ surfaces; they are not declarative descriptors.
 | `ComposerAction` | Attachment panel | Phase 2 |
 | `MessageDecorator` | Message bubble badge/footer | Phase 2, experimental |
 | `DialogDecorator` | Chat list badge/subtitle | Phase 2, experimental |
-| Screen replacement | Five host screens | Yes (`ui.screens`) |
+| Screen replacement | 14 catalogued screens, 5 wired in this build | Yes (`ui.screens`) |
 | Slots | Stock screen headers, footers and composer | Yes (`ui.chatlist`, `ui.settings`, `ui.chat`, `ui.profile`, `ui.screens`) |
 
 Rules:
@@ -491,7 +497,7 @@ Initial events:
 Initial interceptors:
 
 - Outgoing text message before send: modify text/entities or cancel.
-- Notification before display: modify or cancel (phase 2).
+- Notification before display: modify or cancel.
 
 Interceptor rules:
 
@@ -554,25 +560,23 @@ Initial service keys are defined in [sdk.md](sdk.md). The set is intentionally s
 Every callback is wrapped:
 
 ```java
-PluginGuard.call(pluginId, () -> plugin.onLoad(context));
+PluginGuard.call(pluginId, "onLoad", () -> plugin.onLoad(context));
 ```
 
 The guard:
 
-- catches `Exception` and `LinkageError`;
+- catches any `Throwable` except `OutOfMemoryError`;
 - logs with the plugin ID and a stack trace;
 - increments the plugin's failure counter;
-- disables the contribution or the plugin after a threshold;
+- disables the contribution or the plugin after the failure threshold;
 - never lets a plugin exception escape into upstream code.
 
 `OutOfMemoryError` is not caught. Catching it leaves the process in an unknown state.
-The next boot uses safe mode.
 
 Safe mode triggers:
 
-- two consecutive cold starts that crash before the first frame while external plugins
-  are enabled;
-- a plugin crash during `onLoad` that is attributed to that plugin;
+- two consecutive cold starts that are interrupted before the boot flag is cleared while
+  external code is enabled;
 - the user explicitly starts the app in safe mode from the plugin manager or an adb
   intent.
 
@@ -594,10 +598,11 @@ exceptions in plugin-created raw threads cannot be attributed; plugins should us
 Each plugin gets private storage:
 
 ```
-files/plugins/data/<id>/
-files/plugins/data/<id>/accounts/<account>/
-cache/plugins/<id>/
-shared_prefs/nextgram_plugin_<id>.xml
+<noBackupFilesDir>/plugins/<id>/<versionCode>/
+<noBackupFilesDir>/plugins/data/<id>/
+<noBackupFilesDir>/plugins/data/<id>/accounts/<account>/
+<cacheDir>/plugins/<id>/
+SharedPreferences: nextgram_plugin_<id with dots replaced by _>
 ```
 
 - `PluginStorage` provides typed key-value access and a private directory.
@@ -631,7 +636,7 @@ adapter, not feature logic.
 | `Theme` | `PluginThemeEvents` | Appearance and theme change events |
 | `BaseFragment` | `PluginScreenSeams` | Screen overlay attach, lifecycle, back, fast path |
 | `MainTabsActivity` | `PluginScreenSeams` | Main navigation tab-bar overlay |
-| `NotificationsController` | `NotificationSeams` | Notification interceptor (phase 2) |
+| `NotificationsController` | `NotificationSeams` | Notification interceptor |
 | `DialogsActivity` / `ChatsAdapter` | `ChatListSeams` | Chat list actions/decorators (phase 2) |
 | `ProfileActivity` | `ProfileSeams` | Profile actions (phase 2) |
 | `PasscodeActivity`, `LoginActivity`, `PaymentFormActivity`, secret chat UI | none | Protected surfaces, never resolve a plugin screen or overlay |
@@ -659,12 +664,12 @@ Built-in plugins are compiled into the APK but otherwise behave like external pl
 - They can be disabled unless marked `core`.
 - They may use `dev.nextgram.plugin.host.internal` APIs that external plugins cannot.
 
-The first implementations are `app.nextgram.builtin.pluginmanager` and
-`app.nextgram.builtin.community`. Their descriptors are declared in `BuiltInPlugins`,
-their entry classes are loaded through the app class loader instead of a
-`DexClassLoader`, and they contribute settings entries through the public context.
-Plugin Manager is core and locked; Community is a normal feature plugin and can be
-disabled. Non-core built-ins toggle at runtime and re-register their contributions
+The first implementations are `app.nextgram.builtin.pluginmanager`,
+`app.nextgram.builtin.community` and `app.nextgram.builtin.messageinfo`. Their
+descriptors are declared in `BuiltInPlugins`, their entry classes are loaded through the
+app class loader instead of a `DexClassLoader`, and they contribute settings entries
+through the public context. Plugin Manager is core and locked; Community and Message Info
+are normal feature plugins and can be disabled. Non-core built-ins toggle at runtime and re-register their contributions
 without a restart. Built-ins load in safe mode; safe mode and the external-code switch
 only skip external packages.
 

@@ -61,7 +61,9 @@ Rules:
 - Symlinks are rejected. Every path is canonicalized and must stay inside the sandbox;
   an existing symlink that points elsewhere fails with `E_INVALID_ARGUMENT`.
 - A single file is limited to 1 MB. The whole sandbox is limited to 20 MB, 512 files
-  and 256 directories. Writes over either quota limit fail with `E_QUOTA` and leave the
+  and 256 directories. A write over the 1 MB per-file cap fails with
+  `E_INVALID_ARGUMENT`; file-count, directory-count and total-size overages fail with
+  `E_QUOTA`. A failed write leaves the
   previous content intact.
 - Writes are atomic: the host writes a temporary file in the same directory, syncs it
   and renames it over the target. A crash never exposes a half-written target; a crash

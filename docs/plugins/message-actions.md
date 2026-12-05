@@ -126,7 +126,8 @@ build their own request or inspect a URL.
 ## 5. Deep links
 
 `navigation.openLink(url)` is available on a plugin screen context in Java and as
-`ctx.navigation.openLink(url)` in TypeScript. `openUrl` remains as an alias.
+`ctx.navigation.openLink(url)` in TypeScript. TypeScript also keeps `openUrl` as an
+alias; the Java `Navigation` interface exposes only `openLink`.
 
 Allowed targets:
 

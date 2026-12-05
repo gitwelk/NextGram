@@ -18,14 +18,15 @@ resources.apply(AppResources.builder()
 ```
 
 Validation is all-or-nothing. A single invalid asset or key fails the whole set with
-`E_RESOURCE_INVALID` and applies nothing. After validation, a runtime load failure falls
-back per role to the next provider down the stack, then to stock.
+`E_RESOURCE_INVALID` and applies nothing. A runtime load failure for one role keeps the
+applier's previous value for that role; the provider stack's `resourcesBelow` helper
+exists but is not wired into the host yet.
 
 Providers form a stack ordered by successful apply time. A plugin occupies exactly one
 entry; a second successful apply updates it and moves it to the top with a new monotonic
 sequence number. A late completion with an older sequence number is discarded.
-Disabling or uninstalling a provider removes its entry and restores the next provider or
-stock, without a restart.
+Disabling or uninstalling a provider removes its entry and re-applies the current top
+provider or stock, without a restart.
 
 Only one resource provider is active. The manager shows its name and a kernel-owned
 **Reset resources** action that clears the whole stack. Safe mode resets resources.
@@ -39,8 +40,8 @@ Only one resource provider is active. The manager shows its name and a kernel-ow
 | Wallpaper | PNG/WebP, 10 MB, max 4096x4096; asset, gradient (2–8 colors) or solid; optional blur/dim |
 | Icon | PNG/WebP, 1 MB, 512x512, max 128; keys from the host icon catalogue |
 | String | Plain text, max 2,000 chars, max 200; allowlisted non-security keys only |
-| Haptic | 1–8 steps, max 2 s total, max 16 roles |
-| Motion | Duration 0–5,000 ms, max 16 entries |
+| Haptic | 1–8 steps, max 2 s total; the six `HapticRole` values |
+| Motion | Duration 0–5,000 ms; the six `MotionRole` values |
 | Total copied assets | 32 MB per plugin |
 
 Assets are copied from the package into the plugin cache and made read-only. The host
@@ -79,7 +80,8 @@ The applier copies sounds into the plugin cache and publishes the notification s
   a plugin sound and the old channel is not reused;
 - in-app received and sent samples load from the plugin cache instead of the stock
   `sound_in`/`sound_out` resources;
-- reaction notification sounds follow the same notification path.
+- `reaction` is validated and stored but is not consumed yet; the notification path
+  currently reads only `notification`, `inAppSent` and `inAppReceived`.
 
 Apply and reset release the loaded `SoundPool` samples. Notification channels are deleted
 only when the notification sound identifier actually changes; font, string or in-app-only
@@ -132,10 +134,11 @@ needs a dedicated badge renderer. This is the remaining documented-only icon ove
 change the installer, consent, safe mode or plugin manager.
 
 The resolver is consulted by `LocaleController` for `app.name`, `tab.chats`,
-`tab.contacts`, `tab.profile`, `chat_list.title` and `settings.title`. `profile.title`
-layers over the profile tab label. Plugin settings entries and the plugin manager resolve
-values whose fallback starts with `plugin.ui.`. Reset returns the stock localized text
-on the next `LocaleController` lookup.
+`tab.contacts`, `chat_list.title` and `settings.title`. `profile.title` layers over the
+profile tab label; `tab.profile` itself is not in the allowlist and is rejected. Plugin
+settings entries and the plugin manager resolve values whose fallback starts with
+`plugin.ui.`. Reset returns the stock localized text on the next `LocaleController`
+lookup.
 
 ## 7. State and reset
 
@@ -145,4 +148,5 @@ current stack unchanged and completes the future exceptionally. Concurrent appli
 cannot land out of order.
 
 Reset clears fonts, sounds, icons, strings, wallpaper and chrome, then republishes stock
-values. Removing one provider falls back to the provider below for each role or key.
+values. Removing one provider re-applies the top provider; a role it does not override
+keeps the previous applied value until the next apply or reset.

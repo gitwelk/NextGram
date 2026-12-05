@@ -7,8 +7,9 @@ theme catalog.
 
 Status: **delivered for code plugins**. The appearance API supports semantic palette
 tokens, raw upstream color keys, plugin-scoped custom colors, apply, reset, persistence,
-safe mode, and removal on disable, uninstall or revocation. Fonts, wallpapers, in-app
-icons and layout-style overrides are not part of this milestone.
+safe mode, and removal on disable, uninstall or revocation. Fonts, sounds, wallpapers,
+icons, strings, haptics, motion and chrome overrides are delivered by the separate
+resources capability; see [resources.md](resources.md).
 
 ## 1. Declaring the capability
 
@@ -26,8 +27,9 @@ icons and layout-style overrides are not part of this milestone.
 Rules:
 
 - The plugin must be a normal code plugin with DEX and `entrypoints.android`.
-- `ui.appearance` is required for every appearance method. Without it, the host throws
-  `PermissionDeniedException`.
+- `ui.appearance` is required for every mutating appearance method. Without it, the host
+  throws `PermissionDeniedException`. The `themeColor` and `customColor` reads are not
+  currently permission-gated.
 - A package with `kind: "theme"` is rejected with `E_UNSUPPORTED_KIND` and the message
   `Theme packages are no longer supported. Ship a code plugin with the ui.appearance permission.`
 - One code plugin can combine appearance, settings, actions and screen replacement.
@@ -179,7 +181,8 @@ Applying an empty theme is valid: it applies the base palette only.
 
 ## 7. Host API
 
-`AppearanceHost` is resolved through the plugin context and requires `ui.appearance`:
+`AppearanceHost` is resolved through the plugin context. Mutating calls require
+`ui.appearance`; the two color reads are currently ungated:
 
 ```java
 AppearanceHost host = context.require(AppearanceHost.class);
@@ -359,14 +362,13 @@ appearance icon.
 
 ## 12. Not in this milestone
 
-- Font overrides.
-- Wallpapers and chat backgrounds from assets.
-- In-app icon packs and global drawable overrides.
-- Layout-style overrides.
 - Per-screen or per-chat theme isolation: an applied theme is global and tints every
   surface, including login, passcode and payment screens. Those surfaces never receive
   plugin views, contexts or data; see [security.md](security.md).
 - Declarative theme packages, `theme/theme.json`, theme preview and a theme catalog.
+
+Fonts, sounds, wallpapers, icons, strings, haptics, motion and chrome are provided by
+the resources API in [resources.md](resources.md), not by `AppearanceTheme`.
 
 Screen replacement and view-local styling are the supported way to redesign the app
 beyond colors. See [screens.md](screens.md).

@@ -5,11 +5,10 @@ repository layout, catalog metadata, signed index, app flow, moderation and upda
 It replaces the earlier "signed catalog on `plugins.nextgram.dev`" sketch.
 
 Status: **app client, UI, updates, revocations and publishing tooling implemented and
-verified against a signed catalog**. The repository scaffold, index builder, signing
-tools and release workflows live in the separate `nextgram-plugins` repository;
-the catalog repository is public and the official public key is pinned in the app.
-Better Blur is ready to publish; the first release is waiting for the first-party
-signing secrets. Custom repositories are deferred to the next release.
+verified against a signed catalog**. The repository, index builder, signing tools and
+release workflows live in the separate `nextgram-plugins` repository; the catalog
+repository is public, the signed index is published, and the official public key is
+pinned in the app. Custom repositories are deferred to the next release.
 
 ## 1. Principles
 
@@ -121,7 +120,7 @@ its own `plugin.json`; this file adds presentation and release information.
   "category": "examples",
   "tags": ["sample", "settings", "chat"],
   "license": "GPL-3.0",
-  "source": "https://github.com/gitwelk/nextgram-plugins/tree/main/plugins/dev.example.hello",
+  "source": "https://github.com/gitwelk/nextgram-plugins/tree/main/sources/dev.example.hello",
   "homepage": "https://github.com/gitwelk/NextGram",
   "support": "https://github.com/gitwelk/nextgram-plugins/issues",
   "authors": [
@@ -231,11 +230,12 @@ Index rules:
    `ETag`/`If-None-Match` cache.
 3. The app verifies the index signature with the pinned key. A missing or invalid
    signature fails closed and shows an error.
-4. The repository screen shows search, categories, featured entries and an **Updates**
-   section. Icons and covers are loaded through the existing image loader with size
-   limits and cached on disk.
-5. Plugin details show name, summary, author, source link, license, screenshots,
-   permissions, signature fingerprint, changelog and verified badge.
+4. The repository screen shows a search field, the plugin list and an update check.
+   Icons are loaded through the existing image loader with size limits and cached on
+   disk.
+5. Plugin details show name, summary, version, author, size, source link, license,
+   signature fingerprint, verified badge and a permissions note. Screenshots and the
+   changelog are carried by the index but are not rendered yet.
 
 No account identifier, phone number, user ID or device ID is sent. The request is a
 plain HTTPS GET.
@@ -246,8 +246,11 @@ plain HTTPS GET.
 2. SHA-256 and size are checked against the signed index.
 3. The file goes through `NgpVerifier` exactly like a chat or file-manager install:
    manifest, ZIP safety, limits, DEX, icon and signature.
-4. The normal consent screen opens with source, permissions, key fingerprint and the
-   trusted-code warning. For an update it also shows the permission diff and changelog.
+4. The normal consent screen opens with version, author, kind, API, size, hash,
+   permissions, key fingerprint and the trusted-code warning. The request keeps its
+   source string for host diagnostics, but the install UI does not render it. For an
+   update the screen also shows the permission diff; the changelog is stored in the
+   index but is not rendered yet.
 5. Install is atomic. A failed update leaves the previous version working.
 
 ### 6.3 Update check
@@ -326,12 +329,12 @@ into the installed package.
    and signs first-party `dev.nextgram.*` packages, creates the GitHub Release and
    calls `publish-index`; `auto-release.yml` dispatches it when a merged
    `plugin.json` raises `versionCode`, and `tag-release.yml` does the same for a
-   pushed `dev.nextgram.<id>-v<version>` tag. The matching public key is pinned in the app;
-   the protected index and first-party signing secrets still have to be configured
-   before the first release.
+   pushed `dev.nextgram.<id>-v<version>` tag. The matching public key is pinned in the
+   app; the protected index and first-party signing secrets are configured and the
+   catalog is published.
 4. **App index client** — delivered: fetch, ETag cache, signature verification, strict
    parsing and a developer-mode unsigned fallback.
-5. **Repository UI** — delivered: list, search, categories, details, download and
+5. **Repository UI** — delivered: list, search, details, download and
    install through the existing consent screen. Remote icons use an initial/accent
    fallback.
 6. **Updates** — delivered: `versionCode` comparison, permission diff, changelog,

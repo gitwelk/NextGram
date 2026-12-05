@@ -77,8 +77,8 @@ marked as trusted code with a TypeScript entry point.
 | `classes.dex` | 32 MB |
 | `script/main.js` | 8 MB |
 | Icon | 2 MB, max 1024x1024 |
-| Screenshot | 4 MB each, max 6 |
-| `i18n` file | 128 KB each, max 20 locales |
+| Screenshot | Max 6 paths; no separate per-image size check beyond the archive limits |
+| `i18n` file | 128 KB each; no locale-count limit |
 
 The verifier checks these limits against the central directory before extracting a
 single byte. A package that declares a larger uncompressed size is rejected even if the
@@ -137,14 +137,14 @@ Kind-specific fields:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1 (resources, automation, chat admin, internal access) |
+| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1: `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`, `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`, `media.camera`, `media.tts`, `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` |
 | `maxHost` | string | Semver range, for example `"<14.0.0"` |
 | `homepage` | string | HTTPS URL |
 | `source` | string | HTTPS URL to source code |
 | `support` | string | HTTPS URL or `https://t.me/...` |
 | `changelog` | string | Path to a changelog file, default `CHANGELOG.md` |
 | `screenshots` | array | Up to 6 asset paths |
-| `dependencies` | array | Plugin dependencies with semver ranges |
+| `dependencies` | array | Objects with `id`, optional exact `minVersion`/`maxVersion` and optional `optional` flag |
 | `conflicts` | array | Plugin IDs that cannot be enabled together |
 | `provides` | array | Service keys for documentation and dependency checks |
 | `update` | object | Reserved and ignored in v1. The repository index is the update source |
@@ -261,20 +261,20 @@ unknown `META-INF` files and entries that are not covered by the manifest.
 
 ### 3.2 Verification order
 
-The installer never parses plugin-provided JSON or DEX before the structure is safe:
+The installer never trusts plugin-provided JSON or DEX before the archive structure is safe:
 
 1. Copy the source to a private staging file, enforcing the size limit while copying.
-2. Open the ZIP, enumerate entries, reject duplicates and unsafe names.
-3. Sum uncompressed sizes, check limits and compression ratios.
-4. Verify the JAR signature and that every entry is signed.
-5. Read the signer certificate; compute the SHA-256 fingerprint.
-6. Extract `plugin.json` with a size limit; parse and validate it.
-7. Check `format`, `formatVersion`, `kind`, `api`, `platforms`, `minHost`/`maxHost`.
-8. Check kind-specific payloads.
-9. Check signature identity against an existing installation of the same ID.
-10. Check dependencies, conflicts and permissions.
-11. Show the consent screen.
-12. Install atomically and write the registry.
+2. Inspect the ZIP central directory: enumerate entries, reject duplicates and unsafe
+   names, sum sizes and check limits and compression ratios.
+3. Read `plugin.json` with a size limit; parse and validate it, including `format`,
+   `formatVersion`, `kind`, `api`, `platforms` and `minHost`/`maxHost`.
+4. Check kind-specific payloads and the icon.
+5. Verify the JAR signature and that every entry is signed; read the signer certificate
+   and compute the SHA-256 fingerprint.
+6. Check signature identity against an existing installation of the same ID.
+7. Check dependencies, conflicts and permissions.
+8. Show the consent screen.
+9. Install atomically and write the registry.
 
 If any step fails, the staging file is deleted and nothing is registered.
 
@@ -327,8 +327,8 @@ reinstall with data loss.
 - No classes in `android.*`, `java.*`, `javax.*`, `dalvik.*`, `org.telegram.*` or
   `dev.nextgram.plugin.v1.*` may be defined by the plugin. The class loader enforces
   parent-first delegation for those packages.
-- The entry class exists, is public, has a public no-arg constructor and implements
-  `NextGramPlugin`.
+- The entry class is resolved at load time: it must be public, have a public no-arg
+  constructor and implement `NextGramPlugin`.
 - The entry class name must survive plugin minification. The official Gradle plugin adds
   the keep rule automatically; a plugin that minifies without it fails at load time
   with a clear error.
@@ -364,8 +364,9 @@ A hybrid package contains both `script/main.js` and `android/dex/classes.dex`.
   `E_TIMEOUT` when the limit is exceeded.
 - The package is trusted code because of its DEX payload. The install screen shows both
   the TypeScript sandbox badge and the trusted-code warning.
-- Changing the DEX needs a restart; a TypeScript-only change can be hot-reloaded in
-  developer mode.
+- Install and update load the new DEX immediately when external code is allowed and safe
+  mode is off. Otherwise the registry marks the plugin pending-restart and the next start
+  loads it; developer mode additionally exposes an explicit reload action.
 
 ### 4.5 Unsupported kinds
 
@@ -395,8 +396,9 @@ source that referenced `PluginKind.THEME` must be rebuilt against the current SD
 
 ### 5.1 Sources
 
-1. **Chat document** — a `.ngp` file sent in a Telegram chat. Tapping it opens the
-   installer. If the file is not downloaded yet, the app downloads it first.
+1. **Chat document** — a `.ngp` file sent in a Telegram chat. Tapping an already
+   downloaded file opens the installer; an undownloaded document follows the normal
+   Telegram download path and must be tapped again after it lands.
 2. **File manager** — `ACTION_VIEW` with a `content://` or `file://` URI, matched by
    MIME or `.ngp` path.
 3. **Share sheet** — `ACTION_SEND` with a stream or `ClipData` that is clearly a
@@ -417,21 +419,20 @@ managers, the share sheet and the file picker are implemented today.
 Upstream has a single document-opening choke point:
 `AndroidUtilities.openDocument(MessageObject, Activity, BaseFragment)`. The seam:
 
-1. If the file name ends with `.ngp` (case-insensitive), route to
-   `PluginInstallCoordinator`.
-2. If the file exists, open the installer.
-3. If not, start the normal document download, show progress, and open the installer
-   when complete.
-4. Keep the message id and source chat in the install request so the consent screen can
-   show where the file came from.
-5. If the package is invalid, show a specific error instead of a generic "no app found".
+1. If the file name ends with `.ngp` (case-insensitive) and the message is not secret,
+   route to `PluginPackageOpener`, which shows `PluginInstallSheet`.
+2. The seam only reacts when the document is already on disk. An undownloaded document
+   follows the normal Telegram download path and must be tapped again after it lands.
+3. The install request keeps a source string for host diagnostics, but the chat message
+   id and source chat are not captured by this seam and the consent screen does not show
+   them.
+4. If the package is invalid, show a specific error instead of a generic "no app found".
 
 `AndroidUtilities.openForView` handles the same detection for files opened from the
 downloads screen or shared from another app.
 
-The message context menu gets a core "Install plugin" item for `.ngp` documents. This
-is kernel UI, not a plugin contribution. A richer in-bubble plugin card can be added
-later without changing the package format.
+There is no "Install plugin" item in the message context menu. A richer in-bubble
+plugin card can be added later without changing the package format.
 
 Files received in secret chats are an exception: the in-chat installer is disabled so
 that the secret chat surface does not feed the plugin trust UI. The user can explicitly
@@ -476,7 +477,9 @@ Steps:
 4. Move the staging directory to `files/plugins/<id>/<versionCode>/`.
 5. Write a new registry file to a temporary path, `fsync`, then rename it over
    `plugins/index.json`.
-6. Mark the plugin "pending restart" for code packages.
+6. Mark the plugin "pending restart" for code packages. The runtime clears the marker
+   after a successful live load and keeps it as the next-boot fallback when external
+   code is disabled or safe mode is on.
 7. If any step fails, delete the staging directory and leave the old version active.
 
 The registry is app-private and not signed. It stores the installed hashes, key
@@ -487,8 +490,8 @@ reason to execute the changed code.
 
 ### 5.5 Enable, disable, uninstall
 
-- **Enable** requires a restart for code packages. The plugin is marked pending until the
-  next boot.
+- **Enable** loads the plugin immediately when external code is allowed and the app is not
+  in safe mode. Otherwise the plugin is marked pending until the next boot.
 - **Disable** unregisters contributions and services immediately and prevents the
   plugin from loading on the next boot. The class loader stays until the process dies.
 - **Uninstall** disables the plugin and removes its package. The user chooses whether to

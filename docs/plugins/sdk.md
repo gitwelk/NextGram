@@ -67,8 +67,9 @@ desugaring, matching the host. The Gradle plugin configures D8 with `--min-api 2
 Plugin authors must test on API 23; the SDK does not guarantee APIs that are missing
 from the oldest supported Android version.
 
-The SDK is Java-only. The host provides the Java API, and plugins compile against it
-without another language runtime.
+The Java SDK is the only Java-facing artifact. The host provides these classes at
+runtime. TypeScript plugins use `@nextgram/plugin` and the bridge instead; see
+[typescript.md](typescript.md).
 
 ## 2. Entry point
 
@@ -129,10 +130,10 @@ class loader, so default methods would fail at runtime.
 
 | Callback | Thread | When |
 | --- | --- | --- |
-| `onLoad` | main | Once per process, after verification and class loading |
+| `onLoad` | boot loader thread or install caller | Once per process, after verification and class loading |
 | `onStart` | main | App foreground, account state ready |
 | `onStop` | main | App background |
-| `onUnload` | main | Disable or process shutdown, best effort |
+| `onUnload` | caller of disable, uninstall or reload | Best effort |
 | `onAccountStart` | main | A Telegram account becomes active |
 | `onAccountStop` | main | A Telegram account becomes inactive |
 | `onAppEvent` | main | Coarse app lifecycle events |
@@ -166,6 +167,9 @@ public interface PluginContext {
     Accounts accounts();
     Chats chats();
     Messages messages();
+    ChatAdmin chatAdmin();
+    Automation automation();
+    Http http();
     Media media();
     Notifications notifications();
     Files files();
@@ -175,37 +179,15 @@ public interface PluginContext {
 }
 ```
 
-The current `PluginContext` exposes `accounts()`, `chats()` and `messages()` read-only.
-`Files` and `Integrations` are described in [integrations.md](integrations.md).
-`require(...)` supports `AppearanceHost`, `AndroidHost`, `ResourcesHost` and, for trusted
-kinds, `InternalHost`; any other platform host throws
-`UnsupportedOperationException`. Plugin code must not call the target-only methods.
-
-The current context is:
-
-```java
-public interface PluginContext {
-    PluginInfo info();
-    HostInfo host();
-    PluginStorage storage();
-    PluginScheduler scheduler();
-    PluginLogger logger();
-    PluginUi ui();
-    PluginPermissions permissions();
-    Accounts accounts();
-    Chats chats();
-    Messages messages();
-    Contributions contributions();
-    Events events();
-    Interceptors interceptors();
-    Services services();
-    <T extends PlatformHost> T require(Class<T> type);
-}
-```
+`accounts()`, `chats()` and `messages()` expose both reads and the mutating methods
+documented in [capabilities.md](capabilities.md). `Files` and `Integrations` are
+described in [integrations.md](integrations.md). `require(...)` supports
+`AppearanceHost`, `AndroidHost`, `ResourcesHost` and, for trusted kinds,
+`InternalHost`; any other platform host throws `UnsupportedOperationException`.
 
 `PluginContext` is valid until `onUnload`. Do not store it in static fields of the
 plugin beyond the plugin's own lifetime; the host may create a new context after a
-restart.
+reload or restart.
 
 ## 5. Data snapshots
 
@@ -266,32 +248,48 @@ Names are stable strings exposed as constants in `Permissions`.
 | Permission | Risk | Grants |
 | --- | --- | --- |
 | `ui.settings` | low | Add a settings entry/screen and the settings header/footer slots |
-| `ui.appearance` | low | Blur strength, avatar shape, profile phone masking, code themes and custom colors through `AppearanceHost` |
+| `ui.appearance` | low | Blur strength, avatar shape, profile phone masking, theme apply/reset and custom colors through `AppearanceHost` |
 | `ui.chat` | medium | Chat toolbar, message actions and the chat header/composer slots |
 | `ui.chatlist` | medium | Chat list actions, decorations and the chat list header/footer slots |
 | `ui.profile` | medium | Profile actions and the profile header slot |
 | `ui.drawer` | low | Reserved; this tree has no classic drawer |
-| `ui.composer` | medium | Attachment/composer actions |
-| `ui.screens` | high | Replace `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION` with plugin views |
+| `ui.composer` | medium | Reserved; attachment/composer actions are not wired |
+| `ui.screens` | high | Replace catalogued screens, including `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION` |
+| `ui.overlay` | high | Show floating overlay views through `AndroidHost.overlay()` |
 | `ui.custom_screens` | low | Open a plugin-owned full-screen view with `AndroidHost.openScreen` |
+| `ui.resources` | high | Override fonts, sounds, wallpapers, icons, haptics, motion and chrome |
+| `ui.strings` | high | Override allowlisted UI strings |
 | `messages.read` | high | Read message text, entities and metadata |
-| `messages.send` | high | Send text messages through the host API |
+| `messages.send` | high | Send text and media, typing state and drafts |
 | `messages.modify` | high | Edit, delete and forward messages |
-| `messages.background` | critical | Act on messages without a foreground user action |
+| `messages.background` | critical | Known but inert; it does not grant automation |
+| `messages.react` | medium | Send reactions |
+| `messages.automation` | critical | Register automation rules |
 | `chats.read` | medium | Read dialog and chat metadata |
-| `users.read` | medium | Read user profiles |
+| `chats.members.read` | high | Read chat member lists |
+| `chats.create` | high | Create groups and channels |
+| `chats.join` | medium | Join and leave chats |
+| `chats.admin` | critical | Perform chat-admin actions |
+| `internal.access` | critical | Use the unstable internal facade in Java and hybrid packages |
+| `users.read` | medium | Read user profiles and `PROFILE`/`CONTACTS` screens |
 | `contacts.read` | high | Read the contact list |
-| `media.read` | high | Read media metadata and download media |
-| `media.write` | medium | Save or share media |
+| `media.read` | high | Read media metadata, pick files and download media |
+| `media.write` | high | Save or share media |
+| `media.playback` | low | Play audio and video |
+| `media.record` | high | Record voice |
+| `media.camera` | high | Capture photos and video |
+| `media.tts` | low | Use text-to-speech |
 | `notifications.read` | high | Read notification content |
 | `notifications.manage` | medium | Modify or cancel notifications |
 | `accounts.list` | low | List Telegram accounts |
 | `accounts.switch` | medium | Switch the active account |
 | `telegram.actions` | high | Mark read, mute, archive, pin and similar actions |
-| `network` | medium | Use the host HTTP API; for DEX code this is declarative only |
+| `network` | medium | Use the host HTTP and WebSocket APIs |
 | `clipboard.read` | high | Read the clipboard through the host API |
 | `clipboard.write` | low | Write to the clipboard through the host API |
 | `location` | high | Request location through the host API |
+| `files.read` | low | Read the plugin sandbox |
+| `files.write` | high | Write the plugin sandbox |
 | `background` | medium | Run scheduled work while the app process is alive |
 
 Blocked for third-party plugins in v1:
@@ -304,12 +302,19 @@ Blocked for third-party plugins in v1:
 These names are not grantable. A package that requests them is rejected. System
 plugins may use internal APIs for these areas.
 
+`ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`,
+`chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`,
+`media.playback`, `media.record`, `media.camera`, `media.tts`, `clipboard.read`,
+`clipboard.write`, `location`, `files.read` and `files.write` also require a
+`minHost` range in the manifest.
+
 ### 6.2 Grant defaults
 
 - Low-risk UI permissions are pre-selected on the install screen and remain visible.
 - Medium, high and critical permissions are off by default. `ui.screens` is high risk
   and starts off at install.
-- `messages.background` requires a separate confirmation and is audited.
+- `messages.background` is shown as a known critical permission but has no effect in this
+  build; it never grants automation.
 - The kernel-owned **Allow screen replacement plugins** switch defaults on and can
   disable all screen overlays without uninstalling plugins.
 - A plugin update that adds permissions requires a new consent. Declining cancels the
@@ -321,26 +326,22 @@ plugins may use internal APIs for these areas.
 ### 6.3 API enforcement
 
 Each access object checks the permission before returning data or performing an action.
-The check is implemented in the host, not in the plugin. Annotations are documentation:
+The check is implemented in the host, not in the plugin.
 
 ```java
-@RequiresPermission(Permissions.MESSAGES_READ)
-MessageSnapshot getMessage(long dialogId, int messageId);
+MessageSnapshot getMessage(int account, long dialogId, int messageId); // messages.read
 ```
 
 The host logs permission denials with the plugin ID and the API method. Repeated
-denials are shown in the plugin details.
-
-Current enforcement covers settings/message/toolbar contributions, message event
-subscription, outgoing interceptor registration, `clipboard.write`, `accounts.list`,
-`chats.read`, `messages.read`, appearance calls, screen registration and slot
-registration. Permissions such as `network` and `clipboard.read` are not enforced yet
-because their host methods do not exist. Do not treat the permission catalogue as a
-complete sandbox.
+denials are shown in the plugin details. Enforcement covers contributions, events,
+interceptors, appearance apply/reset, screens and slots, messages, chats, chat admin,
+automation, HTTP, WebSockets, files, clipboard, location, contacts, media and
+notifications. Reading `AppearanceHost.themeColor` and `customColor` is currently not
+gated. Do not treat the permission catalogue as a complete sandbox.
 
 ## 7. Accounts
 
-Status: read-only delivered. `switchTo` is target-only.
+Status: read-only delivered. Account switching is not exposed yet.
 
 ```java
 public interface Accounts {
@@ -359,31 +360,25 @@ public interface Accounts {
 
 ## 8. Chats and messages
 
-Status: read-only delivered. `DialogSnapshot` and `MessageSnapshot` are used by the
-read API, message actions and events. Send, edit, delete and Telegram actions are
-target-only in the core `Messages` API. `ChatScreenContext.sendText` is delivered for
-text messages in a replaced chat screen.
+Chats and messages expose reads, sends, edits, deletes, forwarding, reactions and
+Telegram actions. `DialogSnapshot` and `MessageSnapshot` are shared by the read API,
+message actions and events. The full capability matrix is in
+[capabilities.md](capabilities.md).
 
 ### 8.1 Read
 
 ```java
 public interface Chats {
-    @RequiresPermission(Permissions.CHATS_READ)
-    DialogSnapshot getDialog(int account, long dialogId);
-
-    @RequiresPermission(Permissions.CHATS_READ)
-    List<DialogSnapshot> getDialogs(int account, int limit); // max 100 per call
+    DialogSnapshot getDialog(int account, long dialogId);              // chats.read
+    List<DialogSnapshot> getDialogs(int account, int limit);           // chats.read, max 100
+    List<ChatMemberSnapshot> getMembers(int account, long dialogId, int limit, int offset);
+    ChatPermissionsSnapshot permissions(int account, long dialogId);
 }
 
 public interface Messages {
-    @RequiresPermission(Permissions.MESSAGES_READ)
-    MessageSnapshot getMessage(int account, long dialogId, int messageId);
-
-    @RequiresPermission(Permissions.MESSAGES_READ)
-    List<MessageSnapshot> getMessages(int account, long dialogId, int limit, int offset); // max 100
-
-    @RequiresPermission(Permissions.MESSAGES_READ)
-    List<MessageSnapshot> searchMessages(int account, long dialogId, String query, int limit); // max 50
+    MessageSnapshot getMessage(int account, long dialogId, int messageId); // messages.read
+    List<MessageSnapshot> getMessages(int account, long dialogId, int limit, int offset);
+    List<MessageSnapshot> searchMessages(int account, long dialogId, String query, int limit);
 }
 ```
 
@@ -391,7 +386,7 @@ public interface Messages {
 - Search is a bounded, case-insensitive substring search over loaded text and
   captions, not a server-side search.
 - Limits and offsets are clamped. Zero returns an empty result.
-- Rate limits are not enforced yet.
+- Send and delete calls are rate-limited; reads are not.
 - Secret chats are filtered out before the API boundary. A plugin cannot request them
   by id, search them, or receive their events.
 
@@ -399,14 +394,15 @@ public interface Messages {
 
 ```java
 public interface Messages {
-    @RequiresPermission(Permissions.MESSAGES_SEND)
-    CompletableFuture<MessageSnapshot> sendText(SendTextRequest request);
-
-    @RequiresPermission(Permissions.MESSAGES_MODIFY)
-    CompletableFuture<MessageSnapshot> editText(EditTextRequest request);
-
-    @RequiresPermission(Permissions.MESSAGES_MODIFY)
-    CompletableFuture<Void> deleteMessages(long dialogId, int... messageIds);
+    CompletableFuture<MessageSnapshot> sendText(SendTextRequest request);        // messages.send
+    CompletableFuture<MessageSnapshot> sendMedia(SendMediaRequest request);      // messages.send
+    CompletableFuture<MessageSnapshot> editText(EditTextRequest request);        // messages.send + messages.modify
+    CompletableFuture<Void> deleteMessages(DeleteRequest request);               // messages.modify
+    CompletableFuture<List<MessageSnapshot>> forwardMessages(ForwardRequest request);
+    CompletableFuture<Void> sendReaction(ReactionRequest request);               // messages.react
+    CompletableFuture<Void> markAsRead(int account, long dialogId);              // telegram.actions
+    CompletableFuture<Void> sendTyping(int account, long dialogId);              // messages.send
+    CompletableFuture<Void> saveDraft(int account, long dialogId, String text);  // messages.send
 }
 ```
 
@@ -425,52 +421,38 @@ SendTextRequest.builder()
 Rules:
 
 - A send initiated by a plugin UI click is user-initiated and runs normally.
-- A send from a background callback requires `messages.background` and shows a host
-  confirmation unless the user enabled background sends for that plugin.
-- The host enforces rate limits: 20 messages/minute and 500/day per plugin by default.
-- The host records an audit entry for every plugin-initiated send, edit and delete.
+- A send whose `Origin` is `EVENT` or `SCHEDULE` requires `messages.automation`. The
+  `messages.background` permission does not gate anything in this build.
+- The host enforces rate limits: 20 sends/minute and 500/day, and 60 deletes/minute and
+  2,000/day per plugin. Edit, forward and reaction have no separate limiter.
+- The host records an audit entry for every plugin-initiated mutating call.
 - The host rejects sends to secret chats, channels where the account cannot post, and
   messages that violate Telegram limits.
-- Media sending is not part of API v1. It is planned with an explicit attachment model.
+- `deleteMessages(FOR_ALL)` always requires `chats.admin`, including on the plugin's own
+  message.
 
 ### 8.3 Telegram actions
 
-```java
-public interface TelegramActions {
-    @RequiresPermission(Permissions.TELEGRAM_ACTIONS)
-    CompletableFuture<Void> markAsRead(long dialogId);
-
-    @RequiresPermission(Permissions.TELEGRAM_ACTIONS)
-    CompletableFuture<Void> muteDialog(long dialogId, long untilDate);
-
-    @RequiresPermission(Permissions.TELEGRAM_ACTIONS)
-    CompletableFuture<Void> archiveDialog(long dialogId, boolean archive);
-}
-```
-
-The set is intentionally small. Dangerous actions such as leaving a chat, deleting a
-chat, transferring ownership or changing privacy settings are not exposed in v1.
+`markAsRead` lives on `Messages` and requires `telegram.actions`. Mute, archive,
+unmute and unarchive are not exposed in v1. Dangerous actions such as leaving a chat,
+deleting a chat, transferring ownership or changing privacy settings are not exposed.
 
 ### 8.4 Contacts, media and notifications
 
 ```java
 public interface Contacts {
-    @RequiresPermission(Permissions.USERS_READ)
-    UserSnapshot getUser(long userId);
+    int MAX_PAGE_SIZE = 100;
+    int MAX_OFFSET = 10_000;
 
-    @RequiresPermission(Permissions.CONTACTS_READ)
-    List<UserSnapshot> getContacts(int limit); // max 500
-
-    @RequiresPermission(Permissions.USERS_READ)
-    List<UserSnapshot> searchUsers(String query, int limit); // max 50
+    CompletableFuture<ContactsPage> list(int offset, int limit); // contacts.read
 }
 ```
 
-- Media in v1 is metadata on `MessageSnapshot.media()`. A download/save API is phase 2;
-  `media.read` is reserved for it.
-- Notifications in v1 are available through the notification interceptor, not a bulk
-  read API. `notifications.read` gates the notification content passed to the
-  interceptor.
+- Media metadata is carried by `MessageSnapshot.kind()` and `caption()`; `Media` owns
+  playback, recording, capture, the picker and TTS. See [media.md](media.md).
+- `Notifications` exposes `list`, `cancel` and `update`, but the current host wires an
+  empty notification store, so `list` returns no entries and `cancel`/`update` are
+  no-ops. The notification interceptor is the working notification surface.
 - Secret chat contacts and media are filtered out like messages.
 
 ## 9. Events
@@ -1112,13 +1094,16 @@ summary.
 ```java
 public interface AndroidHost extends PlatformHost {
     Screens screens();
+    OverlayHost overlay();
     Context themedContext();
     void openScreen(PluginScreen screen);
 }
 
 public interface Screens {
     Registration replace(ScreenKey key, PluginScreenFactory factory);
+    Registration replace(ScreenKey key, DeclarativeScreen screen);
     Registration addSlot(SlotKey key, SlotContribution contribution);
+    Registration addSlot(SlotKey key, DeclarativeSlot slot);
     boolean isReplaced(ScreenKey key);
 }
 ```
@@ -1126,8 +1111,10 @@ public interface Screens {
 - `themedContext()` returns a context with the current Telegram theme, density and
   layout direction. It is valid only while the app is in the foreground; do not cache
   it across screens.
-- `screens().replace` requires `ui.screens` and accepts exactly `ScreenKey.CHAT_LIST`,
-  `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION`.
+- `screens().replace` requires `ui.screens` and accepts the 14 catalogued keys. This
+  build wires seams for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and
+  `MAIN_NAVIGATION`; the remaining keys register but resolve to stock until their seam
+  is added. See [screens.md](screens.md).
 - `screens().addSlot` requires the slot permission from the catalogue in
   [screens.md](screens.md): `ui.chatlist` for the chat-list slots, `ui.settings` for the
   settings slots, `ui.chat` for the chat slots, `ui.profile` for the profile slot and
@@ -1135,9 +1122,9 @@ public interface Screens {
 - `openScreen` requires `ui.custom_screens` and presents a host-owned full-screen
   fragment. The plugin does not control the action bar, insets, transitions or back
   stack. `ScreenContext.screenKey()` is `null` for this screen.
-- The host keeps the stock fragment and adds an opaque overlay. The stock screen,
-  lifecycle and navigation stack remain intact; the stock screen keeps running
-  underneath the plugin view.
+- The host keeps the stock fragment and adds an opaque overlay. The navigation stack
+  remains intact; stock sibling views are made invisible and removed from
+  accessibility while the plugin view is attached.
 - `MAIN_NAVIGATION` covers only the tab bar. There is no drawer key in this tree.
 - The host owns accessibility. Plugins must set content descriptions on interactive
   views and use `sp` for text.
@@ -1154,13 +1141,16 @@ public interface Screens {
 ```java
 public interface PluginScreen {
     View onCreateView(ScreenContext context);
-    default void onResume() {}
-    default void onPause() {}
-    default void onDestroyView() {}
-    default boolean onBackPressed() { return false; }
-    default void onThemeChanged() {}
+    void onResume();
+    void onPause();
+    void onDestroyView();
+    boolean onBackPressed();
+    void onThemeChanged();
 }
 ```
+
+`PluginScreenAdapter` provides no-op implementations for plugins that only need
+`onCreateView`.
 
 The five screen contexts add host data and actions on top of `ScreenContext`:
 
@@ -1185,29 +1175,36 @@ Script plugins use a subset of the same model. The JavaScript types mirror the c
 snapshots and contributions, but there is no custom view API and no raw Android access.
 
 ```ts
-import { definePlugin } from "@nextgram/plugin";
+import {
+  column,
+  definePlugin,
+  icons,
+  textField,
+  toggle,
+} from "@nextgram/plugin";
 
 export default definePlugin({
   onLoad(ctx) {
-    ctx.ui.addSettingsScreen({
+    ctx.contributions.addSettingsEntry({
       id: "general",
       title: "Quick Translate",
-      rows: [
-        { type: "switch", key: "enabled", title: "Enabled", default: true },
-        { type: "text", key: "target", title: "Target language", default: "en" },
-      ],
+      icon: icons.host("msg_settings"),
+      screen: () => column({
+        children: [
+          toggle(false, { key: "enabled", text: "Enabled" }),
+          textField("en", { key: "target", placeholder: "Target language" }),
+        ],
+      }),
     });
 
-    ctx.messages.addAction({
+    ctx.contributions.addMessageAction({
       id: "translate",
       title: "Translate",
-      async onSelect(message) {
+      icon: icons.host("msg_language"),
+      handler: async ({ message }) => {
         if (!message.text) return;
-        const result = await ctx.http.post("https://example.dev/translate", {
-          text: message.text,
-          target: ctx.settings.get("target", "en"),
-        });
-        ctx.ui.showDialog({ title: "Translation", message: result.text });
+        const target = (await ctx.storage.get<string>("target")) ?? "en";
+        ctx.logger.info(`${target}: ${message.text}`);
       },
     });
   },
@@ -1217,11 +1214,11 @@ export default definePlugin({
 Script capabilities:
 
 - `ctx.storage`, `ctx.scheduler`, `ctx.logger` and `ctx.permissions`;
-- `ctx.ui`, `ctx.screens`, `ctx.contributions` and `ctx.navigation`;
+- `ctx.ui`, `ctx.screens`, `ctx.overlays`, `ctx.contributions` and `ctx.navigation`;
 - `ctx.appearance`, `ctx.resources` and `ctx.events`;
 - `ctx.interceptors` for outgoing messages and notifications;
 - `ctx.messages()`, `ctx.chats()`, `ctx.chatAdmin()` and `ctx.automation()`;
-- `ctx.http()`, `ctx.media()` and `ctx.notifications()`;
+- `ctx.http`, `ctx.media` and `ctx.notifications`;
 - `ctx.files`, `ctx.clipboard`, `ctx.location`, `ctx.contacts` and `ctx.webSockets` for
   the sandbox, clipboard, single-shot location, paged contacts and `wss://` sockets;
 - `ctx.native.call` for a hybrid package's registered Java methods.
@@ -1239,8 +1236,8 @@ Rules:
   disabled.
 - `onLoad` may return a Promise; the host waits up to 1 s before treating the plugin as
   failed.
-- TypeScript-only plugins enable and disable live. Hybrid and Java packages need a
-  restart when their DEX changes.
+- TypeScript, hybrid and Java packages enable, disable and update live. Their DEX is
+  loaded again without a process restart.
 
 ### 17.1 Chat command helpers
 
@@ -1308,7 +1305,8 @@ single IIFE, checks the manifest, and signs the package. See
 
 | Surface | Thread |
 | --- | --- |
-| Lifecycle callbacks | main |
+| `onLoad` / `onUnload` | boot loader thread or install/reload caller; not guaranteed main |
+| `onStart`, `onStop`, account events | main |
 | UI contribution visibility and click handlers | main |
 | Settings build/onChanged | main |
 | `PluginScreenFactory` and `PluginScreen` lifecycle | main |
@@ -1337,12 +1335,12 @@ It does not silently marshal, because silent marshalling hides performance probl
   - new interfaces;
   - new event types;
   - new permissions (older hosts reject them, so `minHost` is required);
-  - new optional fields in specs;
-  - new default methods only when they cannot conflict with existing implementations.
+  - new optional fields in specs.
 - Removing or changing a method, field or constant is a breaking change.
 - Deprecated API stays for at least two host minor releases.
-- The SDK uses `@Stable`, `@Experimental` and `@Internal` annotations.
-  `@Experimental` may change in a minor release; `@Internal` is not for plugins.
+- There are no stability annotations in the SDK. The Java v1 surface is stable; the
+  internal facade is explicitly unstable and documented in
+  [internal-api.md](internal-api.md).
 - Before the first public SDK release, CI should run binary compatibility checks and
   build the sample plugins against the oldest supported SDK.
 
@@ -1355,11 +1353,11 @@ Manifest compatibility:
 
 ### License
 
-The app and the SDK are GPL-3.0. The SDK is published with a plugin-linking exception so
-that a plugin which only links against the public SDK can choose another license,
-including a closed-source license. The exact exception wording must be reviewed by
-counsel before the first public SDK release. Plugins that copy or modify GPL-covered
-app code remain subject to the GPL.
+The app and the Java SDK are distributed under GPL-2.0, matching the repository
+`LICENSE`. A plugin-linking exception that would let a plugin which only links against
+the public SDK choose another license is under review; the exact wording is not final.
+The TypeScript packages declare Apache-2.0 in their `package.json` files. Plugins that
+copy or modify GPL-covered app code remain subject to the GPL.
 
 ## 20. SDK test kit
 

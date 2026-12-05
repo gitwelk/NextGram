@@ -1,10 +1,11 @@
 # Examples
 
 These directories contain example plugins. `hello-plugin`, `appearance-plugin` and
-`screen-plugin` are complete buildable code packages; `script-plugin` is a manifest-only
-example because the script runtime is not part of this release.
+`screen-plugin` are complete buildable code packages. `script-plugin` is a manifest-only
+sample that shows the script package shape; the script runtime itself ships, and complete
+TypeScript projects live in `nextgram-plugin-ts/examples/`.
 
-Build them from the repository root:
+Build the code examples from the repository root:
 
 ```bash
 ./gradlew :nextgram-plugin-sdk:compileJava :nextgram-plugin-sdk-android:assembleDebug
@@ -34,4 +35,4 @@ keystores to the repository.
 | `hello-plugin` | code | complete source, entrypoint, permissions, settings screen, message action |
 | `appearance-plugin` | code | semantic, raw and custom colors through `AppearanceHost` |
 | `screen-plugin` | code | chat list and main navigation replacement with content descriptions |
-| `script-plugin` | script | platform-neutral script package (not installable in this release) |
+| `script-plugin` | script | manifest shape for a platform-neutral script package; build a full project with the TypeScript CLI |

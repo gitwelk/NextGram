@@ -131,10 +131,11 @@ The public surface is deliberately small:
 | `host.navigation.calls` | Recorded navigation calls |
 | `host.ui.invalidations` | Count of `ui.invalidate()` calls |
 
-`TestHostOptions` accepts partial overrides for `messages`, `chats`, `chatAdmin`,
-`automation`, `http`, `media`, `notifications`, `native`, `appearance`, `resources`,
-`navigation` and `ui`. A capability method that is not overridden rejects with
-`E_UNSUPPORTED`; it does not silently return fake data.
+`TestHostOptions` accepts partial overrides for `plugin`, `permissions`, `storage`,
+`messages`, `chats`, `chatAdmin`, `automation`, `http`, `media`, `notifications`,
+`files`, `clipboard`, `location`, `contacts`, `webSockets`, `native`, `appearance`,
+`resources`, `navigation` and `ui`. A capability method that is not overridden rejects
+with `E_UNSUPPORTED`; it does not silently return fake data.
 
 ### 3.1 Lifecycle, settings and storage
 
@@ -256,8 +257,8 @@ The runtime exposes a reload primitive:
 
 ```java
 PluginReloadResult result = PluginRuntime.get().reload("dev.example.tools");
-if (result.reloaded()) {
-  // the plugin ran onUnload and onLoad again from its current payload
+if (result.isReloaded()) {
+  // second onLoad from the current payload
 }
 ```
 

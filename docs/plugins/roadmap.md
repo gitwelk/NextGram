@@ -5,19 +5,21 @@ that each slice is testable without a working plugin marketplace.
 
 ## 1. Current state
 
-- Android client: Telegram for Android 13.4.3, package `app.nextgram.dev`, Java 17,
+- Android client: Telegram for Android 13.4.4, package `app.nextgram.dev`, Java 17,
   `minSdk 23`.
 - Implementation status:
   - Implemented: `nextgram-plugin-sdk` core contracts, `nextgram-plugin-sdk-android`
     screen/slot contracts, `.ngp` manifest and signature verification, atomic installer
     and registry, DEX loading, built-in plugin loading, safe mode, plugin manager and
     install consent UI, declarative settings, message actions, chat toolbar actions, a
-    sample Java plugin and JVM verifier/installer tests. Plugin Manager and Community
-    are compiled-in plugins loaded through the same context and contribution APIs;
-    Plugin Manager is core and locked, Community can be disabled and re-enabled live.
+    sample Java plugin and JVM verifier/installer tests. Plugin Manager, Community and
+    Message Info are compiled-in plugins loaded through the same context and contribution
+    APIs; Plugin Manager is core and locked, the other two can be disabled and re-enabled
+    live.
   - Implemented in the latest slice: code-plugin appearance (`AppearanceTheme`,
     `AppearanceHost.applyTheme`, semantic tokens, raw upstream keys, plugin-scoped custom
-    colors, reset, persistence and safe mode), the five screen keys and contexts, the
+    colors, reset, persistence and safe mode), the expanded 14-key screen catalogue with
+    seams for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and `MAIN_NAVIGATION`, the
     host-owned overlay on `BaseFragment` and `MainTabsActivity`, screen/slot registries,
     the stock screen header, footer and composer slots, `AndroidHost.openScreen`, the
     "Allow screen replacement plugins" kill switch and the kernel **Reset appearance**
@@ -25,12 +27,12 @@ that each slice is testable without a working plugin marketplace.
   - Implemented earlier: plugin updates with permission diff and changelog, signed
     revocations with critical disable and warning overrides, signed GitHub repository
     client and UI (strict index parser, ECDSA P-256 verification, ETag cache,
-    search/categories/details, verified download and install through the existing
-    consent screen), read API v1 (`accounts()`, `chats()` and `messages()` with
-    permission checks and secret-chat filtering), message events (`RECEIVED`, `SENT`,
-    `EDITED`, `DELETED`, send failed), account, chat and theme events,
-    `STOP`/`onStop` pairing, first-frame boot counter, outgoing text interceptor,
-    `ACTION_SEND` package install and `clipboard.write` enforcement.
+    search/details, verified download and install through the existing consent screen),
+    read API v1 (`accounts()`, `chats()` and `messages()` with permission checks and
+    secret-chat filtering), message events (`RECEIVED`, `SENT`, `EDITED`, `DELETED`, send
+    failed), account, chat and theme events, `STOP`/`onStop` pairing, first-frame boot
+    counter, outgoing text interceptor, `ACTION_SEND` package install and
+    `clipboard.write` enforcement.
   - Release hardening delivered: the release build passes with R8, SDK and built-in
     classes are kept, Gson registry/revocation state survives shrinking, archive and
     parser fuzz tests cover `.ngp`, catalog and revocation input, script packages pass
@@ -40,8 +42,9 @@ that each slice is testable without a working plugin marketplace.
   - Implemented in the maximum-capability slice: TypeScript SDK and CLI, QuickJS
     runtime and bridge, hybrid native modules, declarative UI and Canvas, the expanded
     screen/slot catalogue, resource overrides, message send/edit/delete/forward/react,
-    member and chat-admin APIs, automation, HTTP/media/notifications, the internal
-    facade, consent and manager switches, schema and documentation.
+    member and chat-admin APIs, HTTP/media, the internal facade, consent and manager
+    switches, schema and documentation. Automation is limited to manual `runRule`
+    execution and the `Notifications` store is empty; both are documented as partial.
   - Not implemented yet: the test SDK module, custom repositories, per-screen theme
     isolation, media/calls inside a replaced chat, WorkManager-backed automation while
     the process is dead, and the broad instrumentation suite. A focused on-device
@@ -63,19 +66,18 @@ The platform is built in vertical slices. The order below keeps every slice test
 and avoids adding API surface that the host cannot enforce.
 
 1. **Freeze the implemented SDK surface.** Keep the status table in
-   [sdk.md](sdk.md) accurate; stop documenting accounts/chats/messages as available
-   until they are enforced and tested.
+   [sdk.md](sdk.md) accurate and document partial capabilities as partial.
 2. **Complete the event seams.** Delivered for lifecycle, account, chat, theme,
    received/sent/edited/deleted and send failed. The outgoing text interceptor is also
    wired.
-3. **Add the read API.** Accounts, chats and message snapshots are delivered with
-   permission checks and secret-chat filtering. Contacts, media and notification APIs
-   are pending.
-4. **Appearance and screens.** Code-plugin appearance and the five-screen overlay
-   framework are delivered: `AppearanceTheme`, `AppearanceRuntime`,
+3. **Add the read API.** Accounts, chats, messages, contacts, media and notifications are
+   delivered with permission checks and secret-chat filtering. The notification store is
+   empty, so `Notifications.list` returns no entries and `cancel`/`update` are no-ops.
+4. **Appearance and screens.** Code-plugin appearance and the 14-key screen catalogue
+   with five wired seams are delivered: `AppearanceTheme`, `AppearanceRuntime`,
    `nextgram-plugin-sdk-android`, screen/slot registries, the `BaseFragment` and
    `MainTabsActivity` seams, contexts, slots, `openScreen` and the kill switch.
-   Follow-ups: per-screen theme isolation, chat media/calls, more screens and slots.
+   Follow-ups: seams for the remaining keys, per-screen theme isolation, chat media/calls.
 5. **Script runtime.** Delivered: QuickJS behind the script adapter, TypeScript SDK
    and CLI, sandbox limits, templates and examples. On-device runtime checks remain a
    release gate.
@@ -83,8 +85,8 @@ and avoids adding API surface that the host cannot enforce.
    workflow, Repository screen, install, update checks, permission diff and revocation
    are delivered. Custom repositories and share-to-chat remain. Follow
    [distribution.md](distribution.md).
-7. **Platform tooling.** `nextgram-plugin-sdk-android` is delivered;
-   `nextgram-plugin-sdk-test`, a Gradle plugin and the TypeScript CLI remain.
+7. **Platform tooling.** Both SDK modules and the TypeScript CLI are delivered;
+   `nextgram-plugin-sdk-test` and the Gradle packaging plugin remain.
 8. **Hardening.** Instrumentation tests, fuzzing, security review, performance budgets
    and the release gates in section 6.
 9. **Desktop.** Reuse the container and manifest with a desktop payload and loader.
@@ -94,8 +96,8 @@ and avoids adding API surface that the host cannot enforce.
 ### Phase 0 — Foundations
 
 Status: partially delivered. The core SDK, Android screen SDK, manifest schema,
-verifier fixtures and sample plugin exist. The test SDK, Gradle plugin and TypeScript
-CLI do not.
+verifier fixtures and sample plugin exist. The test SDK and Gradle packaging plugin do
+not; the TypeScript CLI is delivered.
 
 Deliverables:
 
@@ -128,7 +130,7 @@ Deliverables:
 - Signature verification, manifest validation and key pinning.
 - `DexClassLoader` loading with read-only extraction.
 - Safe mode and crash attribution.
-- Plugin manager UI: installed list, details, enable/disable, uninstall, restart prompt.
+- Plugin manager UI: installed list, details, enable/disable, uninstall, pending-restart fallback.
 - Installer UI: source, signature fingerprint, permissions, update consent.
 - Install from file picker in the plugin manager for content with an unknown MIME type.
 - `.ngp` detection in `AndroidUtilities.openDocument` and `openForView`.
@@ -142,7 +144,8 @@ Acceptance:
 - Invalid signatures, key mismatch, downgrade, unknown permission, unsafe path, native
   library, oversized package and unsupported API are rejected with specific errors.
 - Install is atomic; a failed update leaves the previous version working.
-- Enable/disable/uninstall works; code changes require a restart.
+- Enable/disable/uninstall works; installed and updated code loads live when external
+  code is allowed, and pending restart is the fallback.
 - A plugin that crashes during `onLoad` does not prevent the app from starting.
 - Two consecutive boot crashes trigger safe mode with all external plugins disabled.
 - Android 14+ loads the extracted DEX after it is marked read-only.
@@ -152,9 +155,9 @@ Acceptance:
 
 Status: partially delivered. Declarative settings, message actions, toolbar actions,
 lifecycle, account, chat, theme and message events, the outgoing text interceptor, the
-accounts/chats/messages read API and the appearance/screen framework exist. Contacts,
-media, notifications, Telegram actions and the remaining built-in migrations are
-pending.
+accounts/chats/messages read API, contacts, media, mark-read and the appearance/screen
+framework exist. Automation is manual-only, `Notifications` is inert, and the remaining
+built-in migrations are pending.
 
 Deliverables:
 
@@ -208,7 +211,7 @@ Deliverables:
 Acceptance:
 
 - A code plugin applies semantic, raw and custom colors and resets them.
-- The five screen keys render plugin views; disabling the plugin restores stock.
+- The five wired screen keys render plugin views; disabling the plugin restores stock.
 - Secret chats, login, passcode, payments, installer and safe mode never receive plugin
   views or contexts.
 - Status bar, navigation bar, cutouts, IME, RTL and font scale remain usable.
@@ -245,9 +248,9 @@ so the runtime landed without a format break.
 ### Phase 4 — GitHub repository and distribution
 
 Status: app client, UI, install, updates, revocations and publishing tooling delivered.
-The catalog repository is public and the official public key is pinned in the app; the
-CI signing secret and the first published index are pending. Custom repositories are
-deferred to the next release; share-to-chat is pending.
+The catalog repository is public, the official public key is pinned in the app, and the
+signed `catalog/index.json` with its revocation example is committed. Custom repositories
+are deferred to the next release; share-to-chat is pending.
 
 Deliverables:
 
@@ -255,9 +258,8 @@ Deliverables:
   workflow, signed `catalog/index.json`, revocation list, contribution guide.
 - Default repository `gitwelk/nextgram-plugins`; artifacts in GitHub Releases, index
   and metadata in the repository.
-- Repository screen opened from the plugin manager: search, categories, featured,
-  updates, plugin details with source, key fingerprint, permissions, changelog and
-  screenshots.
+- Repository screen opened from the plugin manager: search, details, updates, plugin
+  details with source, key fingerprint, permissions, changelog and screenshots.
 - Index signature verification, pinned commit metadata, SHA-256 and package signature
   checks before the normal consent screen.
 - Manual update check and opt-in daily check; permission diff on update.
@@ -284,7 +286,8 @@ See [distribution.md](distribution.md) for the repository layout and update flow
 
 ### Phase 5 — Services and deeper UI
 
-Status: not started.
+Status: partially delivered. The notification interceptor and the typed internal facade
+exist; translation services, chat list/profile contributions and decorators are pending.
 
 Deliverables:
 
@@ -465,9 +468,9 @@ Upstream files changed in Phase 1–2:
 ```
 TMessagesProj/src/main/java/dev/nextgram/builtin/
   community/CommunityPlugin.java
+  community/CommunitySettings.java
+  messageinfo/MessageInfoPlugin.java
   pluginmanager/PluginManagerPlugin.java
-  settings/NextGramSettingsPlugin.java
-  ...
 ```
 
 Built-in plugins use `dev.nextgram.plugin.host.internal` for privileged access and the
@@ -476,20 +479,11 @@ public SDK for contributions. They are registered once in `BuiltInPlugins.java`.
 ### 3.5 Tooling
 
 ```
-nextgram-plugin-tools/            Gradle plugin: package, DEX, sign, verify
-nextgram-plugin-cli/              TypeScript CLI: esbuild, package, sign
-nextgram-plugin-template/         Java template repository
-nextgram-script-template/         TypeScript template repository
+nextgram-plugin-ts/packages/cli/   TypeScript CLI: esbuild, package, sign
+nextgram-plugin-ts/packages/plugin/ TypeScript SDK
+nextgram-plugin-ts/templates/      TypeScript template
+docs/plugins/tools/build-ngp.sh    shell packaging tool for Java packages
 ```
-
-The Gradle plugin must:
-
-- collect the plugin's compiled classes and dependencies;
-- run D8 with `--min-api 23` and produce one `classes.dex`;
-- copy assets and the manifest;
-- sign with the author's keystore;
-- verify the result with the same verifier logic;
-- fail if the SDK classes are bundled.
 
 The TypeScript CLI must:
 
@@ -614,7 +608,7 @@ Still requires a specific device or account:
 - [ ] Android 14+ read-only DEX loading on a physical device.
 - [ ] Startup and scroll performance budgets on low-end hardware.
 - [ ] External security review of the verifier and signature code.
-- [ ] First published catalog index and the CI signing secret.
+- [ ] CI signing secret rotation for the published catalog.
 
 ## 7. Risks and mitigations
 
@@ -630,10 +624,10 @@ Still requires a specific device or account:
 | GitHub outage or rate limits | Medium | Signed index cache, manual refresh, file/chat fallback |
 | Malicious pull request or CI compromise | High | Required reviews, least-privilege CI, no signing key in PR jobs, signed index |
 | Repository binary bloat | Low | Artifacts in GitHub Releases, not in the source tree |
-| Account bans from automation | High | No raw MTProto, rate limits, confirmations, policy |
+| Account bans from automation | High | No raw MTProto, rate limits, audit, policy |
 | Plugin UI clutter | Medium | Actions in "More", host-owned layout, review |
 | Screen spoofing of unprotected UI | High | `ui.screens` high risk and off by default, protected resolver, kill switch, consent warning |
-| Stock screen runs under the overlay | Medium | Opaque overlay, zero-provider fast path, measure 0/10 plugins, future child detaching |
+| Stock screen layout under the overlay | Medium | Opaque overlay hides stock siblings, zero-provider fast path, measure 0/10 plugins, future child detaching |
 | Global appearance tints protected surfaces | Medium | Documented residual; no data access; reset and safe mode; per-screen isolation is a follow-up |
 | GPL licensing ambiguity | Medium | Decide SDK linking exception before public SDK release |
 | User confusion about permissions | Medium | Plain-language explanations and the trusted-code warning |
@@ -647,12 +641,13 @@ Decided:
   warning. Script plugins are the safer tier and run sandboxed in QuickJS.
 - Theme packages are removed. Appearance is a code-plugin capability through
   `ui.appearance`; there is no separate theme tier.
-- Screen replacement is a code-plugin capability through `ui.screens`, limited to five
-  host screens with protected surfaces excluded.
+- Screen replacement is a code-plugin capability through `ui.screens`, with 14 catalogued
+  keys (5 wired in this build) and protected surfaces excluded.
 - The TypeScript runtime ships in this tree, on top of the core
   code/installer/appearance work.
-- The SDK is published under GPL-3.0 with a plugin-linking exception, subject to legal
-  review of the wording.
+- The app and the Java SDK are distributed under GPL-2.0, matching the repository
+  `LICENSE`; a plugin-linking exception is subject to legal review. The TypeScript
+  packages declare Apache-2.0.
 - Distribution uses a GitHub repository with a signed index; GitHub is transport, not
   the trust anchor.
 - The default repository is `gitwelk/nextgram-plugins`.
@@ -682,21 +677,21 @@ Still open:
 4. **Registry and installer** — staging, atomic install, package store, errors. Delivered.
 5. **Class loader and lifecycle** — DEX load, `onLoad`, guard, safe mode. Delivered for
    code plugins; lifecycle, account, chat, theme and message seams are done.
-6. **Installer UI and plugin manager** — consent, list, details, restart. Delivered.
+6. **Installer UI and plugin manager** — consent, list, details, pending-restart fallback. Delivered.
 7. **Chat/file integration** — document seam, intent filters, share. Document and
    `ACTION_VIEW` and `ACTION_SEND` delivered; share-from-manager pending.
 8. **First contributions** — settings, message action, toolbar action. Delivered.
-9. **Appearance and screens** — `AppearanceTheme`, `AppearanceRuntime`, five screen
-   keys, overlay, protected resolver, slots, `openScreen`, kill switch. Delivered;
-   theme packages removed.
-10. **Built-in migration** — NextGram settings and plugin manager entry. Plugin Manager
-    and Community delivered; separate settings built-in is pending.
-11. **Tooling** — Gradle plugin, sample plugins, CI. Sample and shell script delivered;
-    Gradle plugin and TypeScript CLI pending.
-12. **Script runtime** — QuickJS, TypeScript SDK/CLI, sample. Pending.
+9. **Appearance and screens** — `AppearanceTheme`, `AppearanceRuntime`, the 14-key
+   catalogue with five wired seams, overlay, protected resolver, slots, `openScreen`,
+   kill switch. Delivered; theme packages removed.
+10. **Built-in migration** — NextGram settings and plugin manager entry. Plugin Manager,
+    Community and Message Info delivered; separate settings built-in is pending.
+11. **Tooling** — Gradle plugin, sample plugins, CI. Samples, the shell script and the
+    TypeScript CLI are delivered; the Gradle packaging plugin is pending.
+12. **Script runtime** — QuickJS, TypeScript SDK/CLI, sample. Delivered.
 13. **Repository and updates** — `nextgram-plugins`, signed index, Repository screen,
-    update checks, revocation. Delivered; the signing secret and first published index
-    are pending, and custom repositories are deferred. See
+    update checks, revocation. Delivered; the catalog index is published, custom
+    repositories are deferred and the CI signing secret still needs rotation. See
     [distribution.md](distribution.md).
 14. **Hardening** — fuzzing, performance, security review, release gates. Pending.
 

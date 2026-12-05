@@ -1,7 +1,7 @@
 # Plugin Platform Release Notes
 
 This note describes the plugin platform as it ships in the NextGram Android build based
-on Telegram 13.4.3. It is the changelog and the verification checklist for the release.
+on Telegram 13.4.4. It is the changelog and the verification checklist for the release.
 
 ## Features
 
@@ -10,16 +10,18 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
   packages keep trusted native access.
 - TypeScript SDK and CLI (`@nextgram/plugin`, `@nextgram/cli`) with templates and
   examples for screens, slots, admin, automation and resources.
-- Declarative UI trees, Canvas display lists, 23 node types, 14 screen keys and 13 slot
+- Declarative UI trees, Canvas display lists, 25 node types, 14 screen keys and 13 slot
   keys with host-owned accessibility, RTL, density, font scale and lifecycle.
 - Resource overrides for fonts, sounds, wallpaper, icons, allowlisted strings, haptics,
   motion and chrome colors, with an atomic provider stack and reset.
 - Message send, edit, delete, forward, reaction, typing, draft and mark-read; chat
-  members, join/leave, group/channel creation and the full chat-admin surface.
-- Automation rules with message/member/schedule triggers, bounded wildcard filters,
-  actions, rate limits, audit, flood-wait handling and destructive confirmation.
-- HTTPS-only HTTP client, media picker and sending, notification list/cancel/update,
-  and outgoing/notification interceptors.
+  members, join/leave, group/channel creation and the chat-admin surface except invite
+  link creation.
+- Automation rule model with manual `runRule` execution, bounded wildcard filters,
+  in-memory rules and audit. Automatic triggers and schedules are not wired yet.
+- HTTPS-only HTTP and WebSocket clients, media picker, playback, recording, capture and
+  TTS, the notification interceptor, and outgoing/notification interceptors. The
+  `Notifications` list/cancel/update API is wired to an empty store.
 - `internal.access` and the unstable typed facade for trusted Java and hybrid packages.
 - Install consent and the plugin manager show the new kinds, risks, automation and
   internal-access switches and the global reset actions.
@@ -36,9 +38,9 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
   `MAIN_NAVIGATION`, ordered by `SlotSpec.order`, plus four catalogued-only slot keys,
   plugin-owned full-screen views through `AndroidHost.openScreen` and
   `ui.custom_screens`.
-- New permissions `ui.screens` (high risk) and `ui.custom_screens` (low risk).
-  `ui.screens` is off by default at install; `ui.custom_screens` is a low-risk UI
-  permission.
+- New permissions `ui.screens`, `ui.overlay` and `ui.custom_screens`, plus the
+  resources, media, files, clipboard, location and chat-admin permissions added after
+  API 1. `ui.screens` and `ui.overlay` are off by default at install.
 - The kernel-owned **Allow screen replacement plugins** switch, default on, disables all
   overlays and slots without uninstalling plugins.
 - Protected surfaces never receive plugin views or screen contexts: login, passcode,
@@ -51,14 +53,14 @@ on Telegram 13.4.3. It is the changelog and the verification checklist for the r
   must increase `versionCode` and cannot downgrade.
 - Permission consent with a permission diff on update. Declining added permissions keeps
   the installed version.
-- Declarative settings, message actions, chat toolbar actions and stock screen slots. Plugin
-  Manager and Community are built-in plugins.
+- Declarative settings, message actions, chat toolbar actions and stock screen slots.
+  Plugin Manager, Community and Message Info are built-in plugins.
 - Lifecycle, account, chat, theme and message events with secret-chat filtering and a
   first-frame safe mode.
 - Read API v1 for accounts, chats and messages with permission checks, secret-chat
   filtering and bounded limits.
 - Signed GitHub repository browser: strict index parsing, ECDSA P-256 verification,
-  ETag cache, search, categories, details, verified download and install.
+  ETag cache, search, details, verified download and install.
 - Update checks with permission diff, opt-in daily checks and changelog display.
 - Signed revocations with critical disable, warning overrides and startup enforcement.
   A critical entry takes precedence over a warning entry for the same version.
@@ -107,19 +109,22 @@ Compatibility:
 - Per-screen or per-chat theme isolation. The applied `.attheme` is global and also
   tints protected surfaces; it does not expose their data.
 - Media, calls, payments and secret chats inside plugin screens.
-- Custom repositories and share-to-chat.
-- Contact and Telegram action APIs.
+- Custom repositories.
 - Test SDK module and Gradle plugin. The shell packaging tool, the TypeScript CLI and
   both SDK modules are available.
 
 ## Build
 
 ```bash
-./gradlew :TMessagesProj_App:assembleDebug --offline
+tools/verify-debug.sh --quick
+tools/verify-debug.sh
 ./gradlew :nextgram-plugin-sdk-android:assembleDebug --offline
 ./gradlew :TMessagesProj:testDebugUnitTest --offline --tests 'dev.nextgram.plugin.*'
 ./gradlew :TMessagesProj_App:assembleRelease --offline
 ```
+
+`tools/verify-debug.sh` builds the debug APK for one ABI and serializes concurrent full
+builds. Use `--abi=x86_64` for an emulator and `--all-abis` for a release-like check.
 
 The release build uses the local release keystore and R8. The hash is build-specific.
 Recompute it before publishing:
@@ -155,8 +160,9 @@ plugins show the two new capabilities:
 ## Publish the catalog
 
 The `nextgram-plugins` repository builds the catalog from entries and release assets.
-Its `plugins/` directory starts empty; `templates/entry.json` is the starting point for
-a submission. The generated index is published by the `publish-index` workflow:
+Its `catalog/index.json` and `catalog/index.sig` are published with five plugin entries;
+`templates/entry.json` is the starting point for a submission. The index is rebuilt by
+the `publish.yml` workflow:
 
 ```bash
 python3 tools/build_index.py --repository gitwelk/nextgram-plugins \
@@ -176,7 +182,7 @@ testing; release builds require HTTPS and compile the override out.
 
 ## Verification before publishing
 
-- `:TMessagesProj_App:assembleDebug` passes.
+- `tools/verify-debug.sh` passes.
 - `:nextgram-plugin-sdk-android:assembleDebug` passes.
 - `:TMessagesProj_App:assembleRelease` passes with R8 and produces a signed APK.
 - The plugin JVM suite passes and covers appearance mapping, screen/slot registries,

@@ -133,14 +133,17 @@
       "maxItems": 32,
       "items": {
         "type": "object",
-        "required": ["id", "version"],
+        "required": ["id"],
         "additionalProperties": false,
         "properties": {
           "id": {
             "$ref": "#/$defs/pluginId"
           },
-          "version": {
-            "$ref": "#/$defs/versionRange"
+          "minVersion": {
+            "$ref": "#/$defs/semver"
+          },
+          "maxVersion": {
+            "$ref": "#/$defs/semver"
           },
           "optional": {
             "type": "boolean",
@@ -427,6 +430,7 @@
         "ui.drawer",
         "ui.composer",
         "ui.screens",
+        "ui.overlay",
         "ui.custom_screens",
         "ui.resources",
         "ui.strings",

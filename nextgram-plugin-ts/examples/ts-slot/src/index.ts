@@ -55,7 +55,7 @@ export default definePlugin({
                 style: {
                   padding: 6,
                   gap: 6,
-                  background: "appearance.surface",
+                  background: "window.background",
                   align: "center",
                 },
                 children: [
@@ -67,7 +67,7 @@ export default definePlugin({
                 style: {
                   padding: 10,
                   gap: 2,
-                  background: "appearance.surface",
+                  background: "window.background",
                 },
                 children: [
                   row({

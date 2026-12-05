@@ -15,7 +15,7 @@ export default definePlugin({
       defineScreen({
         create: () =>
           column({
-            style: { padding: 16, gap: 8, background: "appearance.surface" },
+            style: { padding: 16, gap: 8, background: "window.background" },
             children: [
               text("Custom chat list", { style: { fontSize: 20, fontWeight: "bold" } }),
               text("The stock list remains available when this plugin is disabled."),

@@ -68,8 +68,8 @@ Failures surface as `BridgeError` with `code`, `message` and `data`.
 
 Every node type in the v1 contract is available as a helper: `column`, `row`, `stack`,
 `scroll`, `list`, `grid`, `text`, `richText`, `image`, `icon`, `button`,
-`iconButton`, `textField`, `toggle`, `slider`, `select`, `checkbox`, `spacer`,
-`divider`, `card`, `avatar`, `badge`, `progress` and `canvas`.
+`iconButton`, `settingsPage`, `textField`, `toggle`, `slider`, `select`, `checkbox`,
+`spacer`, `divider`, `card`, `avatar`, `badge`, `progress` and `canvas`.
 
 Canvas display lists use `save`, `restore`, `translate`, `rotate`, `scale`, `alpha`,
 `rect`, `circle`, `line`, `path`, `textOp`, `imageOp` and `clip`.
@@ -106,7 +106,9 @@ nextgram-plugin build [root]
 nextgram-plugin pack  [root] --key key.pem --cert cert.pem
 nextgram-plugin verify package.ngp
 nextgram-plugin dev   [root] --push
-````build`:
+```
+
+`build`:
 
 - validates `plugin.json`;
 - runs `tsc --noEmit` when a compiler is available;
@@ -145,10 +147,12 @@ positive `versionCode`, `kind`, `api: 1`, `platforms`, `description`, `author.na
 | `hybrid` | both | script plus `entrypoints.android` |
 
 `minHost` is mandatory for TypeScript and hybrid packages and for any capability
-added by the v1 SDK release: `ui.resources`, `ui.strings`, `messages.react`,
-`chats.members.read`, `chats.create`, `chats.join`, `chats.admin`,
-`messages.automation` and `internal.access`. Supported range forms are exact,
-caret, tilde, comparators and whitespace-separated ranges. `*` and `||` are rejected.
+added by the v1 SDK release: `ui.resources`, `ui.strings`, `ui.overlay`,
+`messages.react`, `messages.automation`, `chats.members.read`, `chats.create`,
+`chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`,
+`media.camera`, `media.tts`, `clipboard.read`, `clipboard.write`, `location`,
+`files.read` and `files.write`. Supported range forms are exact, caret, tilde,
+comparators and whitespace-separated ranges. `*` and `||` are rejected.
 
 `nativeMethods` entries match `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`. `resources` accepts
 `font`, `sound`, `wallpaper`, `icon`, `strings`, `haptics`, `motion` and `chrome`.

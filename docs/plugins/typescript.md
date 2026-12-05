@@ -16,6 +16,10 @@ plugin; an optional Java module exposes explicitly registered native methods.
 A package has one id, one signature, one storage namespace and one consent screen.
 Hybrid packages show both the TypeScript sandbox badge and the trusted-code warning.
 
+The TypeScript `ScreenKey` union is wider than the host catalogue. The host currently
+accepts 14 keys and rejects the rest with an unknown-key error. Use only the keys listed
+in [screens.md](screens.md).
+
 ## 2. Project layout
 
 ```text
@@ -115,9 +119,9 @@ Render, action, event and lifecycle callbacks have a 1 s budget; interceptors ha
 50 ms. Declarative screen and slot trees are acquired on a host worker thread, so a
 `create()` callback may call `chats` or `messages` without blocking the UI thread. The
 host shows a loading container and swaps in the rendered view when the tree is ready.
-Settings screens are not offloaded: the settings API returns `SettingsSpec`
-synchronously, so a settings `build()` that performs blocking host reads can stall the
-UI thread.
+Settings screens are not offloaded: a TypeScript settings `screen` callback returns a
+`UiNode` synchronously, and the host converts it to `SettingsSpec` on the UI thread, so
+blocking host reads in that callback can stall the UI thread.
 
 Ordinary callback, factory and interceptor exceptions count toward a three-failure
 budget and disable the plugin on the third recorded failure. A fatal failure disables the
@@ -163,13 +167,20 @@ interface PluginContext {
   readonly navigation: Navigation;
   readonly ui: Ui;
   readonly screens: Screens;
+  readonly overlays: Overlays;
   readonly appearance: Appearance;
   readonly resources: Resources;
+  readonly permissions: PluginPermissions;
   readonly events: Events;
   readonly interceptors: Interceptors;
   readonly http: Http;
   readonly media: Media;
   readonly notifications: Notifications;
+  readonly files: Files;
+  readonly clipboard: Clipboard;
+  readonly location: Location;
+  readonly contacts: Contacts;
+  readonly webSockets: WebSockets;
   readonly native: NativeBridge;
   messages(): Promise<Messages>;
   chats(): Promise<Chats>;
@@ -248,5 +259,6 @@ because the runtime is new. Older hosts reject hybrid with `E_UNSUPPORTED_KIND` 
 `E_UNSUPPORTED_API`. A host without the native runtime keeps Java plugins working and
 rejects TypeScript execution with `E_UNSUPPORTED_API` and the documented copy.
 
-TypeScript-only plugins reload without a process restart in developer mode. Hybrid and
-Java plugins need a restart when their DEX changes.
+TypeScript, Java and hybrid plugins install, enable, update and reload without a process
+restart. When external code is disabled or safe mode is on, the plugin stays pending until
+the next boot.

@@ -9,7 +9,7 @@ render into it, receive events from it or read its state. See
 `NextGramPluginsActivity` shows:
 
 - installed plugins with kind, version, enabled state, crash count and a pending-restart
-  marker;
+  marker when a live load was skipped;
 - the active appearance provider and a kernel reset action;
 - every replaced screen and the plugin that owns it; tapping a row opens that plugin;
 - update checks, repository entry point and install-from-file;

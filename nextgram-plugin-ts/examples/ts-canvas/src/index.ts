@@ -55,10 +55,10 @@ export default definePlugin({
         create(screen) {
           density = screen.density;
           return column({
-            style: { padding: 16, gap: 12, background: "appearance.surface" },
+            style: { padding: 16, gap: 12, background: "window.background" },
             children: [
               text("Retained canvas", { style: { fontSize: 22, fontWeight: "bold" } }),
-              text(status, { style: { fontSize: 14, color: "appearance.textSecondary" } }),
+              text(status, { style: { fontSize: 14, color: "text.secondary" } }),
               canvas(
                 [
                   save(),

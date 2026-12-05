@@ -21,8 +21,8 @@ export default definePlugin({
             children: [
               text("Chat administration", { style: { fontSize: 20, fontWeight: "bold" } }),
               toggle(true, { key: "slow-mode", onChange: "slow_mode" }),
-              button("Pin first message", { onPress: "pin", style: { background: "appearance.accent" } }),
-              button("Clear history", { onPress: "clear", style: { background: "appearance.danger" } }),
+              button("Pin first message", { onPress: "pin", style: { background: "accent" } }),
+              button("Clear history", { onPress: "clear", style: { background: "danger" } }),
             ],
           });
         },

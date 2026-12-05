@@ -6,25 +6,27 @@ SDK, the permission model, the security stance, distribution and the remaining
 roadmap.
 
 Status: **implemented; JVM- and build-verified; device-tested on focused surfaces**. The
-current Android client is Telegram for Android 13.4.3 with NextGram branding
+current Android client is Telegram for Android 13.4.4 with NextGram branding
 (`app.nextgram.dev`, Java 17, `minSdk 23`). The v1 path is implemented end to end:
 signed `.ngp` verification, atomic install/update/uninstall, DEX loading, declarative
 settings, message and chat toolbar actions, the plugin manager and install consent UI,
 code-plugin appearance, screen replacement and slots, the signed repository with updates
 and revocations, and the TypeScript/hybrid toolchain. The current acceptance matrix is
-8 verified, 23 partial and 1 unverified of 32 requirements
-(`tasks/acceptance-evidence.md`); canvas gestures, overlay, safe mode, the plugin
-manager details/debug panel and the install/consent sheet are device-verified, while
-live Telegram message/admin/automation flows, media flows and some resource/i18n device
-captures remain release gates. Plugin Manager is core and locked; Community is a normal
-feature plugin that can be disabled live.
+8 verified, 23 partial and 1 unverified of 32 requirements (workspace
+`tasks/acceptance-evidence.md`); canvas gestures, safe mode, the plugin manager
+details/debug panel and the install/consent sheet are device-verified, while the
+overlay layer is covered by unit tests only and live Telegram message, admin and
+automation flows, media flows and some resource/i18n device captures remain release
+gates. Plugin Manager is core and locked; Community is a normal feature plugin that
+can be disabled live.
 
-The release feature set is exactly:
+The core release feature set is:
 
 - signed `.ngp` code plugins, installed from a file, a chat document, the share sheet
   or the signed GitHub catalog;
 - code-plugin appearance through `ui.appearance`: semantic palette tokens, raw upstream
-  color keys, plugin-scoped custom colors, apply, reset, persistence and safe mode;
+  color keys, plugin-scoped custom colors, avatar shapes, profile phone masking, apply,
+  reset, persistence and safe mode;
 - screen replacement for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and
   `MAIN_NAVIGATION` through `ui.screens`, plus header, footer and composer slots on the
   stock screens and plugin-owned screens;
@@ -32,6 +34,8 @@ The release feature set is exactly:
   revocations;
 - read API v1 for accounts, chats and messages; lifecycle, account, chat, theme and
   message events; outgoing text interceptor;
+- declarative settings with icons and nested screens, a host-rendered message menu
+  provider, message and chat toolbar actions;
 - first-frame safe mode, crash attribution, permission revocation and plugin logs.
 
 Theme packages are removed. There is no `kind: "theme"`, no `theme/theme.json`, no theme
@@ -39,8 +43,9 @@ preview and no theme catalog. A code plugin with `ui.appearance` is the only the
 provider.
 
 The maximum-capability slice adds the TypeScript/hybrid contract, declarative UI,
-resource overrides, message/chat/admin capabilities, automation, HTTP/media/
-notifications, the internal-access artifact and the TypeScript SDK/CLI toolchain. See
+resource overrides, message/chat/admin capabilities, manually triggered automation
+rules, HTTP/media/notifications, the internal-access artifact and the TypeScript
+SDK/CLI toolchain. See
 [typescript.md](typescript.md), [capabilities.md](capabilities.md),
 [declarative-ui.md](declarative-ui.md), [resources.md](resources.md),
 [automation.md](automation.md) and [internal-api.md](internal-api.md). The QuickJS
@@ -49,26 +54,31 @@ On-device runtime checks, the broad instrumentation suite and custom repositorie
 release gates. The GitHub-based repository tooling lives in
 [distribution.md](distribution.md) and the separate `nextgram-plugins` repository.
 
-The platform is usable for testing Java plugins with appearance and screen
-replacement. `assembleRelease` with R8 passes; the remaining release gates in
-[roadmap.md](roadmap.md) are device-specific checks, the first published catalog and an
-external security review.
+The platform is usable for testing Java and TypeScript plugins with appearance,
+screens, slots and settings. The signed official catalog is published; `assembleRelease`
+with R8 passes. The remaining release gates in [roadmap.md](roadmap.md) are
+device-specific checks, on-device automation and media runs, and an external security
+review.
 
 ## Trying the current implementation
 
-1. Build the app: `./gradlew :TMessagesProj_App:assembleDebug --offline`.
+1. Build the app: `tools/verify-debug.sh` (`--abi=x86_64` for an emulator, `--quick`
+   for a compile-only check).
 2. Build the sample plugins:
-   `docs/plugins/tools/build-ngp.sh docs/plugins/examples/hello-plugin hello.ngp`, plus
-   the `appearance-plugin` and `screen-plugin` demos under `docs/plugins/examples/`.
-   The tool compiles the sources, produces DEX at `--min-api 23` and signs the package;
-   see [examples/README.md](examples/README.md).
+   `./gradlew :nextgram-plugin-sdk:compileJava :nextgram-plugin-sdk-android:assembleDebug`,
+   then `docs/plugins/tools/build-ngp.sh docs/plugins/examples/hello-plugin hello.ngp`,
+   plus the `appearance-plugin` and `screen-plugin` demos under
+   `docs/plugins/examples/`. The tool compiles the sources, produces DEX at `--min-api 23`
+   and signs the package; see [examples/README.md](examples/README.md).
 3. Install the APK and open the `.ngp` from a file manager, from a chat document or
    through **NextGram Settings → Plugins → Install from file**. The install screen
    lists the publisher key fingerprint, version, permissions and the trusted-code
    warning before anything is written.
 4. Enable the plugin in the plugin manager, then open its settings screen from the
-   manager or from the contributed row in NextGram Settings. Code plugins ask for a
-   restart; contributions appear after the next boot.
+   manager or from the contributed row in NextGram Settings. Installed and enabled
+   plugins load immediately, so contributions appear without a restart. When external
+   code is disabled or safe mode is on, the manager marks the plugin pending and loads
+   it on the next boot.
 5. Disable, re-enable or uninstall from the manager. Three caught failures disable a
    plugin; two interrupted boots enable safe mode, which skips external code.
 
@@ -132,7 +142,7 @@ The client does not ship a TypeScript compiler.
 | Code format | DEX, one `classes.dex` per plugin in v1, no native libraries |
 | Script format | TypeScript compiled to a single JavaScript bundle, executed by QuickJS with a JSON host bridge |
 | Appearance | Code plugin with `ui.appearance`; semantic tokens, raw keys and custom colors; no theme kind |
-| Screen replacement | Code plugin with `ui.screens`; host-owned overlay on five screens; protected surfaces stay stock |
+| Screen replacement | Code plugin with `ui.screens`; host-owned overlay on the 5 wired keys out of 14 catalogued; protected surfaces stay stock |
 | API style | Typed extension points, events, contributions and services; no reflection hooks |
 | API versioning | Versioned package `dev.nextgram.plugin.v1`, semver, binary compatibility |
 | Package format | ZIP container, `.ngp`, MIME `application/vnd.nextgram.plugin+zip` |
@@ -141,8 +151,8 @@ The client does not ship a TypeScript compiler.
 | Sandbox | Script plugins are sandboxed; DEX plugins are trusted code, not sandboxed |
 | DEX default | Code plugins are allowed by default with an explicit trusted-code warning |
 | Secret chats | API-filtered and excluded from screen providers; a malicious DEX plugin can still reflect |
-| SDK license | GPL-3.0 with a plugin-linking exception; exact legal wording under review |
-| Install/update | Restart required for code plugins; appearance and screen providers apply at runtime |
+| SDK license | App GPL-2.0 per `LICENSE`; plugin-linking exception wording under review; TypeScript packages Apache-2.0 |
+| Install/update | Loaded immediately when external code is allowed and safe mode is off; pending restart is the fallback |
 | Distribution | GitHub repository with a signed index; chat and file install remain supported |
 | Updates | Opt-in manual or daily check against the index; never silent |
 | Artifacts | `.ngp` files in GitHub Releases; the repository keeps source, metadata and icons |
@@ -187,7 +197,7 @@ See [security.md](security.md) for the full threat model.
 | [media.md](media.md) | Playback, voice recording, camera capture, TTS, permission and lifecycle rules |
 | [integrations.md](integrations.md) | Sandbox files, clipboard, location, contacts and WebSocket streaming |
 | [resources.md](resources.md) | Fonts, sounds, wallpaper, icons, strings, haptics, motion and chrome |
-| [automation.md](automation.md) | Rules, triggers, filters, actions, rate limits, audit and confirmation |
+| [automation.md](automation.md) | Rule model, manual `runRule`, filters, actions, rate limits and audit |
 | [internal-api.md](internal-api.md) | Trusted Java/hybrid access to the unstable internal facade |
 | [screens.md](screens.md) | Screen replacement, catalogue keys, contexts, slots, protected surfaces, kill switch |
 | [overlay.md](overlay.md) | Floating `ui.overlay` layer: spec, gestures, position persistence, protected surfaces, TS example |
@@ -217,14 +227,15 @@ See [security.md](security.md) for the full threat model.
 - **Protected surface** — a screen or data set that third-party plugins cannot access:
   authentication, passcode, payments, secret chats, plugin trust UI, plugin manager,
   safe mode and calls.
-- **Screen key** — one of the five host screens a plugin may replace: `CHAT_LIST`,
-  `CHAT`, `SETTINGS`, `PROFILE`, `MAIN_NAVIGATION`.
+- **Screen key** — one of the 14 catalogued host screens a plugin may register a
+  replacement for; this build wires seams for `CHAT_LIST`, `CHAT`, `SETTINGS`,
+  `PROFILE` and `MAIN_NAVIGATION`.
 - **Overlay** — the host-owned `FrameLayout` that holds a plugin screen over the stock
   fragment. The stock fragment and navigation stack remain.
 
 ## Open questions
 
-- The exact legal wording of the GPL-3.0 plugin-linking exception.
+- The exact legal wording of the plugin-linking exception to the GPL-2.0 app license.
 - Catalog governance: who reviews "verified" plugins and how takedowns are handled.
 - Custom repositories: trust-on-first-use or an explicit key import flow. Deferred to
   the next release; v1 uses the official catalog only.

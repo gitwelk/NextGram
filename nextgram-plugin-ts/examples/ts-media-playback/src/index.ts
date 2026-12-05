@@ -18,7 +18,7 @@ export default definePlugin({
 
     const screen: SettingsScreen = () =>
       column({
-        style: { padding: 16, gap: 8, background: "appearance.surface" },
+        style: { padding: 16, gap: 8, background: "window.background" },
         children: [
           text("Media demo", { style: { fontSize: 20, fontWeight: "bold" } }),
           text(status),

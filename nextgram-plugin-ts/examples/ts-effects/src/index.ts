@@ -100,7 +100,7 @@ export default definePlugin({
           });
 
           return stack({
-            style: { background: "appearance.surface" },
+            style: { background: "window.background" },
             children: [
               canvas(
                 [

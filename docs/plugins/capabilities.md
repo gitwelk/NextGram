@@ -11,8 +11,7 @@ available in Java and, through the bridge, in TypeScript.
 | `Messages.sendText/sendMedia/sendTyping/saveDraft` | `messages.send` |
 | `Messages.editText/forwardMessages` | `messages.send` + `messages.modify` |
 | `Messages.deleteMessages(FOR_ME)` | `messages.modify` |
-| `Messages.deleteMessages(FOR_ALL)` on own message | `messages.modify` |
-| `Messages.deleteMessages(FOR_ALL)` on another sender | `messages.modify` + `chats.admin` |
+| `Messages.deleteMessages(FOR_ALL)` | `messages.modify` + `chats.admin` |
 | `Messages.sendReaction` | `messages.react` |
 | `Messages.markAsRead` | `telegram.actions` |
 | `Chats.getDialog/getDialogs/permissions` | `chats.read` |
@@ -69,8 +68,9 @@ document, voice or sticker with a caption of 0–1,024 units. Entity offsets mus
 inside the text and must not overlap. Violations return `E_INVALID_ARGUMENT`.
 
 `Origin.EVENT` and `Origin.SCHEDULE` require `messages.automation`. Rate limits per
-plugin and account: sends 20/min and 500/day; edits 30/min; deletes 60/min and
-2,000/day; reactions 30/min; forwards 20/min.
+plugin and account: sends 20/min and 500/day; deletes 60/min and 2,000/day. Edits,
+forwards and reactions have no separate limiter; they still need the permissions above
+and a live Telegram connection.
 
 `MessageSnapshot.replyToMessageId` carries Telegram's `reply_to_msg_id`; it is `0` for
 a message that is not a reply. The TypeScript bridge emits the field only when it is
@@ -85,12 +85,13 @@ context.chatAdmin().pinMessage(account, dialogId, messageId, true);
 ## 3. Deleting
 
 `DeleteRequest.mode` is `FOR_ME` or `FOR_ALL`. The host never silently changes the
-mode. Deleting another user's message for everyone requires `messages.modify`,
-`chats.admin` and a current admin right. A denial returns a clear error and changes
-nothing.
+mode. Any `FOR_ALL` delete requires `messages.modify`, `chats.admin` and a current admin
+right, including deletes of the plugin's own message. A denial returns a clear error and
+changes nothing.
 
-`ChatAdmin.deleteMessagesForAll` and `Messages.deleteMessages(FOR_ALL)` share the
-same rights check, confirmation and audit path.
+`ChatAdmin.deleteMessagesForAll` and `Messages.deleteMessages(FOR_ALL)` share the same
+rights check and audit path. The confirmation step is not reachable in this build: the
+automation confirmation flag has no UI or production caller.
 
 ## 4. Chats and members
 
@@ -119,10 +120,12 @@ a missing entry as unresolved rather than as a network lookup, and it needs
 ## 5. Chat administration
 
 `ChatAdmin` covers delete-for-all, ban, unban, kick, mute, unmute, promote, demote,
-restrict, pin, unpin, title, description, photo, invite links, clear history, delete
-chat and slow mode. Destructive actions require a one-time per-plugin confirmation when
-automation is enabled; manual calls may show a host confirmation sheet. The manager can
-revoke the confirmation.
+restrict, pin, unpin, title, description, photo, clear history, delete chat and slow
+mode. `createInviteLink` and `revokeInviteLink` currently fail with `E_TELEGRAM`
+(`exportChatInvite`/`editExportedChatInvite` are not wired); `getInviteLinks` returns the
+currently exported link when one is cached. The documented one-time confirmation flow is
+not reachable in this build: its guard and manager revoke path have no production UI,
+and automation `DELETE_FOR_ALL` therefore fails with `E_CONFIRMATION_REQUIRED`.
 
 `ChatAdmin` actions are audited with action, account, dialog id, target id, message ids
 and result. Message text is never recorded.
@@ -150,8 +153,8 @@ use `E_NETWORK_POLICY` (policy) or `E_RATE_LIMIT`.
 
 `Media.pickFile` opens the host picker; `Media.readAsset` reads a packaged asset from
 `assets/` with traversal protection. Sending supports photo, document, voice and
-sticker with caption, reply, silent and schedule options. Calls, payments and media
-streaming are out of scope.
+sticker with caption, reply, silent and schedule options. Playback, recording, capture
+and TTS are documented in [media.md](media.md). Calls and payments are out of scope.
 
 ```java
 context.media().sendPhoto(SendMediaRequest.builder()
@@ -165,10 +168,13 @@ context.media().sendPhoto(SendMediaRequest.builder()
 
 ## 8. Notifications
 
-`Notifications.list` returns bounded snapshots with account, dialog id, title, text,
-channel id and timestamp. `cancel` and `update` require `notifications.manage`. The notification interceptor can
-change title, text and channel id or cancel a per-chat notification; secret-chat
-notifications are never delivered to plugins.
+`Notifications.list`, `cancel` and `update` are implemented, but the current host wires
+an empty notification store: `list` returns no entries and `cancel`/`update` validate
+and then do nothing. The working notification surface is the interceptor, which can
+change title, text and channel id or cancel a per-chat notification. Notification
+events and interceptor calls are gated by the event filters, but the interceptor chain
+itself does not currently reject secret dialogs; treat notification content as readable
+by plugins with `notifications.manage`.
 
 ## 9. Floating overlays
 
@@ -188,7 +194,8 @@ The declaration, gesture contract, position rules and examples are in
 | --- | --- |
 | `E_PERMISSION` | Permission missing, revoked, or internal access not granted |
 | `E_INVALID_ARGUMENT` | Validation failed; no state changed |
-| `E_RATE_LIMIT` | Per-plugin rate limit reached |
+| `E_RATE_LIMITED` | Message or automation rate limit reached |
+| `E_RATE_LIMIT` | HTTP or WebSocket rate limit reached |
 | `E_QUOTA` | Sandbox quota, file-count or directory-count limit reached |
 | `E_TIMEOUT` | A single location fix did not arrive in time |
 | `E_LIMIT` | WebSocket connection count or inbound message size limit |
@@ -201,15 +208,18 @@ The declaration, gesture contract, position rules and examples are in
 ## 11. Events
 
 Events are read-only snapshots delivered on the plugin's serial background executor.
-Every event carries the account id, except host-global resource and automation events
-whose `account()` is `-1`. A plugin without the matching permission never receives the
-event, even if it subscribed before the permission was revoked. Secret chats, protected
-surfaces and disabled accounts never emit events, and nothing is delivered while the app
-is locked.
+Every event carries the account id, except host-global events (`ResourceChangedEvent`,
+`AutomationEvent`, `ThemeChangedEvent`, `AppLifecycleEvent`, `PluginStateEvent`) whose
+`account()` is `-1`. A plugin without the matching permission never receives the event,
+even if it subscribed before the permission was revoked. Secret chats, protected
+surfaces and disabled accounts are filtered by the source-specific gates and by
+`PluginEventGate`; `EventBus` itself does not check the app lock.
 
 | Event | Fields | Permission |
 | --- | --- | --- |
 | `MessageEvent` | account, `RECEIVED`/`SENT`/`EDITED`/`DELETED`, message snapshot | `messages.read` |
+| `MessageSendFailedEvent` | account, dialog id, error code, timestamp | `messages.read` |
+| `MessageActionEvent` | account, dialog id, message id, plugin id, action id, data | `messages.read` |
 | `MessageReactionEvent` | account, dialog id, message id, reaction, sender id | `messages.read` |
 | `MessagePinnedEvent` | account, dialog id, message id, pinned | `messages.read` |
 | `MessageReadEvent` | account, dialog id, message ids | `messages.read` |
@@ -221,6 +231,10 @@ is locked.
 | `ResourceChangedEvent` | provider plugin id, resource kinds | `ui.resources` |
 | `AutomationEvent` | rule id, status, error code | `messages.automation` |
 | `NotificationEvent` | account, dialog id, bounded title and text | `notifications.read` |
+| `AccountEvent` | account, `STARTED`/`STOPPED`, timestamp | `accounts.list` |
+| `AppLifecycleEvent` | lifecycle type, timestamp | none |
+| `PluginStateEvent` | plugin id, enabled, timestamp | none |
+| `ThemeChangedEvent` | theme id, dark, timestamp | none |
 
 Telegram re-sends some updates after a gap. Reaction, pinned, read, member and admin
 events are deduplicated by the update sequence or a short reaction window. Member and

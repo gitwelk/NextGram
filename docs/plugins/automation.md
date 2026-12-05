@@ -1,8 +1,9 @@
 # Automation
 
-Automation lets a plugin act without a foreground user action: auto-replies,
-moderation, scheduled messages and chat-admin workflows. It is a critical capability,
-off at install, and gated by the global **Allow automation** switch.
+Automation is a critical capability, off at install, and gated by the global
+**Allow automation** switch. In this build the rule engine is implemented but only
+manual execution is wired: `runRule` evaluates a rule, while automatic triggers and
+schedules do not fire yet. Rules are kept in memory and do not survive a process death.
 
 ## 1. Permission and toggles
 
@@ -13,10 +14,9 @@ action being executed: sending still needs `messages.send`, deleting needs
 `messages.modify`, reactions need `messages.react`, admin actions need `chats.admin`,
 and notifications need `notifications.manage`.
 
-A rule with a destructive action (`DELETE_FOR_ALL`, ban, kick, promote, demote, clear
-history, delete chat) requires a one-time confirmation that names the action group. The
-manager can revoke it. The manual "Do not ask again" choice does not carry over to
-automation.
+The confirmation guard for destructive actions exists in the host, but no UI grants the
+one-time confirmation and the manager cannot revoke it. As a result, an automation
+`DELETE_FOR_ALL` action fails with `E_CONFIRMATION_REQUIRED`.
 
 ## 2. Rule shape
 
@@ -46,24 +46,29 @@ context.automation().addRule(rule);
 | Part | Values |
 | --- | --- |
 | Trigger | `MESSAGE_RECEIVED`, `MESSAGE_SENT`, `MESSAGE_EDITED`, `MESSAGE_DELETED`, `MEMBER_JOINED`, `MEMBER_LEFT`, `MEMBER_BANNED`, `SCHEDULE`, `MANUAL` |
-| Filter | account ids, dialog ids, dialog types, sender ids, message kinds, outgoing flag, condition tree |
+| Trigger scope | account ids, dialog ids |
+| Filter | dialog types, sender ids, message kinds, outgoing flag, condition tree |
 | Condition | `ALL`, `ANY`, `NOT`, `EQUALS`, `PREFIX`, `CONTAINS`, `WILDCARD` |
-| Action | `SEND_TEXT`, `SEND_MEDIA`, `DELETE`, `DELETE_FOR_ALL`, `FORWARD`, `REACT`, `NOTIFY`, `CALL_HANDLER` |
+| Action | `SEND_TEXT`, `DELETE`, `DELETE_FOR_ALL`, `FORWARD`, `REACT`, `NOTIFY`, `CALL_HANDLER` |
+
+All trigger values are accepted by the model. Only `MANUAL` is evaluated today through
+`runRule`; the other trigger types are stored but no host event or scheduler dispatches
+them.
 
 There is no regex engine. `WILDCARD` supports `*` and `?`, a pattern length of 256 and a
 bounded match budget, so catastrophic backtracking is impossible.
 
-`CALL_HANDLER` invokes the TypeScript handler or Java method with a bounded snapshot and
-a 2 s budget. It returns a list of actions or `null`. Actions run serially per rule; a
-failure is logged and the next action runs unless `stopOnError` is set.
+`SEND_MEDIA` is not implemented and fails with `E_UNSUPPORTED_ACTION`. `CALL_HANDLER`
+is also unsupported: the host executor returns `E_UNSUPPORTED` because no script-side
+handler bridge exists. Actions run serially per rule; a failure is logged and the next
+action runs unless `stopOnError` is set.
 
 ## 3. Schedule rules
 
-Interval rules have a 60 s minimum. Wall-clock times use the device time zone and fire
-once at the local time across a DST change. A run missed while the process was dead is
-not replayed. Automation runs only while the app process is alive in v1; WorkManager is
-a separate future task. There is no foreground service, wake lock or alarm path that
-keeps rules alive after Android kills the process.
+`SCHEDULE` is a valid trigger value, but this build has no scheduler wiring. Scheduled
+rules never fire, and a run missed while the process was dead is not replayed. There is
+no foreground service, wake lock or alarm path; WorkManager support is a separate
+future task.
 
 ## 4. Safety
 
@@ -75,14 +80,14 @@ keeps rules alive after Android kills the process.
 - `runRule` obeys the same gates: it fails with `E_AUTOMATION_DISABLED` when the global
   switch is off, `E_PERMISSION` when the per-plugin toggle is off, still applies rate
   limits and still skips secret chats.
-- The manager shows rule count, last run, next run, rate-limit status, the last 100 audit
-  entries and a kernel-owned automation switch.
+- The manager shows rule count, rate-limit status, the last 100 audit entries and a
+  kernel-owned automation switch.
 
 ## 5. Audit
 
-An audit entry records the rule id, action count, error code, account, dialog id, target
-id, message ids, timestamp and result. It never records message text, phone numbers,
-auth keys or secret-chat data.
+An audit entry records the rule id, action count, error code, timestamp and result. The
+current audit writer passes `-1` for account, `0` for dialog and target ids and an empty
+message-id array, so those ids are not available in the audit view.
 
 ## 6. API
 
@@ -94,7 +99,8 @@ void removeRule(String ruleId);
 CompletableFuture<RuleRunResult> runRule(String ruleId);
 ```
 
-Rules are stored per plugin, survive a restart, and stay inert while disabled.
+Rules are stored per plugin in memory. They stay inert while disabled and are lost when
+the process dies; there is no persistence or reload path yet.
 
 ## 7. Chat command routing
 

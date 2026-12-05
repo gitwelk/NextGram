@@ -31,7 +31,7 @@ interface PressFeedback {
 | Property | When it runs | Defaults |
 | --- | --- | --- |
 | `enter` | Once, when the node is attached | `fade`, 200 ms, no delay |
-| `animate` | On attach; repeats `repeat` cycles (0 and 1 mean one cycle) | `fade` |
+| `animate` | On attach; `fade` and `scale` repeat `repeat` cycles (0 and 1 mean one cycle), `slide` runs once as an enter animation and ignores `repeat` | `fade` |
 | `press` | On touch down, restored on touch up or cancel | scale `0.96`, 90 ms |
 
 `enter.distance` is dp and applies to `slide`; `enter.scale` is the starting scale

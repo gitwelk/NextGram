@@ -18,7 +18,7 @@ export default definePlugin({
       defineScreen({
         create() {
           return column({
-            style: { padding: 16, gap: 8, background: "appearance.surface" },
+            style: { padding: 16, gap: 8, background: "window.background" },
             children: [
               text("@title", { style: { fontSize: 22, fontWeight: "bold" } }),
               text("@subtitle", { style: { fontSize: 14 } }),

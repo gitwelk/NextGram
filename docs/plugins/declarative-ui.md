@@ -22,6 +22,7 @@ and one of these `type` values:
 | Forms | `textField`, `switch`, `slider`, `select`, `checkbox` |
 | Decoration | `spacer`, `divider`, `card`, `badge`, `progress` |
 | Custom drawing | `canvas` |
+| Settings | `settingsPage` (opens a nested settings screen) |
 
 `list` takes `items` and an optional `itemHeight`; `grid` takes `items` and a positive
 `columns`. A `button` or `iconButton` must declare `onPress`. Interactive nodes should
@@ -43,9 +44,9 @@ budget.
 ## 2. Style
 
 Sizes are dp except font sizes, which are sp and are multiplied by the current font
-scale. Colors accept `#AARRGGBB`, `#RRGGBB` and appearance tokens such as
-`appearance.surface`, `appearance.textPrimary`, `appearance.accent`,
-`appearance.danger` and `appearance.border`.
+scale. Colors accept `#AARRGGBB`, `#RRGGBB`, semantic tokens from `AppearancePalette`
+such as `window.background`, `accent`, `text.primary` and `danger`, and plugin custom
+colors as `custom.<key>`. There is no `appearance.*` alias and no border color token.
 
 ```ts
 interface Style {
@@ -60,6 +61,7 @@ interface Style {
   fontSize?: number; fontWeight?: "regular" | "medium" | "bold";
   fontFamily?: string; textAlign?: "start" | "center" | "end";
   opacity?: number; elevation?: number; visibility?: "visible" | "hidden" | "gone";
+  backdropBlur?: number; scrim?: string; dim?: number;
 }
 ```
 
@@ -76,7 +78,7 @@ ctx.screens.replace("chat_list", {
   create: (screen) => column({
     style: { padding: 16, gap: 8 },
     children: [
-      text(`Chats: ${screen.items.length}`),
+      text(`Screen: ${screen.key}`),
       button("Refresh", { onPress: "refresh" }),
     ],
   }),
@@ -86,7 +88,8 @@ ctx.screens.replace("chat_list", {
 });
 ```
 
-The host diffs by `key`. `ctx.ui.invalidate()` coalesces rerenders to at most one per
+The host rebuilds the tree on each invalidation; node `key` values identify actions and
+tests, not a keyed diff. `ctx.ui.invalidate()` coalesces rerenders to at most one per
 frame. A large list should request bounded pages with `ctx.ui.page(...)` instead of
 putting thousands of nodes in one tree.
 
@@ -101,8 +104,8 @@ overlapping shapes instead.
 
 ```ts
 canvas([
-  rect(0, 0, 200, 120, "appearance.surface", { radius: 16 }),
-  circle(60, 60, 32, "appearance.accent"),
+  rect(0, 0, 200, 120, "window.background", { radius: 16 }),
+  circle(60, 60, 32, "accent"),
   textOp("42", 60, 68, 18, "#FFFFFF", { align: "center" }),
 ], { onGesture: "chart_tap" });
 ```
@@ -132,8 +135,10 @@ content permissions are missing. Protected surfaces are never replaceable.
 
 Settings entries accept the same declarative tree. The host maps `text`, `divider`,
 `switch`, `checkbox`, `textField`, `slider`, `select` and `button` nodes to native
-settings rows; other containers are flattened. Row keys are storage keys, and an action
-is dispatched back to the entry when a row changes or a button is pressed.
+settings rows; other containers are flattened. `settingsPage` opens a nested settings
+screen with the same preference namespace. Rows accept an optional `IconRef` through the
+`icon` option. Row keys are storage keys, and an action is dispatched back to the entry
+when a row changes or a button is pressed.
 
 ```ts
 ctx.contributions.addSettingsEntry({
@@ -141,8 +146,8 @@ ctx.contributions.addSettingsEntry({
   title: "My plugin",
   screen: () => column({
     children: [
-      toggle(true, { key: "enabled", text: "Enabled", onPress: "enabled" }),
-      textField("en", { key: "target", text: "Target language", onPress: "target" }),
+      toggle(true, { key: "enabled", text: "Enabled", onChange: "enabled" }),
+      textField("en", { key: "target", placeholder: "Target language", onChange: "target" }),
     ],
   }),
 });
@@ -161,8 +166,8 @@ i18n/
   pt-BR.json         region-specific locale map
 ```
 
-Each file is a flat JSON object whose values are strings, up to 128 KB per file and 20
-locale files. Keys are shared across all files; a locale file only lists overrides.
+Each file is a flat JSON object whose values are strings, up to 128 KB per file. Keys
+are shared across all files; a locale file only lists overrides.
 Malformed files are ignored and behave as an empty map.
 
 ### 6.2 Resolution contract

@@ -24,4 +24,5 @@ key. Pass `--unsigned` only for developer-mode testing.
 
 ## Permissions
 
-`ui.appearance` is required to apply, reset or read the active theme and custom colors.
+`ui.appearance` is required to apply, reset or query the active theme. The host does not
+currently gate `themeColor` and `customColor` reads.

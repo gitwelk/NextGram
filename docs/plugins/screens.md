@@ -68,13 +68,16 @@ partial state. The host checks the permission again when it creates the view.
 ```java
 public interface AndroidHost extends PlatformHost {
     Screens screens();
+    OverlayHost overlay();
     Context themedContext();
     void openScreen(PluginScreen screen);
 }
 
 public interface Screens {
     Registration replace(ScreenKey key, PluginScreenFactory factory);
+    Registration replace(ScreenKey key, DeclarativeScreen screen);
     Registration addSlot(SlotKey key, SlotContribution contribution);
+    Registration addSlot(SlotKey key, DeclarativeSlot slot);
     boolean isReplaced(ScreenKey key);
 }
 ```
@@ -209,9 +212,8 @@ when only `onCreateView` is needed; implement the interface directly to override
 callback.
 
 `onCreateView` runs on the main thread with the host-provided themed context. It should
-return within 100 ms. The host logs a warning at 100 ms and disables the plugin after
-three repeated violations. Returning `null` or throwing leaves the stock screen visible;
-the failure is counted by `PluginGuard`.
+return within 100 ms; the host logs a warning when it takes longer. Returning `null` or
+throwing leaves the stock screen visible; the failure is counted by `PluginGuard`.
 
 Declarative screens backed by a script are acquired off the main thread. The host returns
 a loading container immediately, keeps the insets, lifecycle, actions and theme callbacks
@@ -458,9 +460,8 @@ overlay and consumes touches.
 
 - The stock fragment, its `fragmentView` identity, its parent and the back stack are
   unchanged.
-- The stock screen keeps running underneath the overlay. This costs CPU and GPU while a
-  replacement is active; it is a deliberate v1 trade-off that preserves navigation,
-  lifecycle and upstream stability.
+- The stock screen's sibling views are made invisible and removed from accessibility
+  while the overlay is attached. They are restored when the overlay is removed.
 - For full-screen keys, the host hides the action bar and the overlay covers the
   content. The plugin draws its own toolbar and navigation affordances.
 - For `MAIN_NAVIGATION`, the overlay covers only the bottom tab bar area.
@@ -668,13 +669,15 @@ public final class RedesignPlugin extends AbstractNextGramPlugin {
 ```
 
 The example uses fixed colors. A plugin that wants theme-aware colors declares
-`ui.appearance` and reads them with `context.appearance().themeColor(...)`; otherwise
-that call throws `PermissionDeniedException`.
+`ui.appearance` and reads them with `context.appearance().themeColor(...)`. The read
+itself is not currently permission-gated; apply, reset and the other mutating
+appearance calls are.
 
 ## 15. Limitations
 
-- The stock screen still runs under the overlay. V1 does not detach stock children or
-  replace fragments in the navigation stack.
+- The stock fragment stays in the navigation stack, but its sibling views are hidden
+  while the overlay is visible. V1 does not detach or replace fragments in the
+  navigation stack.
 - Media, calls, payments, secret chats, login and passcode are not available to plugin
   screens. They stay stock or are out of scope.
 - `CHAT` replacement covers text and read access; media playback is not exposed.
