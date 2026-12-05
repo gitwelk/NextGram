@@ -172,14 +172,14 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             case DRAW_VERTICES:
                 beginVertices();
                 collectingVertices = true;
-                drawOpaqueBackground(canvas, 0.0f);
+                drawBackgroundBase(canvas, 0.0f);
                 drawSectionsBackgrounds(canvas);
                 collectingVertices = false;
                 flushVertices(canvas);
                 break;
             case OPTIMIZED_BACKGROUND:
             default:
-                drawOpaqueBackground(canvas, OPAQUE_BACKGROUND_OVERLAP);
+                drawBackgroundBase(canvas, OPAQUE_BACKGROUND_OVERLAP);
                 drawSectionsBackgrounds(canvas);
                 break;
         }
@@ -196,6 +196,25 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             capturingSections = false;
             canvas.restore();
         }
+    }
+
+    private void drawBackgroundBase(Canvas canvas, float overlap) {
+        // opaque base under rows fading in or out, the window behind may be black
+        if (parent.isAnimating() || hasFadingSections()) {
+            drawBackgroundRect(canvas, 0.0f, 0.0f, parent.getWidth(), parent.getHeight());
+        } else {
+            drawOpaqueBackground(canvas, overlap);
+        }
+    }
+
+    private boolean hasFadingSections() {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            final View child = parent.getChildAt(i);
+            if (child != parent.getEmptyView() && child.getVisibility() == View.VISIBLE && child.getAlpha() < 1.0f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void drawOpaqueBackground(Canvas canvas, float overlap) {

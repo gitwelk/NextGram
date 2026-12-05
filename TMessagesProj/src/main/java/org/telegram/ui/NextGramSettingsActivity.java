@@ -57,7 +57,7 @@ public class NextGramSettingsActivity extends UniversalFragment {
     public void onResume() {
         super.onResume();
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(true);
+            listView.adapter.update(false);
         }
     }
 
