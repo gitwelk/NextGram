@@ -2,24 +2,20 @@ package dev.nextgram.plugin.ui;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.ColorFilter;
-import android.graphics.Matrix;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PixelFormat;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.Shader;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.os.Build;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -27,18 +23,27 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.RequiresApi;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RadialProgressView;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.utils.glass.GlassCaptureSourceCanvas;
+import org.telegram.utils.glass.GlassEngine;
+import org.telegram.utils.glass.positions.GlassPositionsArray;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.io.File;
 import java.util.LinkedHashSet;
@@ -65,9 +70,6 @@ public final class PluginInstallSheet {
     private FrameLayout root;
     private VerifiedPackage verified;
     private InstalledPlugin existing;
-    private Bitmap blurredScreen;
-    private int blurredOriginX;
-    private int blurredOriginY;
     private boolean installing;
     private boolean handedOff;
 
@@ -88,77 +90,20 @@ public final class PluginInstallSheet {
 
     private void open() {
         root = new FrameLayout(context);
-        BottomSheet.Builder builder = new BottomSheet.Builder(context, false, resourcesProvider);
-        builder.setCustomView(root);
-        sheet = builder.create();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            sheet = new GlassInstallSheet();
+        } else {
+            sheet = new BottomSheet.Builder(context, false, resourcesProvider).create();
+        }
+        sheet.setCustomView(root);
         sheet.setOnDismissListener(() -> {
             if (!handedOff && temporary) {
                 file.delete();
             }
         });
-        captureBlurredScreen();
         renderLoading();
         sheet.show();
-        setupFrostedBackground();
-        if (blurredScreen == null) {
-            root.post(() -> {
-                captureBlurredScreen();
-                setupFrostedBackground();
-            });
-        }
         load();
-    }
-
-    private void captureBlurredScreen() {
-        View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
-        if (decor == null || decor.getWidth() <= 0 || decor.getHeight() <= 0) {
-            return;
-        }
-        final float downscale = 8f;
-        int width = Math.max(1, (int) (decor.getWidth() / downscale));
-        int height = Math.max(1, (int) (decor.getHeight() / downscale));
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        int[] location = new int[2];
-        decor.getLocationOnScreen(location);
-        canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-        canvas.scale(1f / downscale, 1f / downscale);
-        canvas.translate(-location[0], -location[1]);
-        try {
-            decor.draw(canvas);
-        } catch (Exception ignored) {
-        }
-        Utilities.stackBlurBitmap(bitmap, Math.max(8, Math.max(width, height) / 180));
-        blurredScreen = bitmap;
-        blurredOriginX = location[0];
-        blurredOriginY = location[1];
-    }
-
-    private void setupFrostedBackground() {
-        if (blurredScreen == null || blurredScreen.isRecycled()) {
-            return;
-        }
-        if (!(root.getParent() instanceof FrameLayout)) {
-            return;
-        }
-        FrameLayout container = (FrameLayout) root.getParent();
-        boolean dark = Theme.isCurrentThemeDark();
-        int tint = Theme.multAlpha(
-                Theme.getColor(Theme.key_dialogBackground, resourcesProvider),
-                dark ? 0.34f : 0.42f
-        );
-        int rim = dark ? 0x38FFFFFF : 0x70FFFFFF;
-        container.setBackground(new FrostedScreenDrawable(
-                container,
-                blurredScreen,
-                blurredOriginX,
-                blurredOriginY,
-                8f,
-                AndroidUtilities.dp(16),
-                tint,
-                rim,
-                AndroidUtilities.dpf2(0.6f)
-        ));
     }
 
     private void load() {
@@ -496,84 +441,129 @@ public final class PluginInstallSheet {
         return exception.getMessage() != null ? exception.getMessage() : exception.getClass().getSimpleName();
     }
 
-    private static final class FrostedScreenDrawable extends Drawable {
+    @RequiresApi(Build.VERSION_CODES.S)
+    private final class GlassInstallSheet extends BottomSheet {
 
-        private final View owner;
-        private final Bitmap bitmap;
-        private final float originX;
-        private final float originY;
-        private final float downscale;
-        private final float radius;
-        private final float rimWidth;
-        private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final BitmapShader shader;
-        private final Matrix matrix = new Matrix();
-        private final Path clipPath = new Path();
-        private final RectF rect = new RectF();
-        private final int[] location = new int[2];
+        private final View activityDecor = activity.getWindow().getDecorView();
+        private final GlassCaptureSourceCanvas capture = new GlassCaptureSourceCanvas();
+        private final GlassPositionsArray capturePositions = new GlassPositionsArray(1);
+        private final int[] decorLocation = new int[2];
+        private final int[] sheetLocation = new int[2];
+        private boolean captureDirty = true;
+        private int captureWidth;
+        private int captureHeight;
+        private ViewTreeObserver decorObserver;
+        private final ViewTreeObserver.OnPreDrawListener decorListener = () -> {
+            captureDirty = true;
+            getContainerView().invalidate();
+            return true;
+        };
 
-        FrostedScreenDrawable(View owner, Bitmap bitmap, float originX, float originY, float downscale,
-                              float radius, int tintColor, int rimColor, float rimWidth) {
-            this.owner = owner;
-            this.bitmap = bitmap;
-            this.originX = originX;
-            this.originY = originY;
-            this.downscale = downscale;
-            this.radius = radius;
-            this.rimWidth = rimWidth;
-            shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            bitmapPaint.setShader(shader);
-            tintPaint.setColor(tintColor);
-            rimPaint.setStyle(Paint.Style.STROKE);
-            rimPaint.setStrokeWidth(rimWidth);
-            rimPaint.setColor(rimColor);
+        GlassInstallSheet() {
+            super(PluginInstallSheet.this.context, false, PluginInstallSheet.this.resourcesProvider);
+            occupyNavigationBar = true;
+            doNotOverlayNavigationBar = true;
+            setBackgroundColor(Color.TRANSPARENT);
+            AndroidUtilities.setNavigationBarColor(this, Color.TRANSPARENT, false);
+            getWindow().setNavigationBarContrastEnforced(false);
+            AndroidUtilities.setLightNavigationBar(this,
+                    AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_dialogBackground)) > .721);
         }
 
         @Override
-        protected void onBoundsChange(Rect bounds) {
-            rect.set(bounds);
-            clipPath.reset();
-            clipPath.addRoundRect(
-                    rect,
-                    new float[]{radius, radius, radius, radius, 0, 0, 0, 0},
-                    Path.Direction.CW
-            );
+        protected void onCreate(Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            ViewGroup panel = getContainerView();
+            GlassSourceColor fallback = glassEngine.createThemedColorSource(
+                    () -> getThemedColor(Theme.key_dialogBackground));
+            capture.setRootView(activityDecor);
+            capture.setAllowDownsample(true);
+            capture.setCapture((canvas, position) -> activityDecor.draw(canvas));
+
+            GlassSourceRenderNode liquid = new GlassSourceRenderNode(fallback);
+            liquid.setUnderSource(fallback);
+            liquid.setGlassCaptureSourceCanvas(capture, GlassCaptureSourceCanvas.SourceIndex.GLASS);
+            GlassSourceRenderNode frosted = new GlassSourceRenderNode(fallback);
+            frosted.setUnderSource(fallback);
+            frosted.setGlassCaptureSourceCanvas(capture, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
+            BlurredBackgroundDrawableViewFactory factory =
+                    new BlurredBackgroundDrawableViewFactory(liquid, frosted, fallback);
+            factory.setLiquidGlassEffectAllowed(true);
+            float radius = AndroidUtilities.dp(16);
+            BlurredBackgroundDrawable glass = factory.create(panel,
+                    BlurredBackgroundProviderImpl.frostedSheet(resourcesProvider));
+            glass.setRadius(radius, radius, 0, 0, false);
+
+            int left = panel.getPaddingLeft();
+            int top = panel.getPaddingTop();
+            int right = panel.getPaddingRight();
+            int bottom = panel.getPaddingBottom();
+            panel.setBackground(new InsetDrawable(glass, left, getBackgroundPaddingTop() - 1, right, 0) {
+                @Override
+                public void draw(Canvas canvas) {
+                    if (canvas.isHardwareAccelerated() && GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
+                        boolean recaptured = updateCapture();
+                        activityDecor.getLocationOnScreen(decorLocation);
+                        panel.getLocationOnScreen(sheetLocation);
+                        glass.setSourceOffset(sheetLocation[0] - decorLocation[0],
+                                sheetLocation[1] - decorLocation[1]);
+                        if (recaptured) {
+                            glass.invalidateDisplayList();
+                        }
+                    }
+                    super.draw(canvas);
+                }
+            });
+            panel.setPadding(left, top, right, bottom);
         }
 
         @Override
-        public void draw(Canvas canvas) {
-            if (bitmap.isRecycled()) {
-                return;
+        protected void processLegacyContainerInsets(WindowInsets insets) {
+            super.processLegacyContainerInsets(insets);
+            if (insets != null) {
+                root.setPadding(0, 0, 0, insets.getInsets(
+                        WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout()).bottom);
             }
-            owner.getLocationOnScreen(location);
-            matrix.reset();
-            matrix.postScale(downscale, downscale);
-            matrix.postTranslate(originX - location[0], originY - location[1]);
-            shader.setLocalMatrix(matrix);
-            canvas.save();
-            canvas.clipPath(clipPath);
-            canvas.drawRect(rect, bitmapPaint);
-            canvas.drawRect(rect, tintPaint);
-            canvas.save();
-            canvas.clipRect(rect.left, rect.top, rect.right, rect.top + radius + rimWidth);
-            canvas.drawRoundRect(rect, radius, radius, rimPaint);
-            canvas.restore();
-            canvas.restore();
         }
 
         @Override
-        public void setAlpha(int alpha) {
+        protected void onStart() {
+            super.onStart();
+            decorObserver = activityDecor.getViewTreeObserver();
+            decorObserver.addOnPreDrawListener(decorListener);
         }
 
         @Override
-        public void setColorFilter(ColorFilter colorFilter) {
+        protected void onStop() {
+            if (decorObserver != null && decorObserver.isAlive()) {
+                decorObserver.removeOnPreDrawListener(decorListener);
+            }
+            decorObserver = null;
+            super.onStop();
         }
 
         @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
+        protected void onContainerTranslationYChanged(float translationY) {
+            getContainerView().invalidate();
+        }
+
+        private boolean updateCapture() {
+            int width = activityDecor.getWidth();
+            int height = activityDecor.getHeight();
+            if (width <= 0 || height <= 0
+                    || !captureDirty && width == captureWidth && height == captureHeight) {
+                return false;
+            }
+            if (width != captureWidth || height != captureHeight) {
+                captureWidth = width;
+                captureHeight = height;
+                capturePositions.clear();
+                capturePositions.add(0, 0, width, height);
+                capture.setPositions(capturePositions);
+            }
+            capture.invalidate();
+            captureDirty = false;
+            return true;
         }
     }
 }
