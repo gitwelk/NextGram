@@ -10950,7 +10950,7 @@
     <string name="NextGramPluginsProviderScreensValue">%1$d replaced</string>
     <string name="NextGramPluginsProviderAutomationOn">On</string>
     <string name="NextGramPluginsProviderAutomationOff">Off</string>
-    <string name="NextGramPluginsProviderAutomationGlobalOff">Global automation off</string>
+    <string name="NextGramPluginsProviderAutomationGlobalOff">Off globally</string>
     <string name="NextGramPluginsProviderAutomationNotGranted">Not granted</string>
     <string name="NextGramPluginsGrantedCount">%1$d of %2$d granted</string>
     <string name="NextGramPluginsNativeMethods">Native methods</string>

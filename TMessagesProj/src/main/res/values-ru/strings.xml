@@ -344,7 +344,7 @@
     <string name="NextGramPluginsProviderScreensValue">Заменено экранов: %1$d</string>
     <string name="NextGramPluginsProviderAutomationOn">Вкл.</string>
     <string name="NextGramPluginsProviderAutomationOff">Выкл.</string>
-    <string name="NextGramPluginsProviderAutomationGlobalOff">Автоматизация выключена глобально</string>
+    <string name="NextGramPluginsProviderAutomationGlobalOff">Выкл. глобально</string>
     <string name="NextGramPluginsProviderAutomationNotGranted">Не выдано</string>
     <string name="NextGramPluginsGrantedCount">Выдано %1$d из %2$d</string>
     <string name="NextGramPluginsNativeMethods">Нативные методы</string>
