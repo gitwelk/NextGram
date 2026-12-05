@@ -219,6 +219,9 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
         revealInProgress = false;
         isSpoilersRevealed = false;
         super.setText(text, type);
+        if (text instanceof Spanned) {
+            post(this::invalidateSpoilers);
+        }
     }
 
     public void setUseAlphaForEmoji(boolean useAlphaForEmoji) {
@@ -370,7 +373,7 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
 
         Layout layout = getLayout();
         if (layout != null && getText() instanceof Spanned) {
-            SpoilerEffect.addSpoilers(this, spoilersPool, spoilers);
+            SpoilerEffect.addSpoilers(this, layout, spoilersPool, spoilers);
         }
         invalidate();
     }

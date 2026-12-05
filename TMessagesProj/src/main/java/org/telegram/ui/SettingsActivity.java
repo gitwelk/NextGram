@@ -1320,11 +1320,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             textLayout = new LinearLayout(context);
             textLayout.setOrientation(VERTICAL);
 
-            titleView = new TextView(context);
+            titleView = new SpoilersTextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             textLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
 
-            subtitleView = new TextView(context);
+            subtitleView = new SpoilersTextView(context);
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
@@ -1371,8 +1371,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             iconBackground.setColor(iconColorTop, iconColorBottom);
             iconView.setImageResource(icon);
+            titleView.setLayerType(PhonePrivacy.hasBlur(title) ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
             titleView.setText(title);
             subtitleView.setVisibility((twoLines = !TextUtils.isEmpty(subtitle)) ? View.VISIBLE : View.GONE);
+            subtitleView.setLayerType(PhonePrivacy.hasBlur(subtitle) ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
             subtitleView.setText(subtitle);
             setValue(value);
             updateColors();
