@@ -25,13 +25,16 @@ The core release feature set is:
 - signed `.ngp` code plugins, installed from a file, a chat document, the share sheet
   or the signed GitHub catalog;
 - code-plugin appearance through `ui.appearance`: semantic palette tokens, raw upstream
-  color keys, plugin-scoped custom colors, avatar shapes, profile phone masking, apply,
-  reset, persistence and safe mode;
+  color keys, plugin-scoped custom colors, avatar shapes, profile phone masking with
+  replace, blur, hide and spoiler modes, apply, reset, persistence and safe mode;
 - screen replacement for `CHAT_LIST`, `CHAT`, `SETTINGS`, `PROFILE` and
   `MAIN_NAVIGATION` through `ui.screens`, plus header, footer and composer slots on the
   stock screens and plugin-owned screens;
 - repository browsing, update checks with permission diff, changelog and signed
-  revocations;
+  revocations, bulk download with progress and automatic updates in **Auto** or
+  **Turbo** permission mode;
+- privacy controls through `privacy.control`: invisible presence, hidden typing and
+  upload actions, suppressed read receipts and story views, and an outgoing send delay;
 - read API v1 for accounts, chats and messages; lifecycle, account, chat, theme and
   message events; outgoing text interceptor;
 - declarative settings with icons and nested screens, a host-rendered message menu
@@ -73,7 +76,8 @@ review.
 3. Install the APK and open the `.ngp` from a file manager, from a chat document or
    through **NextGram Settings → Plugins → Install from file**. The install screen
    lists the publisher key fingerprint, version, permissions and the trusted-code
-   warning before anything is written.
+   warning before anything is written; in a mode that grants every requested permission
+   automatically the quick sheet can install without that screen.
 4. Enable the plugin in the plugin manager, then open its settings screen from the
    manager or from the contributed row in NextGram Settings. Installed and enabled
    plugins load immediately, so contributions appear without a restart. When external

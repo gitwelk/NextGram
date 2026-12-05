@@ -12,7 +12,9 @@ render into it, receive events from it or read its state. See
   marker when a live load was skipped;
 - the active appearance provider and a kernel reset action;
 - every replaced screen and the plugin that owns it; tapping a row opens that plugin;
-- update checks, repository entry point and install-from-file;
+- update checks, repository entry point, install-from-file, the update list with
+  per-update download and install, **Download all** with byte progress, and automatic
+  updates under the current permission mode;
 - four global switches: **External plugins**, **Allow automation**, **Allow internal API
   access** and **Allow screen replacement plugins**;
 - the security summary, safe-mode switch and its explanation.
@@ -75,22 +77,36 @@ rows contain no message text or storage values. See
 
 ## 3. Security screen
 
-`NextGramPluginsSecurityActivity` contains the same four global switches plus the resource
-reset action, screen-override description, developer mode (debug builds only) and the
-trusted-code notice.
+`NextGramPluginsSecurityActivity` contains the same four global switches plus the
+resource reset action, screen-override description, developer mode (debug builds only),
+the trusted-code notice and the global **plugin permission mode**:
+
+| Mode | Granted automatically | Automatic install |
+| --- | --- | --- |
+| **Auto** (default) | low and medium risk | only when no new high or critical permission is requested |
+| **Ask** | nothing | never; every package opens the consent screen |
+| **Turbo** | low, medium and high risk | only when no new critical permission is requested |
+
+Critical permissions always need explicit confirmation in every mode. The mode is stored
+in the same preferences as the global switches and applies to the install screen, the
+quick install sheet and automatic updates.
 
 ## 4. Consent gate
 
 Install and update share the consent gate described in
 [security.md](security.md) §9.1 and implemented by `PluginConsentPolicy`:
 
-- low-risk permissions are pre-selected;
-- critical permissions and `ui.screens` / `ui.overlay` start off;
+- the mode pre-selects what it grants automatically: low and medium risk in **Auto**,
+  low through high risk in **Turbo**, nothing in **Ask**;
+- critical permissions always start off, and in **Ask** and **Auto** so do `ui.screens`
+  and `ui.overlay`;
 - the install button stays disabled until a separate critical-permission acknowledgement
   is ticked and every requested permission is granted;
 - tapping the button shows the final confirmation dialog;
 - an update asks again only for critical permissions that are new or were previously
   ungranted.
 
-The quick install sheet hands such packages to `NextGramPluginInstallActivity`; a package
-with only already-granted permissions can still install from the sheet.
+The quick install sheet installs without opening the screen only when the mode grants
+every requested permission automatically; otherwise it hands the package to
+`NextGramPluginInstallActivity`. Automatic repository updates use the same rule and skip
+anything that needs review.

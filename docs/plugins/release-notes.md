@@ -61,7 +61,15 @@ on Telegram 13.4.4. It is the changelog and the verification checklist for the r
   filtering and bounded limits.
 - Signed GitHub repository browser: strict index parsing, ECDSA P-256 verification,
   ETag cache, search, details, verified download and install.
-- Update checks with permission diff, opt-in daily checks and changelog display.
+- Update checks with permission diff, opt-in daily checks and changelog display. Bulk
+  download shows byte progress, and **Auto** or **Turbo** permission mode can install
+  eligible updates after the daily check.
+- Global plugin permission modes: **Ask** grants nothing automatically, **Auto** grants
+  low and medium risk, **Turbo** grants up to high risk. Critical permissions always
+  need explicit confirmation.
+- Privacy controls through `privacy.control`: invisible presence, hidden typing and
+  upload actions, suppressed read receipts and story views, and an outgoing send delay
+  up to 120 seconds. The ghost mode plugin uses this surface.
 - Signed revocations with critical disable, warning overrides and startup enforcement.
   A critical entry takes precedence over a warning entry for the same version.
 - Install extracts only from a staged copy whose size and SHA-256 are re-checked, so a

@@ -16,8 +16,10 @@ pinned in the app. Custom repositories are deferred to the next release.
    plugin's signing key, not the repository owner.
 2. **Every package is verified by the existing verifier.** A repository entry cannot
    bypass manifest, ZIP, DEX, permission or signature checks.
-3. **No silent installs.** A repository install or update always opens the consent
-   screen. Updates show the permission diff.
+3. **No silent installs by default.** A repository install or manual update always opens
+   the consent screen and shows the permission diff. Only eligible updates from the
+   opt-in daily check can install automatically, and only in **Auto** or **Turbo**
+   mode.
 4. **Immutable downloads.** An artifact URL points to a GitHub Release asset or a
    commit-pinned raw file. The app also checks SHA-256 from the signed index.
 5. **Source stays reviewable.** The repository keeps the complete plugin source,
@@ -259,9 +261,16 @@ plain HTTPS GET.
   action when a verified update is available.
 - **Check daily** is opt-in and off by default. When enabled it runs at most once per 24
   hours and uses the same anonymous HTTPS request.
+- **Download all** fetches every available update in one run and shows a single byte
+  progress row. A downloaded update stays marked until it is installed or the cache is
+  cleared.
 - An update is offered only when the repository index has the same plugin ID, a higher
   `versionCode`, a compatible `api`/`minHost` and the same package signing key.
-- The update is never installed silently. Declining keeps the old version.
+- Automatic install runs only after the opt-in daily check and only in **Auto** or
+  **Turbo** mode. It skips any update that requests a permission the mode does not grant
+  automatically; that update stays in the list for a manual install. **Ask** never
+  installs automatically.
+- A manual update always opens the consent screen.
 - If the index check fails, the current plugin stays installed and the error is shown.
 
 ### 6.4 Revocation
@@ -338,7 +347,8 @@ into the installed package.
    install through the existing consent screen. Remote icons use an initial/accent
    fallback.
 6. **Updates** — delivered: `versionCode` comparison, permission diff, changelog,
-   opt-in daily check and explicit update install.
+   opt-in daily check, bulk download with progress, automatic updates under the
+   permission mode and explicit update install.
 7. **Revocations** — delivered: verified refresh, critical disable, notices and
    non-critical override.
 8. **Custom repositories** — trust-on-first-use and fingerprint display. Pending.

@@ -305,15 +305,17 @@ plugins may use internal APIs for these areas.
 
 `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`,
 `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`,
-`media.playback`, `media.record`, `media.camera`, `media.tts`, `clipboard.read`,
-`clipboard.write`, `location`, `files.read` and `files.write` also require a
-`minHost` range in the manifest.
+`media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`,
+`clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` also
+require a `minHost` range in the manifest.
 
 ### 6.2 Grant defaults
 
-- Low-risk UI permissions are pre-selected on the install screen and remain visible.
-- Medium, high and critical permissions are off by default. `ui.screens` is high risk
-  and starts off at install.
+- The global **plugin permission mode** selects defaults on the install screen. **Ask**
+  selects none, **Auto** selects low and medium risk, and **Turbo** selects everything up
+  to high risk. All selected permissions stay visible.
+- Critical permissions are off by default in every mode. `ui.screens` and `ui.overlay`
+  are high risk and stay off in **Ask** and **Auto**.
 - `messages.background` is shown as a known critical permission but has no effect in this
   build; it never grants automation.
 - The kernel-owned **Allow screen replacement plugins** switch defaults on and can
@@ -436,7 +438,9 @@ Rules:
 
 `markAsRead` lives on `Messages` and requires `telegram.actions`. Mute, archive,
 unmute and unarchive are not exposed in v1. Dangerous actions such as leaving a chat,
-deleting a chat, transferring ownership or changing privacy settings are not exposed.
+deleting a chat or transferring ownership are not exposed. Account privacy is only
+reachable through `privacy.control`, which covers presence, typing and upload
+visibility, read receipts, story views and an outgoing send delay.
 
 ### 8.4 Contacts, media and notifications
 

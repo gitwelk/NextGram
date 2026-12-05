@@ -24,15 +24,17 @@ that each slice is testable without a working plugin marketplace.
     the stock screen header, footer and composer slots, `AndroidHost.openScreen`, the
     "Allow screen replacement plugins" kill switch and the kernel **Reset appearance**
     action. Theme packages and the theme kind are removed.
-  - Implemented earlier: plugin updates with permission diff and changelog, signed
-    revocations with critical disable and warning overrides, signed GitHub repository
-    client and UI (strict index parser, ECDSA P-256 verification, ETag cache,
-    search/details, verified download and install through the existing consent screen),
-    read API v1 (`accounts()`, `chats()` and `messages()` with permission checks and
-    secret-chat filtering), message events (`RECEIVED`, `SENT`, `EDITED`, `DELETED`, send
-    failed), account, chat and theme events, `STOP`/`onStop` pairing, first-frame boot
-    counter, outgoing text interceptor, `ACTION_SEND` package install and
-    `clipboard.write` enforcement.
+  - Implemented earlier: plugin updates with permission diff and changelog, bulk
+    download with progress, automatic updates under the global permission modes
+    (**Ask**, **Auto**, **Turbo**), signed revocations with critical disable and warning
+    overrides, signed GitHub repository client and UI (strict index parser, ECDSA P-256
+    verification, ETag cache, search/details, verified download and install through the
+    existing consent screen), privacy controls through `privacy.control` (presence,
+    typing, read receipts, story views and send delay), read API v1 (`accounts()`,
+    `chats()` and `messages()` with permission checks and secret-chat filtering), message
+    events (`RECEIVED`, `SENT`, `EDITED`, `DELETED`, send failed), account, chat and theme
+    events, `STOP`/`onStop` pairing, first-frame boot counter, outgoing text interceptor,
+    `ACTION_SEND` package install and `clipboard.write` enforcement.
   - Release hardening delivered: the release build passes with R8, SDK and built-in
     classes are kept, Gson registry/revocation state survives shrinking, archive and
     parser fuzz tests cover `.ngp`, catalog and revocation input, script packages pass
@@ -82,8 +84,9 @@ and avoids adding API surface that the host cannot enforce.
    and CLI, sandbox limits, templates and examples. On-device runtime checks remain a
    release gate.
 6. **GitHub repository and updates.** Repository scaffold, signed index, publishing
-   workflow, Repository screen, install, update checks, permission diff and revocation
-   are delivered. Custom repositories and share-to-chat remain. Follow
+   workflow, Repository screen, install, update checks, bulk download with progress,
+   permission modes, automatic updates, permission diff and revocation are delivered.
+   Custom repositories and share-to-chat remain. Follow
    [distribution.md](distribution.md).
 7. **Platform tooling.** Both SDK modules and the TypeScript CLI are delivered;
    `nextgram-plugin-sdk-test` and the Gradle packaging plugin remain.

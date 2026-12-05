@@ -137,7 +137,7 @@ Kind-specific fields:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1: `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`, `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`, `media.camera`, `media.tts`, `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` |
+| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1: `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`, `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`, `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` |
 | `maxHost` | string | Semver range, for example `"<14.0.0"` |
 | `homepage` | string | HTTPS URL |
 | `source` | string | HTTPS URL to source code |
@@ -273,7 +273,8 @@ The installer never trusts plugin-provided JSON or DEX before the archive struct
    and compute the SHA-256 fingerprint.
 6. Check signature identity against an existing installation of the same ID.
 7. Check dependencies, conflicts and permissions.
-8. Show the consent screen.
+8. Show the consent screen, or install directly when the permission mode grants every
+   requested permission automatically.
 9. Install atomically and write the registry.
 
 If any step fails, the staging file is deleted and nothing is registered.
@@ -410,7 +411,8 @@ source that referenced `PluginKind.THEME` must be rebuilt against the current SD
    index. Implemented.
 6. **Update check** — a package downloaded from the repository index. Implemented.
 
-Every source goes through the same verifier and consent screen. There is no
+Every source goes through the same verifier. The consent screen opens unless the
+permission mode grants every requested permission automatically. There is no other
 "install silently" path except a developer-mode adb command. Chat documents, file
 managers, the share sheet and the file picker are implemented today.
 
@@ -454,10 +456,13 @@ The installer shows:
 - for unsigned developer packages: a red "unsigned" warning;
 - "Install", "Cancel", and for updates "Update".
 
-Low-risk UI permissions may be pre-selected. Message, contact, media, notification,
-account and background permissions are off by default and require an explicit toggle.
-Because DEX plugins are not sandboxed, the toggles are a contract and a transparency
-mechanism, not a security boundary. The warning says this directly.
+Permissions are pre-selected according to the global **plugin permission mode**: **Ask**
+selects none, **Auto** selects low and medium risk, **Turbo** selects everything up to
+high risk. Critical permissions are always off and require an explicit toggle and
+acknowledgement. Message, contact, media, notification, account and background
+permissions follow the same risk rules. Because DEX plugins are not sandboxed, the
+toggles are a contract and a transparency mechanism, not a security boundary. The
+warning says this directly.
 
 ### 5.4 Atomic install
 
@@ -508,8 +513,10 @@ reason to execute the changed code.
   installed plugin ID supplies the next `versionCode`, `downloadUrl`, `sha256` and
   package signature fingerprint.
 - The host checks `id`, `versionCode`, `api`, `minHost`, `sha256` and the package
-  signature, then shows the normal consent screen with a permission diff.
-- The update is never installed silently.
+  signature before the consent screen or an automatic install.
+- A manual update always shows the normal consent screen with the permission diff. The
+  opt-in daily check may install eligible updates automatically in **Auto** or **Turbo**
+  mode when no requested permission needs review.
 - If the package or index check fails, the plugin stays on the current version and the
   error is shown in the plugin details.
 - A per-plugin update endpoint is not required in v1. The repository index is the

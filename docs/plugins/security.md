@@ -400,12 +400,15 @@ The catalog can publish a signed revocation list:
 
 The install screen separates what a plugin asks for from what the user grants.
 
-- Low-risk permissions are pre-selected. Every higher-risk permission starts off and
-  must be switched on explicitly.
+- The dialog follows the global **plugin permission mode** from the security screen.
+  **Ask** grants nothing automatically. **Auto**, the default, grants low- and
+  medium-risk permissions automatically, leaves high-risk ones off, and never grants
+  critical ones. **Turbo** grants everything up to high risk automatically and still
+  leaves critical permissions off.
 - Critical permissions never start on. The set is `messages.automation`,
-  `messages.background`, `chats.admin` and `internal.access`. The high-risk surfaces
-  `ui.screens` and `ui.overlay` use the same gate because the host cannot inspect what
-  they draw.
+  `messages.background`, `chats.admin` and `internal.access`. In **Ask** and **Auto**
+  the high-risk surfaces `ui.screens` and `ui.overlay` also start off because the host
+  cannot inspect what they draw; **Turbo** grants them automatically.
 - The screen lists the critical permissions in plain language and adds a separate
   acknowledgement. The primary button remains disabled until all requested permissions
   are granted and the acknowledgement is ticked. After that, tapping the button opens a
@@ -415,6 +418,11 @@ The install screen separates what a plugin asks for from what the user grants.
 - An update runs the same gate through `PluginPermissionDiff`: only permissions that are
   new to the update, or were requested earlier but never granted, need the second
   confirmation. A critical permission that the user already granted does not ask again.
+- Automatic installation covers only the permissions the current mode grants
+  automatically. In **Ask** every package opens the consent screen. In **Auto** and
+  **Turbo** a package opened from a chat still goes through the consent screen when it
+  needs review, and an automatic update that requests anything else is skipped and
+  stays available for a manual install.
 
 ## 10. Runtime hardening
 
@@ -457,7 +465,8 @@ The install screen separates what a plugin asks for from what the user grants.
   the host can unload a plugin or gate a capability. Disabling external code unloads
   every non-built-in plugin at once; re-enabling loads them at the next start and the
   manager says so. Automation and internal access are checked at every call, and
-  screen overrides remove or restore providers on the next screen creation.
+  screen overrides remove or restore providers on the next screen creation. The same
+  screen also sets the global plugin permission mode described in §9.1.
 - The plugin manager can disable all external plugins, one plugin, or only code plugins.
   Safe mode remains reachable from the manager and unloads external plugins, appearance
   and screen state.
@@ -475,8 +484,10 @@ ban risk:
   `messages.background` permission is inert in this build.
 - No bulk messaging, mass inviting, scraping or automated account actions.
 - Flood-wait errors are returned to the plugin; the host does not retry in a loop.
-- Plugins cannot change privacy settings, transfer ownership, delete accounts or manage
-  sessions.
+- Plugins cannot transfer ownership, delete accounts or manage sessions. Account privacy
+  settings are closed too, except through `privacy.control`: that surface is limited to
+  presence, typing and upload visibility, read receipts, story views and an outgoing
+  send delay, and the host aggregates every loaded provider.
 - The plugin policy forbids automation that violates Telegram's terms.
 
 None of this is enforceable against a malicious DEX plugin. It reduces accidental harm
