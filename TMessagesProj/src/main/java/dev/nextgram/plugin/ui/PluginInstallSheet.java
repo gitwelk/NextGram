@@ -285,7 +285,7 @@ public final class PluginInstallSheet {
         progress.setSize(AndroidUtilities.dp(32));
         content.addView(progress, LayoutHelper.createLinear(32, 32, Gravity.CENTER_HORIZONTAL, 0, 36, 0, 0));
         TextView label = createText(15, Theme.key_windowBackgroundWhiteGrayText2, false);
-        label.setText(R.string.NextGramPluginInstallLoading);
+        label.setText(LocaleController.getString(R.string.NextGramPluginInstallLoading));
         content.addView(label, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL, 0, 16, 0, 24));
         setContent(content);
@@ -295,7 +295,7 @@ public final class PluginInstallSheet {
         LinearLayout content = createColumn();
         content.addView(createHandle(), LayoutHelper.createLinear(36, 4, Gravity.CENTER_HORIZONTAL));
         TextView title = createText(18, Theme.key_windowBackgroundWhiteBlackText, true);
-        title.setText(R.string.NextGramPluginInstallFailed);
+        title.setText(LocaleController.getString(R.string.NextGramPluginInstallFailed));
         content.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL, 0, 28, 0, 0));
         TextView message = createText(14, Theme.key_windowBackgroundWhiteGrayText2, false);
@@ -352,11 +352,11 @@ public final class PluginInstallSheet {
 
         TextView trust = createText(13,
                 manifest.kind().isTrustedCode() ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteGrayText, false);
-        trust.setText(manifest.kind().isTrustedCode()
+        trust.setText(LocaleController.getString(manifest.kind().isTrustedCode()
                 ? (manifest.kind() == PluginKind.HYBRID
                 ? R.string.NextGramPluginInstallHybridTrust
                 : R.string.NextGramPluginInstallTrust)
-                : R.string.NextGramPluginInstallSandbox);
+                : R.string.NextGramPluginInstallSandbox));
         trust.setLineSpacing(AndroidUtilities.dp(2), 1f);
         content.addView(trust, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL, 0, 12, 0, 0));

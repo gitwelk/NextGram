@@ -156,7 +156,7 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
         }
         if (item.id == ID_RESOURCES_RESET) {
             runtime.resetAllResources();
-            Toast.makeText(getContext(), R.string.NextGramPluginResetResources, Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramPluginResetResources), Toast.LENGTH_SHORT).show();
             listView.adapter.update(true);
             return;
         }

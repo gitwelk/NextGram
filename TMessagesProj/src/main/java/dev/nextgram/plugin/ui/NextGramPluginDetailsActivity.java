@@ -636,7 +636,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         }
         if (item.id == ID_APPEARANCE_RESET) {
             runtime.appearanceRuntime().resetIfActive(plugin.id());
-            Toast.makeText(getContext(), R.string.NextGramAppearanceResetDone, Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramAppearanceResetDone), Toast.LENGTH_SHORT).show();
             listView.adapter.update(true);
             return;
         }
@@ -677,7 +677,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         }
         if (item.id == ID_RESOURCES_RESET) {
             runtime.resetResources(plugin.id());
-            Toast.makeText(getContext(), R.string.NextGramPluginResetResources, Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramPluginResetResources), Toast.LENGTH_SHORT).show();
             listView.adapter.update(true);
             return;
         }

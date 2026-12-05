@@ -478,7 +478,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         }
         if (item.id == ID_APPEARANCE_RESET) {
             runtime.appearanceRuntime().reset();
-            Toast.makeText(getContext(), R.string.NextGramAppearanceResetDone, Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramAppearanceResetDone), Toast.LENGTH_SHORT).show();
             refreshUpdater();
             return;
         }
