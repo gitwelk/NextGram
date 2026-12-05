@@ -1,14 +1,59 @@
 package dev.nextgram.plugin.ui;
 
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+
 import androidx.annotation.DrawableRes;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 
+import java.io.File;
+import java.io.IOException;
+
+import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.v1.ui.IconRef;
 
 public final class PluginIcons {
 
     private PluginIcons() {
+    }
+
+    static Drawable settingsIcon(Context context, InstalledPlugin plugin, IconRef icon) {
+        if (!icon.isAsset()) {
+            String name = icon.hostName();
+            if (!name.matches("[a-z][a-z0-9_]*")) {
+                return null;
+            }
+            String resourcePackage = context.getResources().getResourcePackageName(R.drawable.msg_info);
+            int id = context.getResources().getIdentifier(name, "drawable", resourcePackage);
+            return context.getDrawable(id != 0 ? id : resolve(icon));
+        }
+        String path = icon.assetPath();
+        if (plugin == null || plugin.payloadPath() == null || !path.startsWith("assets/")) {
+            return null;
+        }
+        try {
+            File payload = new File(plugin.payloadPath()).getCanonicalFile();
+            File file = new File(payload, path).getCanonicalFile();
+            if (!file.getPath().startsWith(new File(payload, "assets").getPath() + File.separator)
+                    || !file.isFile()) {
+                return null;
+            }
+            Bitmap bitmap = PluginAvatarView.decode(file.getPath());
+            if (bitmap == null) {
+                return null;
+            }
+            float scale = (float) AndroidUtilities.dp(24) / Math.max(bitmap.getWidth(), bitmap.getHeight());
+            Bitmap scaled = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)),
+                    Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
+            scaled.setDensity(context.getResources().getDisplayMetrics().densityDpi);
+            return new BitmapDrawable(context.getResources(), scaled);
+        } catch (IOException ignored) {
+            return null;
+        }
     }
 
     @DrawableRes

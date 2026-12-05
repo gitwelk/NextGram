@@ -14,7 +14,8 @@ public final class SettingsRow {
         SLIDER,
         BUTTON,
         INFO,
-        DIVIDER
+        DIVIDER,
+        SCREEN
     }
 
     private final Type type;
@@ -29,6 +30,8 @@ public final class SettingsRow {
     private final List<String> options;
     private final SettingsAction action;
     private final boolean multiline;
+    private final IconRef icon;
+    private final SettingsScreenFactory screenFactory;
 
     SettingsRow(
             Type type,
@@ -42,7 +45,9 @@ public final class SettingsRow {
             int maxNumber,
             List<String> options,
             SettingsAction action,
-            boolean multiline
+            boolean multiline,
+            IconRef icon,
+            SettingsScreenFactory screenFactory
     ) {
         this.type = type;
         this.key = key;
@@ -56,6 +61,8 @@ public final class SettingsRow {
         this.options = options != null ? Collections.unmodifiableList(options) : Collections.emptyList();
         this.action = action;
         this.multiline = multiline;
+        this.icon = icon;
+        this.screenFactory = screenFactory;
     }
 
     public Type type() {
@@ -104,5 +111,13 @@ public final class SettingsRow {
 
     public boolean multiline() {
         return multiline;
+    }
+
+    public IconRef icon() {
+        return icon;
+    }
+
+    public SettingsScreenFactory screenFactory() {
+        return screenFactory;
     }
 }

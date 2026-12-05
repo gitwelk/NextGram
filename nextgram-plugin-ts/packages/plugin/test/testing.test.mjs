@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CommandRateLimiter } from "../dist/index.js";
+import { CommandRateLimiter, icons, settingsPage, toggle, validateUiTree } from "../dist/index.js";
 import { createTestHost, loadPlugin, testMessage } from "../dist/testing.js";
 
 test("test host loads a plugin and exposes its settings", async () => {
@@ -21,6 +21,35 @@ test("test host loads a plugin and exposes its settings", async () => {
   assert.equal(host.renderSettings("hello").type, "column");
 
   await host.dispose();
+});
+
+test("nested settings serialize their own rows and icon references", () => {
+  const tree = settingsPage("Appearance", {
+    key: "appearance",
+    icon: icons.host("msg_palette"),
+    children: [
+      settingsPage("Layout", {
+        key: "layout",
+        children: [
+          toggle(false, {
+            key: "compact",
+            text: "Compact mode",
+            icon: icons.asset("assets/icons/compact.png"),
+          }),
+        ],
+      }),
+    ],
+  });
+  const result = validateUiTree(tree);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.depth, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(tree)).children[0].children[0].icon, {
+    type: "asset",
+    path: "assets/icons/compact.png",
+  });
+  assert.equal(validateUiTree({ ...tree, key: "" }).ok, false);
+  assert.equal(validateUiTree({ ...tree, icon: { type: "asset" } }).ok, false);
 });
 
 test("test host runs a message action through a fake messages service", async () => {

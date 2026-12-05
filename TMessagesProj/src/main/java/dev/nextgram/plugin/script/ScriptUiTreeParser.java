@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.nextgram.plugin.v1.ui.IconRef;
 import dev.nextgram.plugin.v1.ui.declarative.A11y;
 import dev.nextgram.plugin.v1.ui.declarative.Align;
 import dev.nextgram.plugin.v1.ui.declarative.Border;
@@ -51,9 +52,10 @@ final class ScriptUiTreeParser {
         UiNode.Builder builder = UiNode.builder()
                 .type(object.getString("type"))
                 .key(optional(object, "key"))
-                .text(optional(object, "text"))
+                .text(object.optString("text", object.optString("label", "")))
                 .src(optional(object, "src"))
                 .name(optional(object, "name"))
+                .icon(icon(object.opt("icon")))
                 .value(optional(object, "value"))
                 .placeholder(optional(object, "placeholder"))
                 .action(action(object))
@@ -91,6 +93,8 @@ final class ScriptUiTreeParser {
         }
         if (object.has("numericValue")) {
             builder.numericValue(object.getDouble("numericValue"));
+        } else if (object.opt("value") instanceof Number) {
+            builder.numericValue(object.getDouble("value"));
         }
         if (object.has("min")) {
             builder.min(object.getDouble("min"));
@@ -121,6 +125,24 @@ final class ScriptUiTreeParser {
                     HapticEffect.valueOf(enumName(object.optString("longPressHaptic"))));
         }
         return builder.build();
+    }
+
+    private static IconRef icon(Object value) throws JSONException {
+        if (value instanceof String) {
+            return IconRef.host((String) value);
+        }
+        if (value instanceof JSONObject) {
+            JSONObject icon = (JSONObject) value;
+            switch (icon.getString("type")) {
+                case "host":
+                    return IconRef.host(icon.getString("name"));
+                case "asset":
+                    return IconRef.asset(icon.getString("path"));
+                default:
+                    throw new JSONException("Unknown icon type");
+            }
+        }
+        return null;
     }
 
     private static NodeAnimation animation(JSONObject object) {

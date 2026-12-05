@@ -21,6 +21,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -42,6 +43,7 @@ public class TextCheckCell2 extends FrameLayout {
     private Switch checkBox;
     private boolean needDivider;
     private boolean isMultiline;
+    private ImageView leadingIcon;
 
     private LinearLayout collapseViewContainer;
     private AnimatedTextView animatedTextView;
@@ -248,6 +250,31 @@ public class TextCheckCell2 extends FrameLayout {
         checkBox.setIcon(icon);
     }
 
+    public void setLeadingIcon(Drawable drawable) {
+        if (leadingIcon == null) {
+            if (drawable == null) {
+                return;
+            }
+            leadingIcon = new ImageView(getContext());
+            leadingIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ThemeBind.colorFilter(leadingIcon, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.SRC_IN);
+            addView(leadingIcon, LayoutHelper.createFrame(24, 24,
+                    (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 21, 0, 21, 0));
+        }
+        leadingIcon.setImageDrawable(drawable);
+        leadingIcon.setVisibility(drawable != null ? VISIBLE : GONE);
+        int margin = dp(drawable != null ? 58 : 21);
+        for (TextView text : new TextView[]{textView, valueTextView}) {
+            LayoutParams params = (LayoutParams) text.getLayoutParams();
+            if (LocaleController.isRTL) {
+                params.rightMargin = margin;
+            } else {
+                params.leftMargin = margin;
+            }
+            text.setLayoutParams(params);
+        }
+    }
+
     public boolean hasIcon() {
         return checkBox.hasIcon();
     }
@@ -263,7 +290,8 @@ public class TextCheckCell2 extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         if (needDivider) {
-            canvas.drawLine(LocaleController.isRTL ? 0 : dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
+            int inset = dp(leadingIcon != null && leadingIcon.getVisibility() == VISIBLE ? 58 : 20);
+            canvas.drawLine(LocaleController.isRTL ? 0 : inset, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? inset : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }
 

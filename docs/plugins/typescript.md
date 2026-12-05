@@ -72,6 +72,36 @@ violation is fatal and disables the plugin immediately.
 The bundle is a single IIFE. No CommonJS `module.exports`, no runtime ESM `import`, no
 `node:*` built-ins. The CLI rejects those at build time.
 
+### Icons and nested settings
+
+Use `settingsPage` inside a settings entry's `screen` to add a row that opens
+another settings screen. Page keys must be distinct within the current screen.
+Use the same setting keys when moving existing controls so saved values carry over.
+
+```ts
+import { column, icons, settingsPage, toggle } from "@nextgram/plugin";
+
+const screen = () => column({
+  children: [
+    settingsPage("Appearance", {
+      key: "appearance",
+      icon: icons.host("msg_palette"),
+      children: [
+        toggle(false, {
+          key: "compact",
+          text: "Compact mode",
+          icon: icons.asset("assets/icons/compact.png"),
+        }),
+      ],
+    }),
+  ],
+});
+```
+
+The `icon` option also works on settings buttons, text fields, selectors, checkboxes,
+and sliders. Package custom icons under `assets/`; a transparent PNG or WebP works
+well. The host sizes them to 24 dp and tints them to match the active theme.
+
 ## 4. Lifecycle
 
 `onLoad` may return a promise and is awaited up to 1 s. `onUnload` runs during teardown

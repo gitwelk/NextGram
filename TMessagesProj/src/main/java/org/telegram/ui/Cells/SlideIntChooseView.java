@@ -13,13 +13,16 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
 import android.graphics.Rect;
 import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 
 import org.checkerframework.checker.units.qual.A;
 import org.telegram.messenger.AndroidUtilities;
@@ -59,6 +62,7 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
     private final AnimatedTextView valueText;
     private final AnimatedTextView maxText;
     private final SeekBarView seekBarView;
+    private ImageView leadingIcon;
 
     public SlideIntChooseView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -144,6 +148,29 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
             }
         });
         addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.TOP | Gravity.FILL_HORIZONTAL, 6, 30, 6, 0));
+    }
+
+    public void setLeadingIcon(Drawable drawable) {
+        if (leadingIcon == null) {
+            if (drawable == null) {
+                return;
+            }
+            leadingIcon = new ImageView(getContext());
+            leadingIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ThemeBind.colorFilter(leadingIcon, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
+            addView(leadingIcon, LayoutHelper.createFrame(24, 24,
+                    (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 21, 0, 21, 0));
+        }
+        leadingIcon.setImageDrawable(drawable);
+        leadingIcon.setVisibility(drawable != null ? VISIBLE : GONE);
+        int inset = drawable != null ? dp(37) : 0;
+        for (View child : new View[]{minText, valueText, maxText, seekBarView}) {
+            LayoutParams params = (LayoutParams) child.getLayoutParams();
+            int margin = dp(child == seekBarView ? 6 : 22);
+            params.leftMargin = margin + (LocaleController.isRTL ? 0 : inset);
+            params.rightMargin = margin + (LocaleController.isRTL ? inset : 0);
+            child.setLayoutParams(params);
+        }
     }
 
     private int value;

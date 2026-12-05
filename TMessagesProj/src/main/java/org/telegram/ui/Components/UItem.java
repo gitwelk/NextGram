@@ -832,6 +832,7 @@ public class UItem extends AdapterWithDiffUtils.Item {
                         TextUtils.equals(text, item.text) &&
                         TextUtils.equals(textValue, item.textValue) &&
                         iconResId == item.iconResId &&
+                        drawable == item.drawable &&
                         accent == item.accent &&
                         red == item.red
                     );

@@ -666,7 +666,11 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         settingsCell.setText(item.text, divider);
                     }
                 }
-                settingsCell.setIcon(item.iconResId);
+                if (item.drawable != null) {
+                    settingsCell.setIcon(item.drawable);
+                } else {
+                    settingsCell.setIcon(item.iconResId);
+                }
                 break;
             case VIEW_TYPE_TOPVIEW:
                 TopViewCell topCell = (TopViewCell) holder.itemView;
@@ -695,7 +699,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 } else if (item.object instanceof String) {
                     cell.setTextAndSticker(item.text, (String) item.object, divider);
                 } else if (TextUtils.isEmpty(item.textValue)) {
-                    if (item.object instanceof Drawable) {
+                    if (item.drawable != null) {
+                        cell.setTextAndIcon(item.text, item.drawable, divider);
+                    } else if (item.object instanceof Drawable) {
                         cell.setTextAndIcon(item.text, (Drawable) item.object, divider);
                     } else if (item.iconResId == 0) {
                         cell.setText(item.text, divider);
@@ -703,7 +709,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         cell.setTextAndIcon(item.text, item.iconResId, divider);
                     }
                 } else {
-                    if (item.object instanceof Drawable) {
+                    if (item.drawable != null) {
+                        cell.setTextAndValueAndIcon(item.text, item.textValue, item.drawable, divider);
+                    } else if (item.object instanceof Drawable) {
                         cell.setTextAndValueAndIcon(item.text, item.textValue, (Drawable) item.object, divider);
                     } else if (item.iconResId == 0) {
                         cell.setTextAndValue(item.text, item.textValue, divider);
@@ -899,6 +907,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_INTSLIDE:
                 SlideIntChooseView slideIntChooseView = (SlideIntChooseView) holder.itemView;
                 slideIntChooseView.set(item.intValue, (SlideIntChooseView.Options) item.object, item.intCallback);
+                slideIntChooseView.setLeadingIcon(item.drawable);
                 slideIntChooseView.setMinValueAllowed((int) item.longValue);
                 break;
             case VIEW_TYPE_QUICK_REPLY:
@@ -1077,6 +1086,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
                 switchCell.id = item.id;
                 switchCell.setIcon(item.locked ? R.drawable.permission_locked : 0);
+                switchCell.setLeadingIcon(item.drawable);
                 if (viewType == VIEW_TYPE_EXPANDABLE_SWITCH) {
                     if (TextUtils.isEmpty(item.animatedText)) {
                         switchCell.hideCollapseArrow();

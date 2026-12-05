@@ -1,3 +1,5 @@
+import type { IconRef } from "./contributions.js";
+
 export type Dimension = number | "match" | "wrap";
 export type Alignment = "start" | "center" | "end" | "stretch";
 export type Justification = "start" | "center" | "end" | "spaceBetween" | "spaceAround";
@@ -194,6 +196,7 @@ export interface IconNode extends NodeBase {
 export interface ButtonNode extends NodeBase {
   readonly type: "button";
   readonly text: string;
+  readonly icon?: IconRef;
   readonly onPress?: string;
 }
 
@@ -203,16 +206,27 @@ export interface IconButtonNode extends NodeBase {
   readonly onPress?: string;
 }
 
+export interface SettingsPageNode extends NodeBase {
+  readonly type: "settingsPage";
+  readonly key: string;
+  readonly text: string;
+  readonly children: readonly UiNode[];
+  readonly icon?: IconRef;
+}
+
 export interface TextFieldNode extends NodeBase {
   readonly type: "textField";
   readonly value: string;
   readonly placeholder?: string;
+  readonly icon?: IconRef;
   readonly onChange?: string;
 }
 
 export interface SwitchNode extends NodeBase {
   readonly type: "switch";
   readonly value: boolean;
+  readonly text?: string;
+  readonly icon?: IconRef;
   readonly onChange?: string;
 }
 
@@ -221,6 +235,8 @@ export interface SliderNode extends NodeBase {
   readonly value: number;
   readonly min: number;
   readonly max: number;
+  readonly text?: string;
+  readonly icon?: IconRef;
   readonly onChange?: string;
 }
 
@@ -228,6 +244,8 @@ export interface SelectNode extends NodeBase {
   readonly type: "select";
   readonly value: string;
   readonly options: readonly SelectOption[];
+  readonly text?: string;
+  readonly icon?: IconRef;
   readonly onChange?: string;
 }
 
@@ -235,6 +253,7 @@ export interface CheckboxNode extends NodeBase {
   readonly type: "checkbox";
   readonly value: boolean;
   readonly label?: string;
+  readonly icon?: IconRef;
   readonly onChange?: string;
 }
 
@@ -286,6 +305,7 @@ export type UiNode =
   | IconNode
   | ButtonNode
   | IconButtonNode
+  | SettingsPageNode
   | TextFieldNode
   | SwitchNode
   | SliderNode
@@ -426,22 +446,39 @@ export type TextOptions = NodeBase;
 export type RichTextOptions = NodeBase;
 export type ImageOptions = NodeBase;
 export type IconOptions = NodeBase;
-export type ButtonOptions = NodeBase & { readonly onPress?: string };
+export type ButtonOptions = NodeBase & { readonly onPress?: string; readonly icon?: IconRef };
 export type IconButtonOptions = NodeBase & { readonly onPress?: string };
+export type SettingsPageOptions = NodeBase & {
+  readonly key: string;
+  readonly children: readonly UiNode[];
+  readonly icon?: IconRef;
+};
 export type TextFieldOptions = NodeBase & {
   readonly placeholder?: string;
   readonly onChange?: string;
+  readonly icon?: IconRef;
 };
-export type SwitchOptions = NodeBase & { readonly onChange?: string };
+export type SwitchOptions = NodeBase & {
+  readonly onChange?: string;
+  readonly text?: string;
+  readonly icon?: IconRef;
+};
 export type SliderOptions = NodeBase & {
   readonly min: number;
   readonly max: number;
   readonly onChange?: string;
+  readonly text?: string;
+  readonly icon?: IconRef;
 };
-export type SelectOptions = NodeBase & { readonly onChange?: string };
+export type SelectOptions = NodeBase & {
+  readonly onChange?: string;
+  readonly text?: string;
+  readonly icon?: IconRef;
+};
 export type CheckboxOptions = NodeBase & {
   readonly label?: string;
   readonly onChange?: string;
+  readonly icon?: IconRef;
 };
 export type AvatarOptions = NodeBase & {
   readonly name?: string;
@@ -495,6 +532,10 @@ export function button(label: string, options: ButtonOptions = {}): ButtonNode {
 
 export function iconButton(iconName: string, options: IconButtonOptions = {}): IconButtonNode {
   return { type: "iconButton", icon: iconName, ...options };
+}
+
+export function settingsPage(title: string, options: SettingsPageOptions): SettingsPageNode {
+  return { type: "settingsPage", text: title, ...options };
 }
 
 export function textField(value: string, options: TextFieldOptions = {}): TextFieldNode {

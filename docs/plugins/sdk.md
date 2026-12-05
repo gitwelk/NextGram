@@ -755,6 +755,7 @@ Supported rows in v1:
 - single-choice selector (opens a host bottom sheet);
 - integer slider with a minimum, maximum and default value;
 - button;
+- nested settings screen;
 - info text;
 - divider;
 - custom row via `AndroidHost` if the screen is opened as a full plugin screen, not in
@@ -763,6 +764,32 @@ Supported rows in v1:
 The host stores values in the plugin's `PluginPreferences`, keyed by the row key. A
 plugin can read the same key through `PluginStorage`. This keeps the settings API small
 and gives the host control over validation, theming and localization.
+
+Interactive rows accept an optional final `IconRef`. Use `IconRef.host("msg_palette")`
+for a built-in icon or `IconRef.asset("assets/icons/compact.png")` for a bitmap shipped
+in the plugin. A transparent PNG or WebP works well: the host sizes the icon to 24 dp
+and tints it to match the active theme.
+
+Use `screenRow` to open another declarative settings screen. It uses the same
+preferences as the parent, so keep the original preference keys when moving rows.
+
+```java
+return SettingsSpec.builder()
+    .screenRow("appearance", "Appearance", () -> new AbstractSettingsScreen() {
+        @Override
+        public CharSequence title() {
+            return "Appearance";
+        }
+
+        @Override
+        public SettingsSpec build(SettingsContext context) {
+            return SettingsSpec.builder()
+                .switchRow("compact", "Compact mode", false, IconRef.asset("assets/icons/compact.png"))
+                .build();
+        }
+    }, IconRef.host("msg_palette"))
+    .build();
+```
 
 Custom screens use the Android host:
 

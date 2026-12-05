@@ -61,6 +61,7 @@ const NODE_TYPES = new Set<string>([
   "icon",
   "button",
   "iconButton",
+  "settingsPage",
   "textField",
   "switch",
   "slider",
@@ -91,7 +92,7 @@ const CANVAS_OPS = new Set<string>([
   "clip",
 ]);
 
-const CONTAINER_TYPES = new Set<string>(["column", "row", "stack", "scroll", "card"]);
+const CONTAINER_TYPES = new Set<string>(["column", "row", "stack", "scroll", "card", "settingsPage"]);
 const STRING_FIELDS = new Set<string>([
   "key",
   "testId",
@@ -100,7 +101,7 @@ const STRING_FIELDS = new Set<string>([
   "src",
   "name",
   "onPress",
-  "icon",
+  "label",
   "placeholder",
   "onChange",
   "onGesture",
@@ -274,6 +275,30 @@ function walkNode(
 
   for (const field of STRING_FIELDS) {
     checkString(value[field], field, path, issues);
+  }
+  const icon = value["icon"];
+  if (type === "iconButton") {
+    checkString(icon, "icon", path, issues);
+  } else if (icon !== undefined) {
+    const ref = record(icon);
+    const field = ref?.["type"] === "host" ? "name" : ref?.["type"] === "asset" ? "path" : null;
+    if (field === null || typeof ref?.[field] !== "string" || ref[field].trim() === "") {
+      issues.push({ code: "E_UI_VALUE", message: "Invalid icon reference", path: `${path}.icon` });
+    } else {
+      checkString(ref[field], field, `${path}.icon`, issues);
+    }
+  }
+  if (type === "settingsPage") {
+    for (const field of ["key", "text"]) {
+      const label = value[field];
+      if (typeof label !== "string" || label.trim() === "") {
+        issues.push({ code: "E_UI_VALUE", message: `Settings page requires ${field}`, path });
+      }
+    }
+    if (!Array.isArray(value["children"])) {
+      issues.push({ code: "E_UI_CHILDREN", message: "Settings page requires a children array", path });
+      return;
+    }
   }
   isStyle(value["style"], `${path}.style`, issues);
   isA11y(value["a11y"], `${path}.a11y`, issues);

@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -232,9 +233,19 @@ public class TextSettingsCell extends FrameLayout {
     }
 
     public void setIcon(int resId) {
+        imageView.setImageResource(resId);
+        updateIcon(resId != 0, PorterDuff.Mode.MULTIPLY);
+    }
+
+    public void setIcon(Drawable drawable) {
+        imageView.setImageDrawable(drawable);
+        updateIcon(drawable != null, PorterDuff.Mode.SRC_IN);
+    }
+
+    private void updateIcon(boolean visible, PorterDuff.Mode tintMode) {
         MarginLayoutParams params = (MarginLayoutParams) textView.getLayoutParams();
         imageViewIsColorful = false;
-        if (resId == 0) {
+        if (!visible) {
             imageView.setVisibility(GONE);
             if (LocaleController.isRTL) {
                 params.rightMargin = AndroidUtilities.dp(this.padding);
@@ -242,8 +253,7 @@ public class TextSettingsCell extends FrameLayout {
                 params.leftMargin = AndroidUtilities.dp(this.padding);
             }
         } else {
-            imageView.setImageResource(resId);
-            ThemeBind.colorFilter(imageView, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+            ThemeBind.colorFilter(imageView, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, tintMode);
             imageView.setBackground(null);
             imageView.setVisibility(VISIBLE);
             if (LocaleController.isRTL) {

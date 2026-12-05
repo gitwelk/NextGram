@@ -8,6 +8,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,6 +82,14 @@ import dev.nextgram.plugin.v1.android.AndroidHost;
 import dev.nextgram.plugin.v1.android.OverlayAnchor;
 import dev.nextgram.plugin.v1.android.OverlayHandle;
 import dev.nextgram.plugin.v1.android.OverlaySpec;
+import dev.nextgram.plugin.v1.ui.LocalizedText;
+import dev.nextgram.plugin.v1.ui.SettingsContext;
+import dev.nextgram.plugin.v1.ui.SettingsEntry;
+import dev.nextgram.plugin.v1.ui.SettingsScreen;
+import dev.nextgram.plugin.v1.ui.SettingsSpec;
+import dev.nextgram.plugin.v1.ui.declarative.SelectOption;
+import dev.nextgram.plugin.v1.ui.declarative.UiNode;
+import dev.nextgram.plugin.v1.ui.declarative.UiTreeValidator;
 
 final class ScriptBridge {
 
@@ -495,75 +504,93 @@ final class ScriptBridge {
         String id = request.optString("id", "");
         String title = request.optString("title", id);
         context.contributions().addSettingsEntry(
-                dev.nextgram.plugin.v1.ui.SettingsEntry.builder(id)
-                        .title(dev.nextgram.plugin.v1.ui.LocalizedText.of(title))
-                        .screen(() -> new dev.nextgram.plugin.v1.ui.SettingsScreen() {
-                            @Override
-                            public CharSequence title() {
-                                return title;
-                            }
-
-                            @Override
-                            public dev.nextgram.plugin.v1.ui.SettingsSpec build(dev.nextgram.plugin.v1.ui.SettingsContext screenContext) {
-                                try {
-                                    return settingsSpec(id, adapter.renderSettings(id, "{\"key\":\"settings\"}"));
-                                } catch (Throwable error) {
-                                    if (error instanceof OutOfMemoryError) {
-                                        throw (OutOfMemoryError) error;
-                                    }
-                                    android.util.Log.w("ngp/" + descriptor.id(),
-                                            "Settings screen failed to render", error);
-                                    PluginRuntime runtime = PluginRuntime.peek();
-                                    if (runtime != null) {
-                                        runtime.onPluginFailure(descriptor.id(), "settings render", error);
-                                    }
-                                    return dev.nextgram.plugin.v1.ui.SettingsSpec.builder()
-                                            .infoRow("This screen is provided by " + descriptor.name())
-                                            .build();
-                                }
-                            }
-
-                            @Override
-                            public void onChanged(String key) {
-                                adapter.dispatchAction("settings", id, key, key, null);
-                            }
-                        })
+                SettingsEntry.builder(id)
+                        .title(LocalizedText.of(title))
+                        .screen(() -> settingsScreen(id, title, Collections.emptyList()))
                         .build());
         return null;
     }
 
-    private dev.nextgram.plugin.v1.ui.SettingsSpec settingsSpec(String entryId, String treeJson) throws Exception {
-        dev.nextgram.plugin.v1.ui.declarative.UiNode root =
-                ScriptUiTreeParser.parse(treeJson);
-        dev.nextgram.plugin.v1.ui.declarative.UiTreeValidator.Result validation =
-                dev.nextgram.plugin.v1.ui.declarative.UiTreeValidator.validate(root);
-        if (!validation.valid()) {
-            throw new PluginFormatException("E_INVALID_ARGUMENT", validation.error());
+    private SettingsScreen settingsScreen(String entryId, String title, List<String> path) {
+        return new SettingsScreen() {
+            @Override
+            public CharSequence title() {
+                return title;
+            }
+
+            @Override
+            public SettingsSpec build(SettingsContext screenContext) {
+                try {
+                    UiNode root = ScriptUiTreeParser.parse(adapter.renderSettings(entryId, "{\"key\":\"settings\"}"));
+                    UiTreeValidator.Result validation = UiTreeValidator.validate(root);
+                    if (!validation.valid()) {
+                        throw new PluginFormatException("E_INVALID_ARGUMENT", validation.error());
+                    }
+                    return settingsSpec(entryId, root, path);
+                } catch (Throwable error) {
+                    if (error instanceof OutOfMemoryError) {
+                        throw (OutOfMemoryError) error;
+                    }
+                    android.util.Log.w("ngp/" + descriptor.id(), "Settings screen failed to render", error);
+                    PluginRuntime runtime = PluginRuntime.peek();
+                    if (runtime != null) {
+                        runtime.onPluginFailure(descriptor.id(), "settings render", error);
+                    }
+                    return SettingsSpec.builder()
+                            .infoRow("This screen is provided by " + descriptor.name())
+                            .build();
+                }
+            }
+
+            @Override
+            public void onChanged(String key) {
+                adapter.dispatchAction("settings", entryId, key, key, null);
+            }
+        };
+    }
+
+    private SettingsSpec settingsSpec(String entryId, UiNode root, List<String> path) {
+        List<UiNode> rows = "settingsPage".equals(root.type()) || root.children().isEmpty()
+                ? Collections.singletonList(root) : root.children();
+        SettingsSpec.Builder builder = SettingsSpec.builder();
+        for (String key : path) {
+            UiNode page = findSettingsPage(rows, key);
+            if (page == null) {
+                return builder.build();
+            }
+            rows = page.children();
         }
-        dev.nextgram.plugin.v1.ui.SettingsSpec.Builder builder =
-                dev.nextgram.plugin.v1.ui.SettingsSpec.builder();
-        List<dev.nextgram.plugin.v1.ui.declarative.UiNode> rows = root.children().isEmpty()
-                ? java.util.Collections.singletonList(root)
-                : root.children();
-        for (dev.nextgram.plugin.v1.ui.declarative.UiNode node : rows) {
-            appendSettingsRow(builder, entryId, node);
+        for (UiNode node : rows) {
+            appendSettingsRow(builder, entryId, path, node);
         }
         return builder.build();
     }
 
-    private void appendSettingsRow(
-            dev.nextgram.plugin.v1.ui.SettingsSpec.Builder builder,
-            String entryId,
-            dev.nextgram.plugin.v1.ui.declarative.UiNode node
-    ) {
+    private UiNode findSettingsPage(List<UiNode> rows, String key) {
+        for (UiNode row : rows) {
+            if ("settingsPage".equals(row.type())) {
+                if (key.equals(row.key())) {
+                    return row;
+                }
+            } else {
+                UiNode page = findSettingsPage(row.children(), key);
+                if (page != null) {
+                    return page;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void appendSettingsRow(SettingsSpec.Builder builder, String entryId, List<String> path, UiNode node) {
         String key = node.key().isEmpty() ? node.type() : node.key();
         String title = node.text().isEmpty() ? node.placeholder() : node.text();
         switch (node.type()) {
             case "column":
             case "card":
             case "scroll":
-                for (dev.nextgram.plugin.v1.ui.declarative.UiNode child : node.children()) {
-                    appendSettingsRow(builder, entryId, child);
+                for (UiNode child : node.children()) {
+                    appendSettingsRow(builder, entryId, path, child);
                 }
                 return;
             case "text":
@@ -576,33 +603,38 @@ final class ScriptBridge {
                 return;
             case "switch":
             case "checkbox":
-                builder.switchRow(key, title, Boolean.TRUE.equals(node.booleanValue()));
+                builder.switchRow(key, title, Boolean.TRUE.equals(node.booleanValue()), node.icon());
                 return;
             case "textField":
-                builder.textRow(key, title, node.value());
+                builder.textRow(key, title, node.value(), node.icon());
                 return;
             case "slider":
                 int min = node.min() != null ? node.min().intValue() : 0;
                 int max = node.max() != null ? node.max().intValue() : 100;
                 int value = node.numericValue() != null ? node.numericValue().intValue() : min;
-                builder.sliderRow(key, title, min, Math.max(min, Math.min(max, value)), max);
+                builder.sliderRow(key, title, min, Math.max(min, Math.min(max, value)), max, node.icon());
                 return;
             case "select": {
                 List<String> options = new ArrayList<>();
-                for (dev.nextgram.plugin.v1.ui.declarative.SelectOption option : node.options()) {
+                for (SelectOption option : node.options()) {
                     options.add(option.label().isEmpty() ? option.value() : option.label());
                 }
-                builder.selectorRow(key, title, node.value(), options);
+                builder.selectorRow(key, title, node.value(), options, node.icon());
                 return;
             }
             case "button":
             case "iconButton":
                 builder.buttonRow(key, title, context -> adapter.dispatchAction(
-                        "settings", entryId, node.action().isEmpty() ? key : node.action(), key, null));
+                        "settings", entryId, node.action().isEmpty() ? key : node.action(), key, null), node.icon());
+                return;
+            case "settingsPage":
+                List<String> childPath = new ArrayList<>(path);
+                childPath.add(key);
+                builder.screenRow(key, title, () -> settingsScreen(entryId, title, childPath), node.icon());
                 return;
             default:
-                for (dev.nextgram.plugin.v1.ui.declarative.UiNode child : node.children()) {
-                    appendSettingsRow(builder, entryId, child);
+                for (UiNode child : node.children()) {
+                    appendSettingsRow(builder, entryId, path, child);
                 }
         }
     }

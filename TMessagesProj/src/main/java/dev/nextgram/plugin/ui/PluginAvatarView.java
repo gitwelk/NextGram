@@ -125,7 +125,7 @@ public class PluginAvatarView extends FrameLayout {
         setBackground(background);
     }
 
-    private static Bitmap decode(String path) {
+    static Bitmap decode(String path) {
         if (TextUtils.isEmpty(path)) {
             return null;
         }

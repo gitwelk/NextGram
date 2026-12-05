@@ -4812,6 +4812,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
+          {
             "name": "onPress",
             "kind": "property",
             "type": "string",
@@ -4834,7 +4840,7 @@ export const SDK_SCHEMA = {
       {
         "name": "ButtonOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly onPress?: string; }"
+        "type": "NodeBase & { readonly onPress?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "CanvasImageOp",
@@ -4988,6 +4994,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
+          {
             "name": "label",
             "kind": "property",
             "type": "string",
@@ -5016,7 +5028,7 @@ export const SDK_SCHEMA = {
       {
         "name": "CheckboxOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly label?: string; readonly onChange?: string; }"
+        "type": "NodeBase & { readonly label?: string; readonly onChange?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "CircleOp",
@@ -5841,6 +5853,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
+          {
             "name": "onChange",
             "kind": "property",
             "type": "string",
@@ -5851,6 +5869,12 @@ export const SDK_SCHEMA = {
             "kind": "property",
             "type": "readonly SelectOption[]",
             "optional": false
+          },
+          {
+            "name": "text",
+            "kind": "property",
+            "type": "string",
+            "optional": true
           },
           {
             "name": "type",
@@ -5887,12 +5911,59 @@ export const SDK_SCHEMA = {
       {
         "name": "SelectOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly onChange?: string; }"
+        "type": "NodeBase & { readonly onChange?: string; readonly text?: string; readonly icon?: IconRef; }"
+      },
+      {
+        "name": "SettingsPageNode",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "children",
+            "kind": "property",
+            "type": "readonly UiNode[]",
+            "optional": false
+          },
+          {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
+          {
+            "name": "key",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "text",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "type",
+            "kind": "property",
+            "type": "\"settingsPage\"",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "SettingsPageOptions",
+        "kind": "type",
+        "type": "NodeBase & { readonly key: string; readonly children: readonly UiNode[]; readonly icon?: IconRef; }"
       },
       {
         "name": "SliderNode",
         "kind": "interface",
         "members": [
+          {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
           {
             "name": "max",
             "kind": "property",
@@ -5907,6 +5978,12 @@ export const SDK_SCHEMA = {
           },
           {
             "name": "onChange",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "text",
             "kind": "property",
             "type": "string",
             "optional": true
@@ -5928,7 +6005,7 @@ export const SDK_SCHEMA = {
       {
         "name": "SliderOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly min: number; readonly max: number; readonly onChange?: string; }"
+        "type": "NodeBase & { readonly min: number; readonly max: number; readonly onChange?: string; readonly text?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "SpacerNode",
@@ -6132,7 +6209,19 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
+          {
             "name": "onChange",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "text",
             "kind": "property",
             "type": "string",
             "optional": true
@@ -6154,7 +6243,7 @@ export const SDK_SCHEMA = {
       {
         "name": "SwitchOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly onChange?: string; }"
+        "type": "NodeBase & { readonly onChange?: string; readonly text?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "TextAlignment",
@@ -6165,6 +6254,12 @@ export const SDK_SCHEMA = {
         "name": "TextFieldNode",
         "kind": "interface",
         "members": [
+          {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
           {
             "name": "onChange",
             "kind": "property",
@@ -6194,7 +6289,7 @@ export const SDK_SCHEMA = {
       {
         "name": "TextFieldOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly placeholder?: string; readonly onChange?: string; }"
+        "type": "NodeBase & { readonly placeholder?: string; readonly onChange?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "TextNode",
@@ -6293,7 +6388,7 @@ export const SDK_SCHEMA = {
       {
         "name": "UiNode",
         "kind": "type",
-        "type": "ColumnNode | RowNode | StackNode | ScrollNode | ListNode | GridNode | TextNode | RichTextNode | ImageNode | IconNode | ButtonNode | IconButtonNode | TextFieldNode | SwitchNode | SliderNode | SelectNode | CheckboxNode | SpacerNode | DividerNode | CardNode | AvatarNode | BadgeNode | ProgressNode | CanvasNode"
+        "type": "ColumnNode | RowNode | StackNode | ScrollNode | ListNode | GridNode | TextNode | RichTextNode | ImageNode | IconNode | ButtonNode | IconButtonNode | SettingsPageNode | TextFieldNode | SwitchNode | SliderNode | SelectNode | CheckboxNode | SpacerNode | DividerNode | CardNode | AvatarNode | BadgeNode | ProgressNode | CanvasNode"
       },
       {
         "name": "UiNodeType",
@@ -6454,6 +6549,11 @@ export const SDK_SCHEMA = {
         "name": "select",
         "kind": "function",
         "signature": "export declare function select(value: string, choices: readonly SelectOption[], options?: SelectOptions): SelectNode;"
+      },
+      {
+        "name": "settingsPage",
+        "kind": "function",
+        "signature": "export declare function settingsPage(title: string, options: SettingsPageOptions): SettingsPageNode;"
       },
       {
         "name": "slider",

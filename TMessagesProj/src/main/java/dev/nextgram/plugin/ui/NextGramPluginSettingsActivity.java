@@ -1,6 +1,7 @@
 package dev.nextgram.plugin.ui;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
@@ -20,8 +21,11 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginPreferences;
@@ -30,18 +34,26 @@ import dev.nextgram.plugin.v1.ui.SettingsContext;
 import dev.nextgram.plugin.v1.ui.SettingsEntry;
 import dev.nextgram.plugin.v1.ui.SettingsRow;
 import dev.nextgram.plugin.v1.ui.SettingsScreen;
+import dev.nextgram.plugin.v1.ui.SettingsScreenFactory;
 import dev.nextgram.plugin.v1.ui.SettingsSpec;
 
 public class NextGramPluginSettingsActivity extends UniversalFragment {
 
     private final String pluginId;
-    private final SettingsEntry entry;
+    private final CharSequence fallbackTitle;
+    private final SettingsScreenFactory screenFactory;
+    private final Map<SettingsRow, Drawable> icons = new HashMap<>();
     private SettingsScreen screen;
     private SettingsSpec spec;
 
     public NextGramPluginSettingsActivity(String pluginId, SettingsEntry entry) {
+        this(pluginId, entry.title().fallback(), entry.screenFactory());
+    }
+
+    private NextGramPluginSettingsActivity(String pluginId, CharSequence fallbackTitle, SettingsScreenFactory screenFactory) {
         this.pluginId = pluginId;
-        this.entry = entry;
+        this.fallbackTitle = fallbackTitle;
+        this.screenFactory = screenFactory;
     }
 
     @Override
@@ -55,6 +67,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        simpleActionBar.setTitle(getTitle());
         return fragmentView;
     }
 
@@ -76,7 +89,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                 return title;
             }
         }
-        return entry.title().fallback();
+        return fallbackTitle;
     }
 
     @Override
@@ -85,7 +98,9 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
         if (listView != null && listView.adapter != null) {
             screen = null;
             spec = null;
+            icons.clear();
             listView.adapter.update(false);
+            simpleActionBar.setTitle(getTitle());
         }
     }
 
@@ -98,7 +113,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
             return;
         }
         if (screen == null) {
-            screen = entry.screenFactory() != null ? entry.screenFactory().create() : null;
+            screen = screenFactory != null ? screenFactory.create() : null;
         }
         if (screen == null) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsNotLoaded)));
@@ -114,39 +129,33 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
         }
 
         PluginPreferences preferences = pluginContext.storage().global();
+        InstalledPlugin plugin = runtime.installedPlugin(pluginId);
         int index = 0;
         for (SettingsRow row : spec.rows()) {
-            int id = index + 1;
+            int id = ++index;
+            UItem item;
             switch (row.type()) {
                 case SECTION:
                     items.add(UItem.asHeader(row.title()));
-                    break;
+                    continue;
                 case SWITCH: {
                     boolean value = preferences.getBoolean(row.key(), row.defaultValue());
-                    UItem item = UItem.asSwitchNoIcon(id, row.title()).setChecked(value);
-                    item.object = row;
-                    items.add(item);
+                    item = UItem.asSwitchNoIcon(id, row.title()).setChecked(value);
                     break;
                 }
                 case TEXT: {
                     String value = preferences.getString(row.key(), row.defaultText());
-                    UItem item = UItem.asSettingsCell(id, row.title(), value);
-                    item.object = row;
-                    items.add(item);
+                    item = UItem.asSettingsCell(id, row.title(), value);
                     break;
                 }
                 case NUMBER: {
                     int value = preferences.getInt(row.key(), row.defaultNumber());
-                    UItem item = UItem.asSettingsCell(id, row.title(), String.valueOf(value));
-                    item.object = row;
-                    items.add(item);
+                    item = UItem.asSettingsCell(id, row.title(), String.valueOf(value));
                     break;
                 }
                 case SELECTOR: {
                     String value = preferences.getString(row.key(), row.defaultText());
-                    UItem item = UItem.asSettingsCell(id, row.title(), value);
-                    item.object = row;
-                    items.add(item);
+                    item = UItem.asSettingsCell(id, row.title(), value);
                     break;
                 }
                 case SLIDER: {
@@ -154,7 +163,7 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                     int max = Math.max(min, row.maxNumber());
                     int value = Math.max(min, Math.min(max,
                             preferences.getInt(row.key(), row.defaultNumber())));
-                    UItem item = UItem.asIntSlideView(0, min, value, max,
+                    item = UItem.asIntSlideView(0, min, value, max,
                             number -> number + "%",
                             number -> {
                                 preferences.put(row.key(), number);
@@ -163,23 +172,29 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                                 }
                             });
                     item.id = id;
-                    items.add(item);
                     break;
                 }
-                case BUTTON: {
-                    UItem item = UItem.asButton(id, row.title());
-                    item.object = row;
-                    items.add(item);
+                case BUTTON:
+                case SCREEN:
+                    item = UItem.asButton(id, row.title());
                     break;
-                }
                 case INFO:
                     items.add(UItem.asShadow(row.title()));
-                    break;
+                    continue;
                 case DIVIDER:
                 default:
-                    break;
+                    continue;
             }
-            index++;
+            if (row.type() != SettingsRow.Type.SLIDER) {
+                item.object = row;
+            }
+            if (row.icon() != null) {
+                if (!icons.containsKey(row)) {
+                    icons.put(row, PluginIcons.settingsIcon(getContext(), plugin, row.icon()));
+                }
+                item.drawable = icons.get(row);
+            }
+            items.add(item);
         }
     }
 
@@ -246,6 +261,9 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
                 }
                 break;
             }
+            case SCREEN:
+                presentFragment(new NextGramPluginSettingsActivity(pluginId, row.title(), row.screenFactory()));
+                break;
             default:
                 break;
         }
