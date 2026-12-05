@@ -130,6 +130,11 @@ and automation `DELETE_FOR_ALL` therefore fails with `E_CONFIRMATION_REQUIRED`.
 `ChatAdmin` actions are audited with action, account, dialog id, target id, message ids
 and result. Message text is never recorded.
 
+Telegram supports per-member restrictions only in supergroups. `muteMember`,
+`banMember`, `unmuteMember` and `unbanMember` called on a basic group upgrade it to a
+supergroup first, the same way the stock client does, and then apply the rights to the
+new chat.
+
 The TypeScript command helpers build on the same calls. `ChatAdmin.muteMember` takes
 `untilDate` in Unix seconds; the SDK duration parser returns milliseconds, so the
 caller converts with `Math.floor((Date.now() + durationMs) / 1000)`. A command handler

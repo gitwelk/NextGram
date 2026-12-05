@@ -565,22 +565,13 @@ public final class PluginChatAdminImpl implements ChatAdmin {
         try {
             MainThreadReads.read(() -> {
                 TLRPC.Chat chat = requireChat(account, dialogId);
-                if (!ChatObject.isChannel(chat)) {
-                    throw CapabilityValidation.error(
-                            CapabilityValidation.E_INVALID_ARGUMENT,
-                            "mute and ban are available only in supergroups");
-                }
                 requireRight(chat, ChatObject.canBlockUsers(chat) || chat.creator, "restrict members");
                 TLRPC.User user = requireUser(account, userId);
-                MessagesController.getInstance(account).setParticipantBannedRole(
-                        chat.id,
-                        user,
-                        chat,
-                        rights,
-                        true,
-                        null,
-                        () -> result.complete(null),
-                        rpcError -> result.completeExceptionally(telegramError(rpcError)));
+                if (ChatObject.isChannel(chat)) {
+                    applyBannedRights(account, chat, user, rights, result);
+                } else {
+                    upgradeAndApplyBannedRights(account, chat, user, rights, result);
+                }
                 return null;
             });
             record(action, account, dialogId, userId, null, "ok");
@@ -589,6 +580,53 @@ public final class PluginChatAdminImpl implements ChatAdmin {
             result.completeExceptionally(failure);
         }
         return result;
+    }
+
+    private static void upgradeAndApplyBannedRights(
+            int account,
+            TLRPC.Chat chat,
+            TLRPC.User user,
+            TLRPC.TL_chatBannedRights rights,
+            CompletableFuture<Void> result) {
+        MessagesController controller = MessagesController.getInstance(account);
+        if (chat.migrated_to != null) {
+            TLRPC.Chat migrated = controller.getChat(chat.migrated_to.channel_id);
+            if (migrated == null) {
+                result.completeExceptionally(CapabilityValidation.error(
+                        CapabilityValidation.E_TELEGRAM,
+                        "the supergroup of this chat is not loaded"));
+            } else {
+                applyBannedRights(account, migrated, user, rights, result);
+            }
+            return;
+        }
+        controller.convertToMegaGroup(null, chat.id, null, migratedChatId -> {
+            TLRPC.Chat migrated = migratedChatId != 0 ? controller.getChat(migratedChatId) : null;
+            if (migrated == null) {
+                result.completeExceptionally(CapabilityValidation.error(
+                        CapabilityValidation.E_TELEGRAM,
+                        "the chat could not be converted to a supergroup"));
+                return;
+            }
+            applyBannedRights(account, migrated, user, rights, result);
+        });
+    }
+
+    private static void applyBannedRights(
+            int account,
+            TLRPC.Chat chat,
+            TLRPC.User user,
+            TLRPC.TL_chatBannedRights rights,
+            CompletableFuture<Void> result) {
+        MessagesController.getInstance(account).setParticipantBannedRole(
+                chat.id,
+                user,
+                chat,
+                rights,
+                true,
+                null,
+                () -> result.complete(null),
+                rpcError -> result.completeExceptionally(telegramError(rpcError)));
     }
 
     private String guard(String action, int account, long dialogId) {
