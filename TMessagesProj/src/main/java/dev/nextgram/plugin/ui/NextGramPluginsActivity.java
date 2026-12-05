@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -25,15 +26,20 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginManifest;
+import dev.nextgram.plugin.host.PluginPermissionMode;
 import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.PluginScreenRuntime;
+import dev.nextgram.plugin.host.VerifiedPackage;
 import dev.nextgram.plugin.repository.RepositoryEntry;
-import dev.nextgram.plugin.v1.android.ScreenKey;
 import dev.nextgram.plugin.repository.RepositoryException;
+import dev.nextgram.plugin.v1.android.ScreenKey;
 
 public class NextGramPluginsActivity extends UniversalFragment {
 
@@ -42,6 +48,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private static final int ID_REPOSITORY = 5;
     private static final int ID_CHECK_UPDATES = 6;
     private static final int ID_AUTO_UPDATE = 7;
+    private static final int ID_DOWNLOAD_ALL = 8;
     private static final int ID_APPEARANCE_RESET = 10;
     private static final int ID_SCREEN_BASE = 20;
     private static final int ID_GLOBAL_EXTERNAL = 30;
@@ -61,7 +68,11 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private final List<RepositoryEntry> updateTargets = new ArrayList<>();
     private View headerRow;
     private PluginUpdates updatesManager;
-    private boolean downloadingUpdate;
+    private PluginUpdatesProgressCell progressCell;
+    private long progressDownloaded;
+    private long progressTotal;
+    private boolean downloadingUpdates;
+    private boolean autoUpdating;
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -101,9 +112,21 @@ public class NextGramPluginsActivity extends UniversalFragment {
             headerRow = buildHeader(getContext());
             listView.adapter.update(false);
         }
-        if (updatesManager != null) {
-            updatesManager.maybeAutoCheck(this::refreshUpdater);
+        if (updatesManager != null
+                && !updatesManager.isChecking()
+                && updatesManager.isAutoCheckEnabled()
+                && updatesManager.isCheckDue()) {
+            updatesManager.check(false, this::onAutoUpdatesReady);
         }
+    }
+
+    private void onUpdatesReady() {
+        refreshUpdater();
+    }
+
+    private void onAutoUpdatesReady() {
+        refreshUpdater();
+        maybeAutoUpdate();
     }
 
     private View buildHeader(Context context) {
@@ -143,24 +166,22 @@ public class NextGramPluginsActivity extends UniversalFragment {
 
     private void fillUpdates(ArrayList<UItem> items) {
         updateTargets.clear();
+        boolean checking = updatesManager.isChecking();
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsUpdates)));
-        items.add(UItem.asButton(
+        UItem checkItem = UItem.asButton(
                 ID_CHECK_UPDATES,
                 R.drawable.msg_retry,
-                LocaleController.getString(R.string.NextGramPluginCheckUpdates)
-        ));
+                LocaleController.getString(checking
+                        ? R.string.NextGramPluginCheckingUpdates
+                        : R.string.NextGramPluginCheckUpdates)
+        );
+        checkItem.setEnabled(!checking);
+        items.add(checkItem);
         items.add(UItem.asSwitchNoIcon(
                 ID_AUTO_UPDATE,
                 LocaleController.getString(R.string.NextGramPluginAutoUpdates)
         ).setChecked(updatesManager.isAutoCheckEnabled()));
 
-        if (updatesManager.isChecking()) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginCheckingUpdates)));
-            return;
-        }
-        if (downloadingUpdate) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryDownloading)));
-        }
         RepositoryException error = updatesManager.error();
         if (error != null) {
             items.add(UItem.asShadow(updateErrorMessage(error)));
@@ -169,21 +190,48 @@ public class NextGramPluginsActivity extends UniversalFragment {
         }
 
         List<PluginUpdates.AvailableUpdate> updates = updatesManager.updates();
+        long pendingBytes = 0;
+        int pendingCount = 0;
         for (int i = 0; i < updates.size(); i++) {
             PluginUpdates.AvailableUpdate update = updates.get(i);
             updateTargets.add(update.entry());
+            File downloaded = updatesManager.downloadedFile(update.entry());
+            if (downloaded == null) {
+                pendingCount++;
+                pendingBytes += Math.max(0, update.entry().latest().size());
+            }
             items.add(UItem.asButton(
                     ID_UPDATE_BASE + i,
-                    R.drawable.msg_download,
+                    downloaded != null ? R.drawable.msg_check_s : R.drawable.msg_download,
                     update.name(),
                     LocaleController.formatString(
-                            R.string.NextGramPluginUpdateRow,
+                            downloaded != null
+                                    ? R.string.NextGramPluginUpdateRowDownloaded
+                                    : R.string.NextGramPluginUpdateRow,
                             update.installedVersion(),
                             update.availableVersion()
                     )
             ));
         }
-        if (updates.isEmpty() && error == null && updatesManager.index() != null) {
+
+        if (pendingCount > 0 && !downloadingUpdates && !autoUpdating) {
+            items.add(UItem.asButton(
+                    ID_DOWNLOAD_ALL,
+                    R.drawable.msg_download,
+                    LocaleController.formatString(
+                            R.string.NextGramPluginUpdatesDownloadAll,
+                            PluginFormat.size(pendingBytes)
+                    )
+            ));
+        }
+        if (downloadingUpdates || autoUpdating) {
+            progressCell = new PluginUpdatesProgressCell(getContext());
+            progressCell.setProgress(progressDownloaded, progressTotal);
+            items.add(UItem.asCustom(progressCell, LayoutHelper.WRAP_CONTENT));
+        } else if (!updates.isEmpty() && pendingCount == 0) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginUpdatesDownloadedInfo)));
+        }
+        if (updates.isEmpty() && error == null && !checking && updatesManager.index() != null) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginNoUpdates)));
         }
     }
@@ -468,10 +516,14 @@ public class NextGramPluginsActivity extends UniversalFragment {
             checkUpdates();
             return;
         }
+        if (item.id == ID_DOWNLOAD_ALL) {
+            startDownloadAll();
+            return;
+        }
         if (item.id == ID_AUTO_UPDATE) {
             updatesManager.setAutoCheckEnabled(!item.checked);
             if (!item.checked) {
-                updatesManager.check(false, this::refreshUpdater);
+                updatesManager.check(false, this::onAutoUpdatesReady);
             }
             listView.adapter.update(true);
             return;
@@ -509,7 +561,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         if (updatesManager == null) {
             return;
         }
-        updatesManager.check(true, this::refreshUpdater);
+        updatesManager.check(true, this::onUpdatesReady);
         listView.adapter.update(true);
     }
 
@@ -521,13 +573,21 @@ public class NextGramPluginsActivity extends UniversalFragment {
     }
 
     private void startUpdate(RepositoryEntry entry) {
-        if (updatesManager == null || downloadingUpdate) {
+        if (updatesManager == null || downloadingUpdates || autoUpdating) {
             return;
         }
-        downloadingUpdate = true;
+        File downloaded = updatesManager.downloadedFile(entry);
+        if (downloaded != null) {
+            presentFragment(new NextGramPluginInstallActivity(downloaded));
+            return;
+        }
+        downloadingUpdates = true;
+        progressDownloaded = 0;
+        progressTotal = Math.max(0, entry.latest().size());
         listView.adapter.update(false);
-        updatesManager.download(entry, (file, error) -> {
-            downloadingUpdate = false;
+        updatesManager.download(entry, this::updateProgress, (file, error) -> {
+            downloadingUpdates = false;
+            progressCell = null;
             if (getContext() == null) {
                 if (file != null) {
                     file.delete();
@@ -541,6 +601,135 @@ public class NextGramPluginsActivity extends UniversalFragment {
             }
             presentFragment(new NextGramPluginInstallActivity(file));
         });
+    }
+
+    private void startDownloadAll() {
+        if (updatesManager == null || downloadingUpdates || autoUpdating) {
+            return;
+        }
+        List<RepositoryEntry> entries = new ArrayList<>();
+        long total = 0;
+        for (RepositoryEntry entry : updateTargets) {
+            if (updatesManager.downloadedFile(entry) != null) {
+                continue;
+            }
+            entries.add(entry);
+            total += Math.max(0, entry.latest().size());
+        }
+        if (entries.isEmpty()) {
+            refreshUpdater();
+            return;
+        }
+        downloadingUpdates = true;
+        progressDownloaded = 0;
+        progressTotal = total;
+        listView.adapter.update(false);
+        updatesManager.downloadAll(entries, this::updateProgress, (files, error) -> {
+            downloadingUpdates = false;
+            progressCell = null;
+            if (getContext() == null) {
+                for (File file : files) {
+                    file.delete();
+                }
+                return;
+            }
+            if (error != null) {
+                Toast.makeText(getContext(), error.getMessage(), Toast.LENGTH_LONG).show();
+            }
+            refreshUpdater();
+        });
+    }
+
+    private void updateProgress(long downloaded, long total) {
+        progressDownloaded = downloaded;
+        progressTotal = total;
+        if (progressCell != null) {
+            progressCell.setProgress(downloaded, total);
+        }
+    }
+
+    private void maybeAutoUpdate() {
+        if (updatesManager == null
+                || downloadingUpdates
+                || autoUpdating
+                || getContext() == null
+                || listView == null
+                || listView.adapter == null) {
+            return;
+        }
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null) {
+            return;
+        }
+        PluginPermissionMode mode = runtime.permissionMode();
+        if (mode == PluginPermissionMode.ASK) {
+            return;
+        }
+        List<PluginUpdates.AvailableUpdate> updates = updatesManager.updates();
+        if (updates.isEmpty()) {
+            return;
+        }
+        List<RepositoryEntry> pending = new ArrayList<>();
+        long total = 0;
+        for (PluginUpdates.AvailableUpdate update : updates) {
+            if (updatesManager.downloadedFile(update.entry()) != null) {
+                continue;
+            }
+            pending.add(update.entry());
+            total += Math.max(0, update.entry().latest().size());
+        }
+        if (pending.isEmpty()) {
+            installEligibleUpdates(mode, updates);
+            return;
+        }
+        autoUpdating = true;
+        progressDownloaded = 0;
+        progressTotal = total;
+        listView.adapter.update(false);
+        updatesManager.downloadAll(pending, this::updateProgress, (files, ignoredError) -> {
+            autoUpdating = false;
+            progressCell = null;
+            installEligibleUpdates(mode, updates);
+        });
+    }
+
+    private void installEligibleUpdates(
+            PluginPermissionMode mode,
+            List<PluginUpdates.AvailableUpdate> updates
+    ) {
+        new Thread(() -> {
+            PluginRuntime runtime = PluginRuntime.peek();
+            if (runtime != null) {
+                for (PluginUpdates.AvailableUpdate update : updates) {
+                    File file = updatesManager.downloadedFile(update.entry());
+                    if (file == null) {
+                        continue;
+                    }
+                    try {
+                        VerifiedPackage verified = runtime.preview(file);
+                        PluginManifest manifest = verified.manifest();
+                        InstalledPlugin existing = runtime.registry().get(manifest.id());
+                        Set<String> grants = new LinkedHashSet<>();
+                        if (existing != null) {
+                            grants.addAll(existing.granted());
+                        }
+                        if (!mode.allowsAutomaticInstall(manifest.permissions(), grants)) {
+                            continue;
+                        }
+                        for (String permission : manifest.permissions()) {
+                            if (mode.autoGrants(permission)) {
+                                grants.add(permission);
+                            }
+                        }
+                        runtime.install(verified, grants, "auto-update");
+                        file.delete();
+                    } catch (Exception error) {
+                        Log.w("ngp-auto-update", "Automatic update failed for " + update.entry().id(), error);
+                    }
+                }
+            }
+            AndroidUtilities.runOnUIThread(this::refreshUpdater);
+        }, "ngp-auto-update").start();
     }
 
     @Override

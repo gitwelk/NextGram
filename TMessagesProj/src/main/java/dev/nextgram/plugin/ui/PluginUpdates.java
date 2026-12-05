@@ -55,6 +55,11 @@ public final class PluginUpdates {
         return prefs.getBoolean(KEY_AUTO_CHECK, false);
     }
 
+    public boolean isCheckDue() {
+        long last = prefs.getLong(KEY_LAST_CHECK, 0);
+        return System.currentTimeMillis() - last >= CHECK_INTERVAL_MS;
+    }
+
     public void setAutoCheckEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_AUTO_CHECK, enabled).apply();
     }
@@ -120,29 +125,90 @@ public final class PluginUpdates {
     }
 
     public void download(RepositoryEntry entry, DownloadCallback callback) {
-        RepositoryRelease release = entry.latest();
+        download(entry, null, callback);
+    }
+
+    public void download(RepositoryEntry entry, ProgressListener listener, DownloadCallback callback) {
+        downloadEntries(Collections.singletonList(entry), listener, (files, error) -> {
+            File file = files.isEmpty() ? null : files.get(0);
+            callback.onResult(file, error);
+        });
+    }
+
+    public void downloadAll(
+            List<RepositoryEntry> entries,
+            ProgressListener listener,
+            DownloadAllCallback callback
+    ) {
+        downloadEntries(new ArrayList<>(entries), listener, callback);
+    }
+
+    public File downloadedFile(RepositoryEntry entry) {
+        File target = downloadTarget(entry);
+        return target.exists() ? target : null;
+    }
+
+    private void downloadEntries(
+            List<RepositoryEntry> entries,
+            ProgressListener listener,
+            DownloadAllCallback callback
+    ) {
+        if (entries.isEmpty()) {
+            mainHandler.post(() -> callback.onResult(Collections.emptyList(), null));
+            return;
+        }
         new Thread(() -> {
-            File file = null;
+            List<File> files = new ArrayList<>();
             Exception failure = null;
-            try {
-                File directory = new File(appContext.getCacheDir(), "nextgram-repository");
-                File target = new File(
-                        directory,
-                        "nextgram-repository-" + entry.id() + "-" + release.versionCode() + ".ngp"
-                );
-                file = new RepositoryArtifactDownloader().download(
-                        release.downloadUrl(),
-                        target,
-                        release.size(),
-                        release.sha256()
-                );
-            } catch (Exception error) {
-                failure = error;
+            long total = 0;
+            for (RepositoryEntry entry : entries) {
+                total += Math.max(0, entry.latest().size());
             }
-            File result = file;
-            Exception resultFailure = failure;
-            mainHandler.post(() -> callback.onResult(result, resultFailure));
+            final long totalBytes = total;
+            long completed = 0;
+            int[] lastPercent = { -1 };
+            for (RepositoryEntry entry : entries) {
+                RepositoryRelease release = entry.latest();
+                long itemSize = Math.max(0, release.size());
+                final long base = completed;
+                try {
+                    File file = new RepositoryArtifactDownloader().download(
+                            release.downloadUrl(),
+                            downloadTarget(entry),
+                            release.size(),
+                            release.sha256(),
+                            (downloaded, itemTotal) -> {
+                                if (listener == null || totalBytes <= 0) {
+                                    return;
+                                }
+                                final long absolute = base + Math.max(0, Math.min(downloaded, itemSize));
+                                final int percent = (int) Math.min(100, absolute * 100 / totalBytes);
+                                if (percent == lastPercent[0]) {
+                                    return;
+                                }
+                                lastPercent[0] = percent;
+                                mainHandler.post(() -> listener.onProgress(absolute, totalBytes));
+                            }
+                    );
+                    files.add(file);
+                    completed += itemSize;
+                } catch (Exception error) {
+                    failure = error;
+                    break;
+                }
+            }
+            final List<File> resultFiles = files;
+            final Exception resultFailure = failure;
+            mainHandler.post(() -> callback.onResult(resultFiles, resultFailure));
         }, "ngp-update-download").start();
+    }
+
+    private File downloadTarget(RepositoryEntry entry) {
+        File directory = new File(appContext.getCacheDir(), "nextgram-repository");
+        return new File(
+                directory,
+                "nextgram-repository-" + entry.id() + "-" + entry.latest().versionCode() + ".ngp"
+        );
     }
 
     public List<AvailableUpdate> updates() {
@@ -213,6 +279,14 @@ public final class PluginUpdates {
 
     public interface DownloadCallback {
         void onResult(File file, Exception error);
+    }
+
+    public interface DownloadAllCallback {
+        void onResult(List<File> files, Exception error);
+    }
+
+    public interface ProgressListener {
+        void onProgress(long downloaded, long total);
     }
 
     public static final class AvailableUpdate {

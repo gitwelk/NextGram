@@ -56,6 +56,7 @@ public final class PluginRuntime {
     private static final String KEY_RESOURCES = "resources_enabled";
     private static final String KEY_AUTOMATION = "automation_enabled";
     private static final String KEY_INTERNAL_ACCESS = "internal_access_enabled";
+    private static final String KEY_PERMISSION_MODE = "permission_mode";
     private static final String KEY_AUTOMATION_PREFIX = "automation_plugin_";
     private static final String KEY_BOOT_IN_PROGRESS = "boot_in_progress";
     private static final String KEY_BOOT_FAILURES = "boot_failures";
@@ -1093,6 +1094,16 @@ public final class PluginRuntime {
 
     public void setInternalAccessEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_INTERNAL_ACCESS, enabled).apply();
+    }
+
+    public PluginPermissionMode permissionMode() {
+        return PluginPermissionMode.fromStored(prefs.getString(KEY_PERMISSION_MODE, null));
+    }
+
+    public void setPermissionMode(PluginPermissionMode mode) {
+        prefs.edit()
+                .putString(KEY_PERMISSION_MODE, (mode != null ? mode : PluginPermissionMode.AUTO).name())
+                .apply();
     }
 
     public boolean isPluginAutomationEnabled(String pluginId) {

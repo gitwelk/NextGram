@@ -10890,6 +10890,13 @@
     <string name="NextGramPluginsEmpty">No plugins installed yet</string>
     <string name="NextGramPluginsEmptyInfo">Send a .ngp file in a chat or install one from your device. Plugins add new settings and actions to NextGram.</string>
     <string name="NextGramPluginsSecurity">Security</string>
+    <string name="NextGramPluginPermissionMode">Plugin permission mode</string>
+    <string name="NextGramPluginPermissionModeAuto">Auto</string>
+    <string name="NextGramPluginPermissionModeAsk">Ask</string>
+    <string name="NextGramPluginPermissionModeTurbo">Turbo</string>
+    <string name="NextGramPluginPermissionModeAutoInfo">Low and medium risk permissions are granted automatically. High risk permissions need explicit confirmation, and critical ones block automatic installation.</string>
+    <string name="NextGramPluginPermissionModeAskInfo">No permissions are granted automatically. You grant every permission yourself and install every plugin manually.</string>
+    <string name="NextGramPluginPermissionModeTurboInfo">Permissions up to high risk are granted automatically. Critical permissions still need explicit confirmation. Plugins can install and update on their own.</string>
     <string name="NextGramPluginsSecurityExternalOn">External plugins on</string>
     <string name="NextGramPluginsSecurityExternalOff">External plugins off</string>
     <string name="NextGramPluginsSecurityScreensOn">screen replacement on</string>
@@ -11207,6 +11214,10 @@
     <string name="NextGramPluginAutoUpdates">Check for updates daily</string>
     <string name="NextGramPluginNoUpdates">No updates available.</string>
     <string name="NextGramPluginUpdateRow">%1$s → %2$s</string>
+    <string name="NextGramPluginUpdateRowDownloaded">%1$s → %2$s · downloaded</string>
+    <string name="NextGramPluginUpdatesDownloadAll">Download all (%1$s)</string>
+    <string name="NextGramPluginUpdatesDownloading">Downloading updates… %1$s / %2$s</string>
+    <string name="NextGramPluginUpdatesDownloadedInfo">Updates downloaded. Tap an update to install it.</string>
     <string name="NextGramPluginUpdateTo">Update to %1$s</string>
     <string name="NextGramPluginUpdateChangelog">Changelog</string>
     <string name="NextGramPluginUpdatePermissions">Permission changes</string>

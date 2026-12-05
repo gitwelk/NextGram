@@ -29,9 +29,9 @@ import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginConsentPolicy;
 import dev.nextgram.plugin.host.PluginManifest;
 import dev.nextgram.plugin.host.PluginPermissionDiff;
+import dev.nextgram.plugin.host.PluginPermissionMode;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.VerifiedPackage;
-import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginKind;
 
 public class NextGramPluginInstallActivity extends UniversalFragment {
@@ -137,12 +137,11 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
 
     private void applyDefaultGrants(PluginManifest manifest) {
         grants.clear();
+        PluginPermissionMode mode = permissionMode();
         for (String permission : manifest.permissions()) {
-            if (existing != null) {
-                if (existing.granted().contains(permission)) {
-                    grants.add(permission);
-                }
-            } else if (Permissions.isDefaultGranted(permission)) {
+            if (existing != null && existing.granted().contains(permission)) {
+                grants.add(permission);
+            } else if (mode.autoGrants(permission)) {
                 grants.add(permission);
             }
         }
@@ -158,11 +157,17 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
                 : Collections.emptySet();
         criticalRequired = PluginConsentPolicy.sortedForDisplay(PluginConsentPolicy.explicitConfirmationRequired(
                 verified.manifest().permissions(),
-                alreadyGranted
+                alreadyGranted,
+                permissionMode()
         ));
         if (criticalRequired.isEmpty()) {
             criticalConfirmed = false;
         }
+    }
+
+    private PluginPermissionMode permissionMode() {
+        PluginRuntime runtime = PluginRuntime.peek();
+        return runtime != null ? runtime.permissionMode() : PluginPermissionMode.AUTO;
     }
 
     private boolean criticalGateSatisfied() {
@@ -326,7 +331,7 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             cell.set(permission, grants.contains(permission), false, (view, checked) -> {
                 if (checked) {
                     grants.add(permission);
-                    if (PluginConsentPolicy.requiresExplicitConfirmation(permission)) {
+                    if (PluginConsentPolicy.requiresExplicitConfirmation(permission, permissionMode())) {
                         criticalConfirmed = false;
                     }
                 } else {

@@ -284,6 +284,13 @@
     <string name="NextGramPluginsEmpty">Плагинов пока нет</string>
     <string name="NextGramPluginsEmptyInfo">Отправьте файл .ngp в чат или установите его с устройства. Плагины добавляют в NextGram новые настройки и действия.</string>
     <string name="NextGramPluginsSecurity">Безопасность</string>
+    <string name="NextGramPluginPermissionMode">Режим работы с плагинами</string>
+    <string name="NextGramPluginPermissionModeAuto">Auto</string>
+    <string name="NextGramPluginPermissionModeAsk">Ask</string>
+    <string name="NextGramPluginPermissionModeTurbo">Turbo</string>
+    <string name="NextGramPluginPermissionModeAutoInfo">Разрешения с низким и средним риском выдаются автоматически. Для разрешений с высоким риском нужно явное подтверждение, а критичные разрешения блокируют автоматическую установку.</string>
+    <string name="NextGramPluginPermissionModeAskInfo">Разрешения не выдаются автоматически. Вы выдаёте каждое разрешение сами и устанавливаете каждый плагин вручную.</string>
+    <string name="NextGramPluginPermissionModeTurboInfo">Разрешения вплоть до высокого риска выдаются автоматически. Критичные разрешения всё равно требуют явного подтверждения. Плагины могут устанавливаться и обновляться сами.</string>
     <string name="NextGramPluginsSecurityExternalOn">Внешние плагины включены</string>
     <string name="NextGramPluginsSecurityExternalOff">Внешние плагины выключены</string>
     <string name="NextGramPluginsSecurityScreensOn">замена экранов разрешена</string>
@@ -601,6 +608,10 @@
     <string name="NextGramPluginAutoUpdates">Проверять раз в день</string>
     <string name="NextGramPluginNoUpdates">Обновлений нет.</string>
     <string name="NextGramPluginUpdateRow">%1$s → %2$s</string>
+    <string name="NextGramPluginUpdateRowDownloaded">%1$s → %2$s · загружено</string>
+    <string name="NextGramPluginUpdatesDownloadAll">Скачать все (%1$s)</string>
+    <string name="NextGramPluginUpdatesDownloading">Загрузка обновлений… %1$s из %2$s</string>
+    <string name="NextGramPluginUpdatesDownloadedInfo">Обновления загружены. Нажмите на обновление, чтобы установить его.</string>
     <string name="NextGramPluginUpdateTo">Обновить до %1$s</string>
     <string name="NextGramPluginUpdateChangelog">Изменения</string>
     <string name="NextGramPluginUpdatePermissions">Изменения разрешений</string>

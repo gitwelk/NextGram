@@ -2,7 +2,6 @@ package dev.nextgram.plugin.host;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -10,42 +9,33 @@ import dev.nextgram.plugin.v1.Permissions;
 
 public final class PluginConsentPolicy {
 
-    private static final Set<String> EXPLICIT_CONFIRMATION;
-
-    static {
-        Set<String> permissions = new LinkedHashSet<>();
-        permissions.add(Permissions.UI_SCREENS);
-        permissions.add(Permissions.UI_OVERLAY);
-        EXPLICIT_CONFIRMATION = Collections.unmodifiableSet(permissions);
-    }
-
     private PluginConsentPolicy() {
     }
 
-    public static boolean requiresExplicitConfirmation(String permission) {
-        if (permission == null) {
-            return false;
-        }
-        return Permissions.risk(permission) == Permissions.Risk.CRITICAL
-                || EXPLICIT_CONFIRMATION.contains(permission);
+    public static boolean requiresExplicitConfirmation(String permission, PluginPermissionMode mode) {
+        return permission != null && mode.requiresExplicitConfirmation(permission);
     }
 
-    public static List<String> explicitConfirmationRequired(List<String> requested, Set<String> alreadyGranted) {
+    public static List<String> explicitConfirmationRequired(
+            List<String> requested,
+            Set<String> alreadyGranted,
+            PluginPermissionMode mode
+    ) {
         Set<String> granted = alreadyGranted != null ? alreadyGranted : Collections.emptySet();
         List<String> required = new ArrayList<>();
         for (String permission : requested) {
-            if (requiresExplicitConfirmation(permission) && !granted.contains(permission)) {
+            if (requiresExplicitConfirmation(permission, mode) && !granted.contains(permission)) {
                 required.add(permission);
             }
         }
         return required;
     }
 
-    public static List<String> newlyAddedCritical(PluginPermissionDiff diff) {
+    public static List<String> newlyAddedCritical(PluginPermissionDiff diff, PluginPermissionMode mode) {
         if (diff == null) {
             return Collections.emptyList();
         }
-        return explicitConfirmationRequired(diff.added(), Collections.emptySet());
+        return explicitConfirmationRequired(diff.added(), Collections.emptySet(), mode);
     }
 
     public static List<String> sortedForDisplay(List<String> permissions) {

@@ -22,6 +22,7 @@ import org.telegram.ui.Components.UniversalFragment;
 
 import java.util.ArrayList;
 
+import dev.nextgram.plugin.host.PluginPermissionMode;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.PluginScreenRuntime;
 
@@ -34,6 +35,9 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
     private static final int ID_SCREEN_OVERRIDES = 5;
     private static final int ID_DEVELOPER = 6;
     private static final int ID_REPOSITORY_URL = 7;
+    private static final int ID_MODE_AUTO = 8;
+    private static final int ID_MODE_ASK = 9;
+    private static final int ID_MODE_TURBO = 10;
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -80,6 +84,22 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
             return;
         }
 
+        PluginPermissionMode mode = runtime.permissionMode();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginPermissionMode)));
+        items.add(UItem.asRadio(
+                ID_MODE_AUTO,
+                LocaleController.getString(R.string.NextGramPluginPermissionModeAuto)
+        ).setChecked(mode == PluginPermissionMode.AUTO));
+        items.add(UItem.asRadio(
+                ID_MODE_ASK,
+                LocaleController.getString(R.string.NextGramPluginPermissionModeAsk)
+        ).setChecked(mode == PluginPermissionMode.ASK));
+        items.add(UItem.asRadio(
+                ID_MODE_TURBO,
+                LocaleController.getString(R.string.NextGramPluginPermissionModeTurbo)
+        ).setChecked(mode == PluginPermissionMode.TURBO));
+        items.add(UItem.asShadow(permissionModeDescription(mode)));
+
         items.add(UItem.asSwitchNoIcon(
                 ID_EXTERNAL,
                 LocaleController.getString(R.string.NextGramPluginsExternalCode)
@@ -121,10 +141,29 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
         items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsTrust)));
     }
 
+    private static String permissionModeDescription(PluginPermissionMode mode) {
+        if (mode == PluginPermissionMode.ASK) {
+            return LocaleController.getString(R.string.NextGramPluginPermissionModeAskInfo);
+        }
+        if (mode == PluginPermissionMode.TURBO) {
+            return LocaleController.getString(R.string.NextGramPluginPermissionModeTurboInfo);
+        }
+        return LocaleController.getString(R.string.NextGramPluginPermissionModeAutoInfo);
+    }
+
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         PluginRuntime runtime = PluginRuntime.peek();
         if (runtime == null) {
+            return;
+        }
+        if (item.id == ID_MODE_AUTO || item.id == ID_MODE_ASK || item.id == ID_MODE_TURBO) {
+            runtime.setPermissionMode(item.id == ID_MODE_ASK
+                    ? PluginPermissionMode.ASK
+                    : item.id == ID_MODE_TURBO
+                    ? PluginPermissionMode.TURBO
+                    : PluginPermissionMode.AUTO);
+            listView.adapter.update(true);
             return;
         }
         if (item.id == ID_DEVELOPER) {

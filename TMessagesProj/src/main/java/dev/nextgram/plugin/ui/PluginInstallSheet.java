@@ -53,9 +53,9 @@ import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginConsentPolicy;
 import dev.nextgram.plugin.host.PluginManifest;
 import dev.nextgram.plugin.host.PluginPermissionDiff;
+import dev.nextgram.plugin.host.PluginPermissionMode;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.VerifiedPackage;
-import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginKind;
 
 public final class PluginInstallSheet {
@@ -146,7 +146,8 @@ public final class PluginInstallSheet {
             return;
         }
         PluginManifest manifest = verified.manifest();
-        if (needsReview(manifest)) {
+        PluginPermissionMode mode = runtime.permissionMode();
+        if (needsReview(manifest, mode)) {
             handOff();
             return;
         }
@@ -155,7 +156,7 @@ public final class PluginInstallSheet {
             grants.addAll(existing.granted());
         }
         for (String permission : manifest.permissions()) {
-            if (Permissions.isDefaultGranted(permission)) {
+            if (mode.autoGrants(permission)) {
                 grants.add(permission);
             }
         }
@@ -192,10 +193,11 @@ public final class PluginInstallSheet {
         }, "ngp-sheet-install").start();
     }
 
-    private boolean needsReview(PluginManifest manifest) {
+    private boolean needsReview(PluginManifest manifest, PluginPermissionMode mode) {
         if (existing != null
                 && !PluginConsentPolicy.newlyAddedCritical(
-                        PluginPermissionDiff.between(existing, manifest)
+                        PluginPermissionDiff.between(existing, manifest),
+                        mode
                 ).isEmpty()) {
             return true;
         }
@@ -203,7 +205,7 @@ public final class PluginInstallSheet {
             if (existing != null && existing.granted().contains(permission)) {
                 continue;
             }
-            if (!Permissions.isDefaultGranted(permission)) {
+            if (!mode.autoGrants(permission)) {
                 return true;
             }
         }
