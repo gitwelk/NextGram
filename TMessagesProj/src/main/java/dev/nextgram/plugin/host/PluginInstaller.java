@@ -21,25 +21,40 @@ public final class PluginInstaller {
     private final File dataRoot;
     private final PluginRegistry registry;
     private final NgpVerifier verifier;
+    private final int sdkInt;
 
     public PluginInstaller(File pluginsRoot, File dataRoot, PluginRegistry registry) {
         this(pluginsRoot, dataRoot, registry, new NgpVerifier());
     }
 
     public PluginInstaller(File pluginsRoot, File dataRoot, PluginRegistry registry, NgpVerifier verifier) {
+        this(pluginsRoot, dataRoot, registry, verifier, android.os.Build.VERSION.SDK_INT);
+    }
+
+    public PluginInstaller(
+            File pluginsRoot,
+            File dataRoot,
+            PluginRegistry registry,
+            NgpVerifier verifier,
+            int sdkInt
+    ) {
         this.pluginsRoot = pluginsRoot;
         this.dataRoot = dataRoot;
         this.registry = registry;
         this.verifier = verifier;
+        this.sdkInt = sdkInt;
     }
 
     public VerifiedPackage preview(File file, NgpVerifier.VerifyOptions options) throws PluginFormatException, IOException {
-        return verifier.verify(file, options);
+        VerifiedPackage verified = verifier.verify(file, options);
+        PluginSdkGate.check(sdkInt, verified.manifest().kind());
+        return verified;
     }
 
     public InstalledPlugin install(VerifiedPackage verified, InstallRequest request)
             throws PluginFormatException, IOException {
         PluginManifest manifest = verified.manifest();
+        PluginSdkGate.check(sdkInt, manifest.kind());
         if (verified.unsigned() && !request.developerMode()) {
             throw new PluginFormatException("E_UNSIGNED", "Unsigned packages are disabled outside developer mode");
         }
@@ -123,6 +138,7 @@ public final class PluginInstaller {
             plugin.size = verified.size();
             plugin.crashCount = 0;
             plugin.lastError = null;
+            plugin.lastFailureKind = null;
             plugin.permissions = new LinkedHashSet<>(manifest.permissions());
             plugin.granted = grants;
             plugin.conflicts = new ArrayList<>(manifest.conflicts());
@@ -188,7 +204,9 @@ public final class PluginInstaller {
             if (!request.developerMode()) {
                 throw new PluginFormatException("E_DOWNGRADE", "The same versionCode is already installed");
             }
-            if (existing.sha256() != null && !existing.sha256().equals(verified.sha256())) {
+            if (existing.sha256() != null
+                    && !existing.sha256().equals(verified.sha256())
+                    && !"dev-inbox".equals(request.source())) {
                 throw new PluginFormatException("E_DOWNGRADE", "Different content under the same versionCode");
             }
         }
@@ -319,6 +337,7 @@ public final class PluginInstaller {
         if (enabled) {
             plugin.crashCount = 0;
             plugin.lastError = null;
+            plugin.lastFailureKind = null;
         }
         registry.put(plugin);
         registry.save();
@@ -345,13 +364,14 @@ public final class PluginInstaller {
         return plugin;
     }
 
-    public void recordCrash(String pluginId, String message) throws IOException {
+    public void recordCrash(String pluginId, String message, PluginFailure.Kind kind) throws IOException {
         InstalledPlugin plugin = registry.get(pluginId);
         if (plugin == null) {
             return;
         }
         plugin.crashCount++;
         plugin.lastError = message;
+        plugin.lastFailureKind = kind != null ? kind.name().toLowerCase(java.util.Locale.ROOT) : null;
         registry.put(plugin);
         try {
             registry.save();

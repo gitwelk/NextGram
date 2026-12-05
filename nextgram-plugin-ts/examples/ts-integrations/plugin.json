@@ -1,0 +1,29 @@
+{
+  "format": "ngp",
+  "formatVersion": 1,
+  "id": "dev.nextgram.example.integrations",
+  "name": "Integrations demo",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "kind": "ts",
+  "api": 1,
+  "platforms": ["android"],
+  "description": "Sandbox files, clipboard, location, contacts and a WebSocket echo.",
+  "author": {
+    "name": "NextGram examples"
+  },
+  "license": "Apache-2.0",
+  "icon": "assets/icon.png",
+  "permissions": [
+    "ui.settings",
+    "files.read",
+    "files.write",
+    "clipboard.read",
+    "clipboard.write",
+    "location",
+    "contacts.read",
+    "network"
+  ],
+  "script": "script/main.js",
+  "minHost": ">=13.4.3"
+}

@@ -30,10 +30,14 @@ my-plugin/
     fonts/
     sounds/
   i18n/
-    en.json
+    default.json
     ru.json
   README.md
 ```
+
+`i18n/default.json` is the fallback flat string map. A file named after the current
+BCP-47 locale (or its language) overrides keys. Declarative text values use `@key`;
+`@@` escapes a literal `@`.
 
 `@nextgram/plugin` provides the types and runtime helpers. `@nextgram/cli` bundles,
 validates, packs and signs the package.
@@ -81,10 +85,15 @@ Render, action, event and lifecycle callbacks have a 1 s budget; interceptors ha
 50 ms. Declarative screen and slot trees are acquired on a host worker thread, so a
 `create()` callback may call `chats` or `messages` without blocking the UI thread. The
 host shows a loading container and swaps in the rendered view when the tree is ready.
+Settings screens are not offloaded: the settings API returns `SettingsSpec`
+synchronously, so a settings `build()` that performs blocking host reads can stall the
+UI thread.
 
 Ordinary callback, factory and interceptor exceptions count toward a three-failure
-budget. A plugin is disabled after three recorded crashes; a failed `onLoad` also counts
-as a crash.
+budget and disable the plugin on the third recorded failure. A fatal failure disables the
+plugin immediately on its first occurrence: a failed or rejected `onLoad`, a QuickJS stack
+or memory violation, a sandbox violation, or a `native.call` timeout. The audit log records
+whether the failure was fatal or ordinary.
 
 ## 5. Sandbox
 

@@ -52,6 +52,7 @@ export interface MessageSnapshot {
   readonly caption: string | null;
   readonly entities: readonly MessageEntity[];
   readonly secret: boolean;
+  readonly replyToMessageId?: number;
 }
 
 export interface DialogSnapshot {
@@ -86,6 +87,7 @@ export interface SendTextRequest {
   readonly text: string;
   readonly entities?: readonly MessageEntity[];
   readonly replyToMessageId?: number;
+  readonly topicId?: number;
   readonly silent?: boolean;
   readonly scheduleDate?: number;
   readonly origin: Origin;
@@ -98,6 +100,7 @@ export interface SendMediaRequest {
   readonly source: MediaSource;
   readonly caption?: string;
   readonly replyToMessageId?: number;
+  readonly topicId?: number;
   readonly silent?: boolean;
   readonly scheduleDate?: number;
   readonly origin: Origin;
@@ -137,7 +140,12 @@ export interface ReactionRequest {
 
 export type MediaSource =
   | { readonly type: "asset"; readonly path: string }
-  | { readonly type: "file"; readonly contentUri: string }
+  | {
+      readonly type: "file";
+      readonly contentUri: string;
+      readonly mimeType?: string;
+      readonly fileName?: string;
+    }
   | {
       readonly type: "bytes";
       readonly base64: string;
@@ -192,8 +200,8 @@ export const mediaSource = {
   asset(path: string): MediaSource {
     return { type: "asset", path };
   },
-  file(contentUri: string): MediaSource {
-    return { type: "file", contentUri };
+  file(contentUri: string, mimeType?: string, fileName?: string): MediaSource {
+    return { type: "file", contentUri, mimeType, fileName };
   },
   bytes(bytes: Uint8Array, mimeType: string, fileName: string): MediaSource {
     return {

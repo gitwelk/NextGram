@@ -77,6 +77,28 @@ Canvas display lists use `save`, `restore`, `translate`, `rotate`, `scale`, `alp
 `validateUiTree` enforces 10,000 nodes, depth 64, 10,000 characters per string,
 10,000 canvas ops and the 2 MB/4 MB serialized limits.
 
+## Localization
+
+Ship `i18n/default.json` plus optional `i18n/<locale>.json` files as flat string maps.
+Prefix a declarative text value with `@` to look up a key; `@@` escapes a literal `@`.
+A missing key falls back to the default map and then to the key text. The host
+re-renders screens, slots and overlays when the locale or layout direction changes, so
+keys are resolved at tree-build time rather than baked into the bundle.
+
+## Developer tools
+
+`@nextgram/plugin/testing` provides a Node-only fake host for screens, commands, events
+and storage. `@nextgram/plugin/trace` reads the developer-mode bridge trace. The SDK
+contract and schema checks are reproducible offline:
+
+```sh
+pnpm contract:check
+pnpm schema:check
+```
+
+See [docs/plugins/developer-tools.md](../docs/plugins/developer-tools.md) for the full
+API, privacy rules and examples.
+
 ## CLI
 
 ```sh
@@ -84,9 +106,7 @@ nextgram-plugin build [root]
 nextgram-plugin pack  [root] --key key.pem --cert cert.pem
 nextgram-plugin verify package.ngp
 nextgram-plugin dev   [root] --push
-```
-
-`build`:
+````build`:
 
 - validates `plugin.json`;
 - runs `tsc --noEmit` when a compiler is available;
@@ -139,7 +159,7 @@ caret, tilde, comparators and whitespace-separated ranges. `*` and `||` are reje
 packages/plugin      @nextgram/plugin SDK
 packages/cli         @nextgram/cli
 templates/           typescript, java and hybrid starters
-examples/            ts-screen, ts-admin, ts-automation, ts-resources, ts-slot, hybrid-internal
+examples/            ts-screen, ts-admin, ts-admin-commands, ts-automation, ts-resources, ts-slot, hybrid-internal
 contracts/           generated sdk-contract.json
 scripts/             contract generator
 ```

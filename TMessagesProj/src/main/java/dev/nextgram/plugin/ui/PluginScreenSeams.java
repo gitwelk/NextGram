@@ -1,12 +1,15 @@
 package dev.nextgram.plugin.ui;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -19,7 +22,6 @@ import org.telegram.ui.ProfileActivity2;
 import org.telegram.ui.SettingsActivity;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.ActionBar.SimpleActionBar;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,10 +32,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import dev.nextgram.plugin.host.PluginOverlayRuntime;
 import dev.nextgram.plugin.host.PluginScreenHostFragment;
 import dev.nextgram.plugin.host.PluginScreenOverlay;
 import dev.nextgram.plugin.host.PluginScreenPolicy;
 import dev.nextgram.plugin.host.PluginScreenRegistry;
+import dev.nextgram.plugin.host.PluginOverlayRuntime;
 import dev.nextgram.plugin.host.PluginScreenRuntime;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.PluginSlotHost;
@@ -62,6 +66,7 @@ public final class PluginScreenSeams {
         private final Map<ChatActivity, ChatMount> chatMounts = new WeakHashMap<>();
         private final Set<PluginScreenHostFragment> hostScreens =
                 Collections.newSetFromMap(new WeakHashMap<>());
+        private final PluginLocaleChange localeChange = new PluginLocaleChange();
         private boolean syncingProviders;
         private boolean providersDirty;
     }
@@ -148,6 +153,7 @@ public final class PluginScreenSeams {
     }
 
     public static void onResume(BaseFragment fragment) {
+        PluginOverlayRuntime.onFragmentResumed(fragment);
         if (!attachedAny) {
             return;
         }
@@ -236,6 +242,38 @@ public final class PluginScreenSeams {
                 fragment.onThemeChanged();
             }
         });
+    }
+
+    public static void onLocaleChanged() {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
+        String tag = PluginI18n.localeTag(context);
+        int direction = context.getResources().getConfiguration().getLayoutDirection();
+        if (!state().localeChange.changed(tag, direction)) {
+            return;
+        }
+        postToMain(PluginScreenSeams::rerenderForLocale);
+    }
+
+    private static void rerenderForLocale() {
+        PluginScreenRuntime runtime = PluginScreenRuntime.peek();
+        PluginOverlayRuntime.onThemeChanged();
+        for (Attachment attachment : new ArrayList<>(state().attachments.values())) {
+            if (attachment.overlay != null) {
+                attachment.overlay.destroy();
+                attachment.overlay = null;
+                if (runtime != null) {
+                    syncOverlay(attachment, runtime, true);
+                }
+            } else {
+                refreshSlots(attachment);
+            }
+        }
+        for (PluginScreenHostFragment fragment : hostScreenSnapshot()) {
+            fragment.onLocaleChanged();
+        }
     }
 
     public static void onProvidersChanged() {
@@ -344,12 +382,14 @@ public final class PluginScreenSeams {
             attachSlot(attachment, SlotKey.CHAT_LIST_HEADER, attachment.root,
                     PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
             attachSlot(attachment, SlotKey.CHAT_LIST_FOOTER, attachment.root,
-                    PluginSlotHost.Placement.bottom(footerOffset(attachment.fragment)));
+                    PluginSlotHost.Placement.bottom(
+                            footerOffset(attachment.fragment, attachment.root)));
         } else if (ScreenKey.SETTINGS.equals(attachment.key)) {
             attachSlot(attachment, SlotKey.SETTINGS_HEADER, attachment.root,
                     PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
             attachSlot(attachment, SlotKey.SETTINGS_FOOTER, attachment.root,
-                    PluginSlotHost.Placement.bottom(footerOffset(attachment.fragment)));
+                    PluginSlotHost.Placement.bottom(
+                            footerOffset(attachment.fragment, attachment.root)));
         } else if (ScreenKey.PROFILE.equals(attachment.key)) {
             attachSlot(attachment, SlotKey.PROFILE_HEADER, attachment.root,
                     PluginSlotHost.Placement.top(headerOffset(attachment.fragment)));
@@ -532,13 +572,14 @@ public final class PluginScreenSeams {
                         preview);
     }
 
-    private static int footerOffset(BaseFragment fragment) {
+    private static int footerOffset(BaseFragment fragment, View root) {
         boolean mainTabs = (fragment instanceof DialogsActivity
                 && ((DialogsActivity) fragment).hasMainTabs)
                 || (fragment instanceof SettingsActivity
                 && ((SettingsActivity) fragment).hasMainTabs);
         return mainTabs
                 ? AndroidUtilities.dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS)
+                        + navigationBarInset(root)
                 : 0;
     }
 
@@ -553,10 +594,37 @@ public final class PluginScreenSeams {
         if (height <= 0) {
             height = ActionBar.getCurrentActionBarHeight();
         }
-        boolean occupyStatusBar = header instanceof SimpleActionBar
-                ? ((SimpleActionBar) header).getOccupyStatusBar()
-                : header instanceof ActionBar && ((ActionBar) header).getOccupyStatusBar();
-        return occupyStatusBar ? height + AndroidUtilities.statusBarHeight : height;
+        int statusBar = statusBarInset(header);
+        int statusBarThreshold = ActionBar.getCurrentActionBarHeight() + statusBar / 2;
+        return height >= statusBarThreshold ? height : height + statusBar;
+    }
+
+    private static int statusBarInset(View view) {
+        WindowInsets insets = view.getRootWindowInsets();
+        int inset = insets != null ? insets.getSystemWindowInsetTop() : 0;
+        if (inset > 0) {
+            return inset;
+        }
+        int resourceId = view.getResources().getIdentifier(
+                "status_bar_height", "dimen", "android");
+        if (resourceId > 0) {
+            return view.getResources().getDimensionPixelSize(resourceId);
+        }
+        return AndroidUtilities.statusBarHeight;
+    }
+
+    private static int navigationBarInset(View view) {
+        WindowInsets insets = view.getRootWindowInsets();
+        int inset = insets != null ? insets.getSystemWindowInsetBottom() : 0;
+        if (inset > 0) {
+            return inset;
+        }
+        int resourceId = view.getResources().getIdentifier(
+                "navigation_bar_height", "dimen", "android");
+        if (resourceId > 0) {
+            return view.getResources().getDimensionPixelSize(resourceId);
+        }
+        return AndroidUtilities.navigationBarHeight;
     }
 
     private static ScreenKey keyFor(BaseFragment fragment) {

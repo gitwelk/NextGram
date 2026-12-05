@@ -15,6 +15,7 @@ import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginPermissions;
 import dev.nextgram.plugin.ui.PluginScreenSeams;
 import dev.nextgram.plugin.v1.android.AndroidHost;
+import dev.nextgram.plugin.v1.android.OverlayHost;
 import dev.nextgram.plugin.v1.android.PluginScreen;
 import dev.nextgram.plugin.v1.android.Screens;
 
@@ -26,6 +27,7 @@ public final class AndroidHostImpl implements AndroidHost {
     private final String pluginId;
     private final PluginPermissions permissions;
     private final Screens screens;
+    private final OverlayHost overlays;
 
     public AndroidHostImpl(
             PluginRuntime runtime,
@@ -36,11 +38,17 @@ public final class AndroidHostImpl implements AndroidHost {
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.pluginId = Objects.requireNonNull(pluginContext, "pluginContext").info().id();
         this.screens = new PluginScreensImpl(runtime, pluginContext, permissions);
+        this.overlays = new PluginOverlaysImpl(pluginContext, permissions);
     }
 
     @Override
     public Screens screens() {
         return screens;
+    }
+
+    @Override
+    public OverlayHost overlay() {
+        return overlays;
     }
 
     @Override

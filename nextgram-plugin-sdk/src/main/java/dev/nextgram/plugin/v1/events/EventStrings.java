@@ -1,0 +1,24 @@
+package dev.nextgram.plugin.v1.events;
+
+final class EventStrings {
+
+    private EventStrings() {
+    }
+
+    static String bounded(String value, int limit) {
+        if (value == null) {
+            return "";
+        }
+        if (value.length() <= limit) {
+            return value;
+        }
+        return value.substring(0, limit);
+    }
+
+    static String boundedNullable(String value, int limit) {
+        if (value == null) {
+            return null;
+        }
+        return bounded(value, limit);
+    }
+}

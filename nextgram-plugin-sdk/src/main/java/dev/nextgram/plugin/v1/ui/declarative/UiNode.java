@@ -22,6 +22,14 @@ public final class UiNode {
     private final String placeholder;
     private final String action;
     private final String onLongPress;
+    private final String onSwipe;
+    private final String onDoubleTap;
+    private final String onTouch;
+    private final NodeAnimation enter;
+    private final NodeAnimation animate;
+    private final PressFeedback press;
+    private final HapticEffect haptic;
+    private final HapticEffect longPressHaptic;
     private final Double numericValue;
     private final Double min;
     private final Double max;
@@ -47,6 +55,14 @@ public final class UiNode {
         this.placeholder = builder.placeholder != null ? builder.placeholder : "";
         this.action = builder.action != null ? builder.action : "";
         this.onLongPress = builder.onLongPress != null ? builder.onLongPress : "";
+        this.onSwipe = builder.onSwipe != null ? builder.onSwipe : "";
+        this.onDoubleTap = builder.onDoubleTap != null ? builder.onDoubleTap : "";
+        this.onTouch = builder.onTouch != null ? builder.onTouch : "";
+        this.enter = builder.enter;
+        this.animate = builder.animate;
+        this.press = builder.press;
+        this.haptic = builder.haptic;
+        this.longPressHaptic = builder.longPressHaptic;
         this.numericValue = builder.numericValue;
         this.min = builder.min;
         this.max = builder.max;
@@ -248,6 +264,38 @@ public final class UiNode {
         return onLongPress;
     }
 
+    public String onSwipe() {
+        return onSwipe;
+    }
+
+    public String onDoubleTap() {
+        return onDoubleTap;
+    }
+
+    public String onTouch() {
+        return onTouch;
+    }
+
+    public NodeAnimation enter() {
+        return enter;
+    }
+
+    public NodeAnimation animate() {
+        return animate;
+    }
+
+    public PressFeedback press() {
+        return press;
+    }
+
+    public HapticEffect haptic() {
+        return haptic;
+    }
+
+    public HapticEffect longPressHaptic() {
+        return longPressHaptic;
+    }
+
     public Double numericValue() {
         return numericValue;
     }
@@ -301,6 +349,14 @@ public final class UiNode {
         private String placeholder;
         private String action;
         private String onLongPress;
+        private String onSwipe;
+        private String onDoubleTap;
+        private String onTouch;
+        private NodeAnimation enter;
+        private NodeAnimation animate;
+        private PressFeedback press;
+        private HapticEffect haptic;
+        private HapticEffect longPressHaptic;
         private Double numericValue;
         private Double min;
         private Double max;
@@ -414,6 +470,46 @@ public final class UiNode {
 
         public Builder onLongPress(String onLongPress) {
             this.onLongPress = onLongPress;
+            return this;
+        }
+
+        public Builder onSwipe(String onSwipe) {
+            this.onSwipe = onSwipe;
+            return this;
+        }
+
+        public Builder onDoubleTap(String onDoubleTap) {
+            this.onDoubleTap = onDoubleTap;
+            return this;
+        }
+
+        public Builder onTouch(String onTouch) {
+            this.onTouch = onTouch;
+            return this;
+        }
+
+        public Builder enter(NodeAnimation enter) {
+            this.enter = enter;
+            return this;
+        }
+
+        public Builder animate(NodeAnimation animate) {
+            this.animate = animate;
+            return this;
+        }
+
+        public Builder press(PressFeedback press) {
+            this.press = press;
+            return this;
+        }
+
+        public Builder haptic(HapticEffect haptic) {
+            this.haptic = haptic;
+            return this;
+        }
+
+        public Builder longPressHaptic(HapticEffect longPressHaptic) {
+            this.longPressHaptic = longPressHaptic;
             return this;
         }
 

@@ -1,0 +1,16 @@
+{
+  "name": "nextgram-example-ts-admin-commands",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nextgram-plugin build",
+    "pack": "nextgram-plugin pack --unsigned"
+  },
+  "dependencies": {
+    "@nextgram/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@nextgram/cli": "workspace:*"
+  }
+}

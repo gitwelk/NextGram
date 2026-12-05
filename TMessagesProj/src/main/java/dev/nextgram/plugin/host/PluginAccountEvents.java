@@ -1,5 +1,7 @@
 package dev.nextgram.plugin.host;
 
+import java.util.List;
+
 public final class PluginAccountEvents {
 
     private static final AccountActivationGate gate = new AccountActivationGate();
@@ -31,5 +33,9 @@ public final class PluginAccountEvents {
         for (int account : gate.activeAccounts()) {
             runtime.onAccountEvent(account, true);
         }
+    }
+
+    static List<Integer> activeAccounts() {
+        return gate.activeAccounts();
     }
 }

@@ -30,7 +30,7 @@ public final class PluginGuard {
         }
     }
 
-    private static void report(String pluginId, String operation, Throwable error) {
+    public static void report(String pluginId, String operation, Throwable error) {
         Log.e("ngp/" + pluginId, "Plugin failure during " + operation, error);
         PluginRuntime runtime = PluginRuntime.peek();
         if (runtime != null) {

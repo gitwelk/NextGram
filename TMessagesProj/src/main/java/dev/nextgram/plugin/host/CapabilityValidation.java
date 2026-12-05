@@ -27,6 +27,7 @@ public final class CapabilityValidation {
     public static final int MESSAGE_IDS_MAX = 100;
     public static final int USER_IDS_MAX = 200;
     public static final int MEMBERS_MAX = 200;
+    public static final int ENTITIES_MAX = 100;
 
     private static final long SECRET_DIALOG_MASK = 0x4000000000000000L;
     private static final long FOLDER_DIALOG_MASK = 0x2000000000000000L;
@@ -106,6 +107,9 @@ public final class CapabilityValidation {
     public static String entitiesError(String text, List<MessageEntity> entities) {
         if (entities == null || entities.isEmpty()) {
             return null;
+        }
+        if (entities.size() > ENTITIES_MAX) {
+            return E_INVALID_ARGUMENT + ": no more than " + ENTITIES_MAX + " entities are allowed";
         }
         int textLength = text != null ? text.length() : 0;
         MessageEntity[] sorted = entities.toArray(new MessageEntity[0]);
@@ -224,6 +228,13 @@ public final class CapabilityValidation {
             return 0;
         }
         return (int) Math.min(Integer.MAX_VALUE, scheduleDate);
+    }
+
+    public static String topicIdError(int topicId) {
+        if (topicId < 0) {
+            return E_INVALID_ARGUMENT + ": topic id must not be negative";
+        }
+        return null;
     }
 
     public static boolean requiresAutomation(Origin origin) {

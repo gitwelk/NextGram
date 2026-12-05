@@ -446,6 +446,10 @@
         "contacts.read",
         "media.read",
         "media.write",
+        "media.playback",
+        "media.record",
+        "media.camera",
+        "media.tts",
         "notifications.read",
         "notifications.manage",
         "accounts.list",
@@ -455,6 +459,8 @@
         "clipboard.read",
         "clipboard.write",
         "location",
+        "files.read",
+        "files.write",
         "background"
       ]
     }

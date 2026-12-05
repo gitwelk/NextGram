@@ -33,6 +33,10 @@ public interface PluginContext {
 
     Notifications notifications();
 
+    Files files();
+
+    Integrations integrations();
+
     Contributions contributions();
 
     Events events();

@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -94,6 +96,45 @@ public class ResourceStateMachineTest {
         assertFalse(result.success());
         assertEquals(ResourceStateMachine.ERROR_STALE_SEQUENCE, result.errorCode());
         assertFalse(machine.isActive("a"));
+    }
+
+    @Test
+    public void changeSinkReceivesApplyAndResetProviders() {
+        ResourceStateMachine machine = machine();
+        List<String> providers = new ArrayList<>();
+        List<Set<ResourceKind>> kinds = new ArrayList<>();
+        machine.setChangeSink((provider, changedKinds) -> {
+            providers.add(provider);
+            kinds.add(changedKinds);
+        });
+
+        machine.apply("a", AppResources.builder().fontScale(1.2f).string("app.name", "A").build(), 100);
+        machine.reset("a");
+
+        assertEquals(List.of("a", "a"), providers);
+        assertTrue(kinds.get(0).contains(ResourceKind.FONT));
+        assertTrue(kinds.get(0).contains(ResourceKind.STRINGS));
+        assertTrue(kinds.get(1).contains(ResourceKind.FONT));
+    }
+
+    @Test
+    public void resetAllEmitsOneEventPerProvider() {
+        ResourceStateMachine machine = machine();
+        machine.apply("a", AppResources.builder().fontScale(1.2f).build(), 100);
+        machine.apply("b", AppResources.builder().string("app.name", "B").build(), 200);
+        List<String> providers = new ArrayList<>();
+        List<Set<ResourceKind>> kinds = new ArrayList<>();
+        machine.setChangeSink((provider, changedKinds) -> {
+            providers.add(provider);
+            assertFalse(machine.isActive());
+            kinds.add(changedKinds);
+        });
+
+        machine.resetAll();
+
+        assertEquals(List.of("b", "a"), providers);
+        assertTrue(kinds.get(0).contains(ResourceKind.STRINGS));
+        assertTrue(kinds.get(1).contains(ResourceKind.FONT));
     }
 
     @Test

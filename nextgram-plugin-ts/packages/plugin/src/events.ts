@@ -119,6 +119,16 @@ export interface UserStatusEvent {
   readonly online: boolean;
 }
 
+export interface MessageActionEvent {
+  readonly account: number;
+  readonly dialogId: number;
+  readonly messageId: number;
+  readonly pluginId: string;
+  readonly actionId: string;
+  readonly data: string;
+  readonly timestamp: number;
+}
+
 export interface NextGramEventMap {
   readonly message_received: MessageReceivedEvent;
   readonly message_sent: MessageSentEvent;
@@ -138,6 +148,7 @@ export interface NextGramEventMap {
   readonly notification: NotificationEvent;
   readonly typing: TypingEvent;
   readonly user_status: UserStatusEvent;
+  readonly message_action: MessageActionEvent;
 }
 
 export type NextGramEventType = keyof NextGramEventMap;

@@ -82,7 +82,7 @@ The kernel is always present and is not a plugin. It owns:
 - Dependency resolution and load order.
 - Permission grants and host API guards.
 - Contribution registries (settings, menus, toolbar, decorators).
-- Appearance runtime and screen/slot overlay registries.
+- Appearance runtime, screen/slot overlay registries and the floating overlay runtime.
 - Event bus and interceptor chains.
 - Service registry.
 - Plugin storage, logging and scheduling.
@@ -170,8 +170,8 @@ The startup budget for all external `onLoad` calls is 1.5 seconds on a mid-range
 device. Java cannot preempt a running method, so this is a measured target, not a hard
 interrupt:
 
-- a plugin whose `onLoad` exceeds 500 ms is disabled after it returns and reported as
-  slow;
+- each load time is recorded in `loadTimeMs` and shown in the plugin manager; a slow
+  `onLoad` is logged, not treated as a crash, and does not disable the plugin;
 - if the total exceeds 1.5 s, the kernel stops loading further external plugins and
   continues with the ones already loaded;
 - the current plugin still finishes its call, so a pathological plugin can delay
@@ -223,7 +223,9 @@ cannot dispatch a default method inherited from the host class loader on API 23.
 
 Rules:
 
-- `onLoad`, `onStart`, `onStop` and `onUnload` run on the main thread.
+- `onLoad` and `onUnload` run on the main thread. Java `onStart`/`onStop` also run on
+  the main thread; script `onStart`/`onStop` and other void lifecycle callbacks are
+  queued to the plugin's script thread so they cannot block the UI.
 - Callbacks must not block. A callback that runs longer than 100 ms is logged. A
   plugin that repeatedly blocks the main thread is disabled.
 - `onLoad` may be called before any account exists. Do not assume an account.
@@ -331,10 +333,13 @@ the package format since v1.
 - The context has no Android, Java, filesystem or network bindings. It sees only the
   `nextgram` bridge and standard ECMAScript built-ins.
 - The bridge exposes JSON-serializable values and asynchronous host calls.
-- Limits: 32 MB heap per plugin, 2 s per background callback, 50 ms per UI callback,
-  bounded call queue. The host interrupts and disables a plugin that exceeds limits.
+- Limits: 32 MB heap per plugin, a 1.5 s whole-startup budget with deferred loading, a
+  1 s deadline per script callback (a script `onLoad` over budget is fatal), 50 ms per
+  interceptor, and a bounded call queue. Ordinary callback failures count toward the
+  three-strike disable; slow screen creation over 100 ms is logged only.
 - Script plugins can contribute declarative settings, message actions, chat toolbar
-  actions and event listeners. They cannot create arbitrary views.
+  actions, slots, overlays and event listeners. They cannot create arbitrary Android
+  views.
 - The manifest and signature rules are identical to code plugins. `kind: "script"`
   selects `script/main.js`.
 
@@ -396,6 +401,35 @@ The screen contract is a host-owned overlay, not a plugin fragment:
   appearance and screen state.
 - The stock screen keeps running under the overlay. The trade-off buys navigation,
   lifecycle and upstream stability; detaching stock children is a future optimization.
+
+### 9.3 Floating overlay runtime
+
+Free floating layers use a separate registry and attach point:
+
+- `OverlayHost.show` requires `ui.overlay`, validates the `OverlaySpec`, and adds an
+  entry to `PluginOverlayRegistry`. The registry enforces three overlays per plugin and
+  twelve process-wide.
+- `PluginOverlayRuntime` owns one `PluginOverlayHost` child of `LaunchActivity.frameLayout`.
+  The container is transparent, not clickable and the last child, so the fragment tree
+  below stays interactive outside overlay bounds.
+- Each `PluginOverlayView` is sized exactly to its spec, wraps a declarative tree from
+  `DeclarativeOverlayAdapter`, and handles tap, long press and drag after the system
+  touch slop. `PluginOverlayGeometry` owns anchor and clamp math and is JVM-tested.
+- `PluginOverlayPositions` stores the dragged top-left corner per plugin and overlay id
+  in dp. Layout and rotation re-clamp it against status bar, navigation bar and cutout
+  insets.
+- `LaunchActivity.onResume`, `onPause`, `onDestroy`, `onConfigurationChanged` and the
+  navigation delegate hooks drive attach, hide, reattach, re-render and teardown.
+- `PluginRuntime.unload` removes every overlay of the plugin; `onPermissionRevoked`
+  removes entries without `ui.overlay`. Safe mode, disable and crash disable all pass
+  through unload.
+- `PluginOverlayHost` applies `PluginScreenPolicy` to the current fragment on every
+  refresh and hides the layer on locked, login, payment, call, preview and secret-chat
+  surfaces. No screen or chat context is created for an overlay.
+- Script plugins route `ctx.overlays` through `overlays.show/hide/update` bridge
+  methods, render with `__ngp_render("overlay", ...)`, and receive actions through
+  `__ngp_overlay_action`. Trees are acquired on the render worker pool.
+- The public contract is documented in [overlay.md](overlay.md).
 
 The public contract is documented in [screens.md](screens.md); the appearance contract
 is in [themes.md](themes.md).
@@ -586,7 +620,7 @@ adapter, not feature logic.
 | Upstream file | Seam | Purpose |
 | --- | --- | --- |
 | `ApplicationLoader` | `PluginRuntime.install`, app lifecycle, crash handler | Boot, safe mode, events |
-| `LaunchActivity` | `PluginRuntime` events, `PluginPackageOpener` | UI lifecycle, install intents |
+| `LaunchActivity` | `PluginRuntime` events, `PluginPackageOpener`, `PluginOverlayRuntime` | UI lifecycle, overlay attach, install intents |
 | `NextGramSettingsActivity` | `ContributionRegistry`, `PluginGuard` | NextGram settings and plugin manager entry |
 | `ChatActivity` | `PluginChatSeams` | Message menu, toolbar overflow, chat events |
 | `AndroidUtilities.openDocument` | `.ngp` detection before generic `ACTION_VIEW` | Install from a chat |
@@ -600,7 +634,7 @@ adapter, not feature logic.
 | `NotificationsController` | `NotificationSeams` | Notification interceptor (phase 2) |
 | `DialogsActivity` / `ChatsAdapter` | `ChatListSeams` | Chat list actions/decorators (phase 2) |
 | `ProfileActivity` | `ProfileSeams` | Profile actions (phase 2) |
-| `PasscodeActivity`, `LoginActivity`, `PaymentFormActivity`, secret chat UI | none | Protected surfaces, never resolve a plugin screen |
+| `PasscodeActivity`, `LoginActivity`, `PaymentFormActivity`, secret chat UI | none | Protected surfaces, never resolve a plugin screen or overlay |
 
 Seam rules:
 
@@ -717,7 +751,8 @@ plugin in v1.
 8. A plugin cannot declare an Android component.
 9. A plugin cannot add native code.
 10. Secret chats never reach third-party plugin views, contexts, events or actions.
-11. Missing, disabled, revoked or unloaded plugins cannot keep a theme or a screen.
+11. Missing, disabled, revoked or unloaded plugins cannot keep a theme, a screen or an
+    overlay.
 12. The previous theme is restored on reset, disable, uninstall, revocation and safe
     mode.
 13. The stock screen remains the fallback for every screen key and every failure.

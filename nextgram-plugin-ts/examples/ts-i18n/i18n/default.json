@@ -1,0 +1,12 @@
+{
+  "title": "Localized chat list",
+  "subtitle": "Strings resolve from i18n/default.json and i18n/<locale>.json.",
+  "greeting": "Hello",
+  "action": "Say hello",
+  "reset": "Reset",
+  "idleStatus": "Press the button to change state without a restart.",
+  "helloStatus": "State changed. The tree keeps resolving keys on every build.",
+  "counterLabel": "Taps",
+  "probe.localized": "Localized string from the default map",
+  "only.default": "From the default map, used as a fallback"
+}

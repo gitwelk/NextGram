@@ -9,6 +9,7 @@ export type Permission =
   | "ui.drawer"
   | "ui.composer"
   | "ui.screens"
+  | "ui.overlay"
   | "ui.custom_screens"
   | "messages.read"
   | "messages.send"
@@ -25,6 +26,10 @@ export type Permission =
   | "contacts.read"
   | "media.read"
   | "media.write"
+  | "media.playback"
+  | "media.record"
+  | "media.camera"
+  | "media.tts"
   | "notifications.read"
   | "notifications.manage"
   | "accounts.list"
@@ -34,6 +39,8 @@ export type Permission =
   | "clipboard.read"
   | "clipboard.write"
   | "location"
+  | "files.read"
+  | "files.write"
   | "background"
   | "internal.access";
 
@@ -50,6 +57,7 @@ export const PERMISSION_RISK: Readonly<Record<Permission, PermissionRisk>> = {
   "ui.drawer": "low",
   "ui.composer": "medium",
   "ui.screens": "high",
+  "ui.overlay": "high",
   "ui.custom_screens": "low",
   "messages.read": "high",
   "messages.send": "high",
@@ -66,6 +74,10 @@ export const PERMISSION_RISK: Readonly<Record<Permission, PermissionRisk>> = {
   "contacts.read": "high",
   "media.read": "high",
   "media.write": "high",
+  "media.playback": "low",
+  "media.record": "high",
+  "media.camera": "high",
+  "media.tts": "low",
   "notifications.read": "high",
   "notifications.manage": "medium",
   "accounts.list": "low",
@@ -75,6 +87,8 @@ export const PERMISSION_RISK: Readonly<Record<Permission, PermissionRisk>> = {
   "clipboard.read": "high",
   "clipboard.write": "low",
   location: "high",
+  "files.read": "low",
+  "files.write": "high",
   background: "medium",
   "internal.access": "critical",
 };

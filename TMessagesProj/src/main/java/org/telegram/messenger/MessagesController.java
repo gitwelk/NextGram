@@ -4890,6 +4890,10 @@ public class MessagesController extends BaseController implements NotificationCe
         if (oldChat == chat) {
             return;
         }
+        if (oldChat != null) {
+            dev.nextgram.plugin.host.PluginChatStateEvents.title(
+                    currentAccount, -chat.id, oldChat.title, chat.title);
+        }
         if (oldChat != null && !TextUtils.isEmpty(oldChat.username)) {
             objectsByUsernames.remove(oldChat.username.toLowerCase());
         }
@@ -17147,10 +17151,25 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (baseUpdate instanceof TL_update.TL_updateChatParticipants) {
                 TL_update.TL_updateChatParticipants update = (TL_update.TL_updateChatParticipants) baseUpdate;
                 interfaceUpdateMask |= UPDATE_MASK_CHAT_MEMBERS;
+                TLRPC.ChatFull participantsFull = getChatFull(update.participants.chat_id);
+                dev.nextgram.plugin.host.PluginChatStateEvents.participants(
+                        currentAccount,
+                        participantsFull != null ? participantsFull.participants : null,
+                        update.participants,
+                        update.participants.version);
                 if (chatInfoToUpdate == null) {
                     chatInfoToUpdate = new ArrayList<>();
                 }
                 chatInfoToUpdate.add(update.participants);
+            } else if (baseUpdate instanceof TL_update.TL_updateChannelParticipant) {
+                TL_update.TL_updateChannelParticipant update = (TL_update.TL_updateChannelParticipant) baseUpdate;
+                dev.nextgram.plugin.host.PluginChatStateEvents.channelParticipant(
+                        currentAccount,
+                        update.channel_id,
+                        update.user_id,
+                        update.prev_participant,
+                        update.new_participant,
+                        update.qts);
             } else if (baseUpdate instanceof TL_stories.TL_updateStory) {
                 getStoriesController().processUpdate((TL_stories.TL_updateStory) baseUpdate);
             } else if (baseUpdate instanceof TL_update.TL_updateUserStatus) {
@@ -17319,9 +17338,15 @@ public class MessagesController extends BaseController implements NotificationCe
                 tasks.add((TL_update.TL_updateEncryptedMessagesRead) baseUpdate);
             } else if (baseUpdate instanceof TL_update.TL_updateChatParticipantAdd) {
                 TL_update.TL_updateChatParticipantAdd update = (TL_update.TL_updateChatParticipantAdd) baseUpdate;
+                dev.nextgram.plugin.host.PluginChatStateEvents.memberChanged(
+                        currentAccount, update.chat_id, update.user_id,
+                        dev.nextgram.plugin.v1.events.ChatMemberEvent.Change.JOINED, update.version);
                 getMessagesStorage().updateChatInfo(update.chat_id, update.user_id, 0, update.inviter_id, update.version);
             } else if (baseUpdate instanceof TL_update.TL_updateChatParticipantDelete) {
                 TL_update.TL_updateChatParticipantDelete update = (TL_update.TL_updateChatParticipantDelete) baseUpdate;
+                dev.nextgram.plugin.host.PluginChatStateEvents.memberChanged(
+                        currentAccount, update.chat_id, update.user_id,
+                        dev.nextgram.plugin.v1.events.ChatMemberEvent.Change.LEFT, update.version);
                 getMessagesStorage().updateChatInfo(update.chat_id, update.user_id, 1, 0, update.version);
             } else if (baseUpdate instanceof TL_update.TL_updateDcOptions) {
                 getConnectionsManager().updateDcSettings();
@@ -17552,6 +17577,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 array.put(update.id, update.forwards);
             } else if (baseUpdate instanceof TL_update.TL_updateChatParticipantAdmin) {
                 TL_update.TL_updateChatParticipantAdmin update = (TL_update.TL_updateChatParticipantAdmin) baseUpdate;
+                dev.nextgram.plugin.host.PluginChatStateEvents.adminChanged(
+                        currentAccount, update.chat_id, update.user_id,
+                        dev.nextgram.plugin.host.PluginChatStateEvents.basicAdminRights(update.is_admin),
+                        update.version);
                 getMessagesStorage().updateChatInfo(update.chat_id, update.user_id, 2, update.is_admin ? 1 : 0, update.version);
             } else if (baseUpdate instanceof TL_update.TL_updateChatDefaultBannedRights) {
                 TL_update.TL_updateChatDefaultBannedRights update = (TL_update.TL_updateChatDefaultBannedRights) baseUpdate;
@@ -17678,9 +17707,13 @@ public class MessagesController extends BaseController implements NotificationCe
                     FileLog.d(baseUpdate + " channelId = " + update.channel_id);
                 }
                 getMessagesStorage().updatePinnedMessages(-update.channel_id, update.messages, update.pinned, -1, 0, false, null);
+                dev.nextgram.plugin.host.PluginMessageStateEvents.pinned(
+                        currentAccount, -update.channel_id, update.messages, update.pinned, update.pts);
             } else if (baseUpdate instanceof TL_update.TL_updatePinnedMessages) {
                 TL_update.TL_updatePinnedMessages update = (TL_update.TL_updatePinnedMessages) baseUpdate;
                 getMessagesStorage().updatePinnedMessages(MessageObject.getPeerId(update.peer), update.messages, update.pinned, -1, 0, false, null);
+                dev.nextgram.plugin.host.PluginMessageStateEvents.pinned(
+                        currentAccount, MessageObject.getPeerId(update.peer), update.messages, update.pinned, update.pts);
             } else if (baseUpdate instanceof TL_update.TL_updateMessageWidgetData) {
                 // The bot edited a widget's state (widget-sandbox docs/sdk-v1.md §5.11): kept with the message, given
                 // to the live widget.
@@ -18775,6 +18808,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             MessageObject.addPaidReactions(currentAccount, update.reactions, (int) pendingPaid, starsController.getPaidReactionsDialogId(StarsController.MessageId.from(dialogId, update.msg_id), update.reactions), true);
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.didUpdateReactions, dialogId, update.msg_id, update.reactions);
+                        dev.nextgram.plugin.host.PluginMessageStateEvents.reaction(
+                                currentAccount, dialogId, update.msg_id, update.reactions);
                     } else if (baseUpdate instanceof TL_update.TL_updateMessageExtendedMedia) {
                         TL_update.TL_updateMessageExtendedMedia extendedMedia = (TL_update.TL_updateMessageExtendedMedia) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.didUpdateExtendedMedia, DialogObject.getPeerDialogId(extendedMedia.peer), extendedMedia.msg_id, extendedMedia.extended_media);
@@ -19224,6 +19259,24 @@ public class MessagesController extends BaseController implements NotificationCe
             int updateMask = 0;
             if (markAsReadMessagesInboxFinal != null || markAsReadMessagesOutboxFinal != null) {
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesRead, markAsReadMessagesInboxFinal, markAsReadMessagesOutboxFinal);
+                if (markAsReadMessagesInboxFinal != null) {
+                    for (int r = 0, size = markAsReadMessagesInboxFinal.size(); r < size; r++) {
+                        dev.nextgram.plugin.host.PluginMessageStateEvents.readCeiling(
+                                currentAccount,
+                                markAsReadMessagesInboxFinal.keyAt(r),
+                                markAsReadMessagesInboxFinal.valueAt(r),
+                                0);
+                    }
+                }
+                if (markAsReadMessagesOutboxFinal != null) {
+                    for (int r = 0, size = markAsReadMessagesOutboxFinal.size(); r < size; r++) {
+                        dev.nextgram.plugin.host.PluginMessageStateEvents.readCeiling(
+                                currentAccount,
+                                markAsReadMessagesOutboxFinal.keyAt(r),
+                                markAsReadMessagesOutboxFinal.valueAt(r),
+                                0);
+                    }
+                }
                 if (markAsReadMessagesInboxFinal != null) {
                     getNotificationsController().processReadMessages(markAsReadMessagesInboxFinal, 0, 0, 0, false);
                     SharedPreferences.Editor editor = notificationsPreferences.edit();

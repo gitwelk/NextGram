@@ -8,6 +8,7 @@ public final class SendMediaRequest {
     private final MediaSource source;
     private final String caption;
     private final int replyToMessageId;
+    private final int topicId;
     private final boolean silent;
     private final long scheduleDate;
     private final Origin origin;
@@ -19,6 +20,7 @@ public final class SendMediaRequest {
         this.source = builder.source;
         this.caption = builder.caption != null ? builder.caption : "";
         this.replyToMessageId = builder.replyToMessageId;
+        this.topicId = builder.topicId;
         this.silent = builder.silent;
         this.scheduleDate = builder.scheduleDate;
         this.origin = builder.origin != null ? builder.origin : Origin.USER;
@@ -52,6 +54,10 @@ public final class SendMediaRequest {
         return replyToMessageId;
     }
 
+    public int topicId() {
+        return topicId;
+    }
+
     public boolean silent() {
         return silent;
     }
@@ -72,6 +78,7 @@ public final class SendMediaRequest {
         private MediaSource source;
         private String caption;
         private int replyToMessageId;
+        private int topicId;
         private boolean silent;
         private long scheduleDate;
         private Origin origin;
@@ -106,6 +113,11 @@ public final class SendMediaRequest {
 
         public Builder replyToMessageId(int replyToMessageId) {
             this.replyToMessageId = replyToMessageId;
+            return this;
+        }
+
+        public Builder topicId(int topicId) {
+            this.topicId = topicId;
             return this;
         }
 

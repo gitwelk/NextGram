@@ -1,5 +1,7 @@
 package dev.nextgram.plugin.script;
 
+import android.os.SystemClock;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -16,23 +18,41 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import dev.nextgram.plugin.debug.BridgeTrace;
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginFatalException;
 import dev.nextgram.plugin.host.PluginFormatException;
+import dev.nextgram.plugin.host.PluginLinkLauncher;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.v1.Cancellable;
 import dev.nextgram.plugin.v1.ChatAdmin;
+import dev.nextgram.plugin.v1.Clipboard;
+import dev.nextgram.plugin.v1.Contacts;
+import dev.nextgram.plugin.v1.Files;
+import dev.nextgram.plugin.v1.Location;
 import dev.nextgram.plugin.v1.Messages;
 import dev.nextgram.plugin.v1.PermissionDeniedException;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginPreferences;
 import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.Subscription;
+import dev.nextgram.plugin.v1.WebSockets;
 import dev.nextgram.plugin.v1.capabilities.ChatBannedRights;
 import dev.nextgram.plugin.v1.capabilities.ChatPermissionsSnapshot;
 import dev.nextgram.plugin.v1.capabilities.CreateChannelRequest;
 import dev.nextgram.plugin.v1.capabilities.CreateGroupRequest;
 import dev.nextgram.plugin.v1.capabilities.DeleteMode;
 import dev.nextgram.plugin.v1.capabilities.DeleteRequest;
+import dev.nextgram.plugin.v1.capabilities.ContactSnapshot;
+import dev.nextgram.plugin.v1.capabilities.ContactsPage;
+import dev.nextgram.plugin.v1.capabilities.FileEntry;
+import dev.nextgram.plugin.v1.capabilities.FileStat;
+import dev.nextgram.plugin.v1.capabilities.FileUsage;
+import dev.nextgram.plugin.v1.capabilities.LocationRequest;
+import dev.nextgram.plugin.v1.capabilities.LocationSnapshot;
+import dev.nextgram.plugin.v1.capabilities.WebSocketConnection;
+import dev.nextgram.plugin.v1.capabilities.WebSocketListener;
+import dev.nextgram.plugin.v1.capabilities.WebSocketRequest;
 import dev.nextgram.plugin.v1.snapshots.DialogSnapshot;
 import dev.nextgram.plugin.v1.capabilities.EditTextRequest;
 import dev.nextgram.plugin.v1.capabilities.ForwardRequest;
@@ -40,12 +60,27 @@ import dev.nextgram.plugin.v1.capabilities.HttpRequest;
 import dev.nextgram.plugin.v1.capabilities.HttpResponse;
 import dev.nextgram.plugin.v1.capabilities.MediaKind;
 import dev.nextgram.plugin.v1.capabilities.MediaSource;
+import dev.nextgram.plugin.v1.capabilities.Origin;
 import dev.nextgram.plugin.v1.snapshots.MessageSnapshot;
+import dev.nextgram.plugin.v1.snapshots.MessageEntity;
+import dev.nextgram.plugin.v1.events.MessageActionEvent;
 import dev.nextgram.plugin.v1.capabilities.PickedFile;
 import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
 import dev.nextgram.plugin.v1.capabilities.SendMediaRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.capabilities.ChatMemberSnapshot;
+import dev.nextgram.plugin.v1.media.CapturePhotoRequest;
+import dev.nextgram.plugin.v1.media.MediaLimits;
+import dev.nextgram.plugin.v1.media.MediaPlayerHandle;
+import dev.nextgram.plugin.v1.media.PlayMediaRequest;
+import dev.nextgram.plugin.v1.media.RecordedAudio;
+import dev.nextgram.plugin.v1.media.SpeakRequest;
+import dev.nextgram.plugin.v1.media.VoiceRecordRequest;
+import dev.nextgram.plugin.v1.media.VoiceRecording;
+import dev.nextgram.plugin.v1.android.AndroidHost;
+import dev.nextgram.plugin.v1.android.OverlayAnchor;
+import dev.nextgram.plugin.v1.android.OverlayHandle;
+import dev.nextgram.plugin.v1.android.OverlaySpec;
 
 final class ScriptBridge {
 
@@ -53,6 +88,7 @@ final class ScriptBridge {
     private static final int MAX_TIMERS = 256;
     private static final int MAX_EVENT_SUBSCRIPTIONS = 64;
     private static final int MAX_SLOT_REGISTRATIONS = 64;
+    private static final String TRACE_METHOD = "debug.trace";
 
     private final PluginContext context;
     private final InstalledPlugin descriptor;
@@ -62,6 +98,10 @@ final class ScriptBridge {
     private final Set<String> oneShotTimers = new HashSet<>();
     private final Map<String, Registration> screenRegistrations = new LinkedHashMap<>();
     private final Map<String, Registration> slotRegistrations = new LinkedHashMap<>();
+    private final Map<String, OverlayHandle> overlayHandles = new LinkedHashMap<>();
+    private final Map<String, MediaPlayerHandle> playerHandles = new LinkedHashMap<>();
+    private final Map<String, VoiceRecording> recordingHandles = new LinkedHashMap<>();
+    private final Map<String, WebSocketConnection> socketHandles = new LinkedHashMap<>();
 
     ScriptBridge(PluginContext context, InstalledPlugin descriptor, ScriptPluginAdapter adapter) {
         this.context = context;
@@ -103,11 +143,51 @@ final class ScriptBridge {
         for (Registration registration : slots) {
             registration.close();
         }
+        List<OverlayHandle> overlays;
+        synchronized (overlayHandles) {
+            overlays = new ArrayList<>(overlayHandles.values());
+            overlayHandles.clear();
+        }
+        for (OverlayHandle handle : overlays) {
+            handle.dismiss();
+        }
+        List<MediaPlayerHandle> players;
+        synchronized (playerHandles) {
+            players = new ArrayList<>(playerHandles.values());
+            playerHandles.clear();
+        }
+        for (MediaPlayerHandle player : players) {
+            player.release();
+        }
+        List<VoiceRecording> recordings;
+        synchronized (recordingHandles) {
+            recordings = new ArrayList<>(recordingHandles.values());
+            recordingHandles.clear();
+        }
+        for (VoiceRecording recording : recordings) {
+            recording.cancel();
+        }
+        List<WebSocketConnection> sockets;
+        synchronized (socketHandles) {
+            sockets = new ArrayList<>(socketHandles.values());
+            socketHandles.clear();
+        }
+        for (WebSocketConnection socket : sockets) {
+            socket.close(1000, "Plugin unloaded");
+        }
     }
 
     String call(String method, String payload) {
-        if (ScriptBridgeLimits.requestTooLarge(payload)) {
-            return failure("E_INVALID_ARGUMENT", "Bridge request exceeds 1 MB");
+        boolean trace = BridgeTrace.isEnabled() && !TRACE_METHOD.equals(method);
+        long traceStart = trace ? SystemClock.elapsedRealtimeNanos() : 0L;
+        int requestBytes = trace ? ScriptBridgeLimits.utf8Length(payload) : 0;
+        ScriptBridgeGuard.Problem rejected = ScriptBridgeGuard.check(method, payload);
+        if (rejected != null) {
+            if (rejected.fatal()) {
+                reportFatal(method, PluginFatalException.sandboxViolation(rejected.message()));
+            }
+            return traceFailure(trace, method, traceStart, requestBytes,
+                    rejected.code(), rejected.message());
         }
         try {
             JSONObject request = payload == null || payload.isEmpty() || "null".equals(payload)
@@ -123,17 +203,22 @@ final class ScriptBridge {
                 response = json(result).toString();
             }
             if (ScriptBridgeLimits.responseTooLarge(response)) {
-                return failure("E_PROTOCOL", "Bridge response exceeds 4 MB");
+                return traceFailure(trace, method, traceStart, requestBytes,
+                        "E_PROTOCOL", "Bridge response exceeds 4 MB");
             }
-            return response;
+            return traceResponse(trace, method, traceStart, requestBytes, response);
+        } catch (PluginFatalException error) {
+            reportFatal(method, error);
+            return traceFailure(trace, method, traceStart, requestBytes, error.code(), error.getMessage());
         } catch (PermissionDeniedException error) {
-            return failure("E_PERMISSION", error.getMessage());
+            return traceFailure(trace, method, traceStart, requestBytes, "E_PERMISSION", error.getMessage());
         } catch (PluginFormatException error) {
-            return failure(error.code(), error.getMessage());
+            return traceFailure(trace, method, traceStart, requestBytes, error.code(), error.getMessage());
         } catch (JSONException error) {
-            return failure("E_INVALID_ARGUMENT", error.getMessage());
+            return traceFailure(trace, method, traceStart, requestBytes, "E_INVALID_ARGUMENT", error.getMessage());
         } catch (Exception error) {
-            return failure("E_BRIDGE", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+            return traceFailure(trace, method, traceStart, requestBytes, "E_BRIDGE",
+                    error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
         } catch (Throwable error) {
             if (error instanceof OutOfMemoryError) {
                 throw (OutOfMemoryError) error;
@@ -142,11 +227,66 @@ final class ScriptBridge {
             if (runtime != null) {
                 runtime.onPluginFailure(descriptor.id(), "bridge " + method, error);
             }
-            return failure("E_BRIDGE", error.getClass().getSimpleName());
+            return traceFailure(trace, method, traceStart, requestBytes, "E_BRIDGE",
+                    error.getClass().getSimpleName());
+        }
+    }
+
+    private void reportFatal(String method, PluginFatalException error) {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime != null) {
+            runtime.onPluginFailure(descriptor.id(), "bridge " + method, error);
+        }
+    }
+
+    private String traceResponse(
+            boolean trace,
+            String method,
+            long startedNanos,
+            int requestBytes,
+            String response
+    ) {
+        if (trace) {
+            safeRecord(method, startedNanos, requestBytes, response, "ok", null);
+        }
+        return response;
+    }
+
+    private String traceFailure(
+            boolean trace,
+            String method,
+            long startedNanos,
+            int requestBytes,
+            String code,
+            String message
+    ) {
+        String response = failure(code, message);
+        if (trace) {
+            safeRecord(method, startedNanos, requestBytes, response, "error", code);
+        }
+        return response;
+    }
+
+    private void safeRecord(
+            String method,
+            long startedNanos,
+            int requestBytes,
+            String response,
+            String outcome,
+            String errorCode
+    ) {
+        try {
+            BridgeTrace.record(descriptor.id(), method, startedNanos, SystemClock.elapsedRealtimeNanos(),
+                    requestBytes, ScriptBridgeLimits.utf8Length(response), outcome, errorCode);
+        } catch (RuntimeException ignored) {
+            // non-fatal trace failure path
         }
     }
 
     private Object route(String method, JSONObject request) throws Exception {
+        if (TRACE_METHOD.equals(method)) {
+            return debugTrace(request);
+        }
         if ("log".equals(method)) {
             log(request);
             return null;
@@ -169,6 +309,9 @@ final class ScriptBridge {
         if ("screens.removeSlot".equals(method)) {
             return removeSlot(request);
         }
+        if (method.startsWith("overlays.")) {
+            return overlays(method, request);
+        }
         if (method.startsWith("navigation.")) {
             return navigation(method, request);
         }
@@ -176,7 +319,7 @@ final class ScriptBridge {
             return scheduler(method, request);
         }
         if ("ui.invalidate".equals(method)) {
-            adapter.requestLayout();
+            dev.nextgram.plugin.ui.PluginUiInvalidator.invalidate(descriptor.id());
             return null;
         }
         if ("ui.page".equals(method)) {
@@ -215,6 +358,21 @@ final class ScriptBridge {
         if (method.startsWith("notifications.")) {
             return notifications(method, request);
         }
+        if (method.startsWith("files.")) {
+            return files(method, request);
+        }
+        if (method.startsWith("clipboard.")) {
+            return clipboard(method, request);
+        }
+        if (method.startsWith("location.")) {
+            return location(method, request);
+        }
+        if (method.startsWith("contacts.")) {
+            return contacts(method, request);
+        }
+        if (method.startsWith("webSockets.")) {
+            return webSockets(method, request);
+        }
         if (method.startsWith("appearance.")) {
             return appearance(method, request);
         }
@@ -234,10 +392,57 @@ final class ScriptBridge {
         }
         if ("native.call".equals(method)) {
             Object arguments = request.opt("args");
-            return adapter.callNative(request.optString("name"),
+            Object result = adapter.callNative(request.optString("name"),
                     arguments == null || arguments == JSONObject.NULL ? null : arguments.toString());
+            if (!ScriptBridgeJson.isJsonValue(result)) {
+                throw new PluginFormatException("E_PROTOCOL",
+                        "Native method returned a value that is not JSON");
+            }
+            return result;
         }
         throw new PluginFormatException("E_UNSUPPORTED_API", "Bridge method is not available: " + method);
+    }
+
+    private Object debugTrace(JSONObject request) throws Exception {
+        PluginRuntime runtime = PluginRuntime.peek();
+        if (runtime == null || !runtime.isDeveloperMode()) {
+            throw new PluginFormatException("E_UNSUPPORTED_API", "Bridge tracing requires developer mode");
+        }
+        switch (request.optString("action", "read")) {
+            case "enable":
+                return BridgeTrace.setEnabled(true);
+            case "disable":
+                return BridgeTrace.setEnabled(false);
+            case "clear":
+                BridgeTrace.clear();
+                return null;
+            case "read":
+                return traceSnapshot(request.optInt("limit", 50));
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API",
+                        "Bridge trace action is not available: " + request.optString("action"));
+        }
+    }
+
+    private JSONObject traceSnapshot(int limit) throws JSONException {
+        List<BridgeTrace.Entry> entries = BridgeTrace.snapshot(descriptor.id(), limit);
+        JSONObject result = new JSONObject();
+        result.put("enabled", BridgeTrace.isEnabled());
+        JSONArray array = new JSONArray();
+        for (BridgeTrace.Entry entry : entries) {
+            JSONObject item = new JSONObject();
+            item.put("at", entry.at());
+            item.put("pluginId", entry.pluginId());
+            item.put("method", entry.method());
+            item.put("durationMs", entry.durationMs());
+            item.put("requestBytes", entry.requestBytes());
+            item.put("responseBytes", entry.responseBytes());
+            item.put("outcome", entry.outcome());
+            item.put("errorCode", entry.errorCode() == null ? JSONObject.NULL : entry.errorCode());
+            array.put(item);
+        }
+        result.put("entries", array);
+        return result;
     }
 
     private void log(JSONObject request) {
@@ -460,6 +665,53 @@ final class ScriptBridge {
         return null;
     }
 
+    private Object overlays(String method, JSONObject request) throws Exception {
+        String id = request.optString("id", "");
+        switch (method) {
+            case "overlays.show": {
+                OverlaySpec spec = OverlaySpec.builder(id)
+                        .sizeDp(request.optInt("width", 72), request.optInt("height", 72))
+                        .marginDp(request.optInt("margin", 16))
+                        .anchor(OverlayAnchor.of(request.optString("anchor", "bottom_end")))
+                        .draggable(request.optBoolean("draggable", true))
+                        .build();
+                OverlayHandle handle = context.require(AndroidHost.class).overlay()
+                        .show(spec, new ScriptOverlay(adapter, id));
+                OverlayHandle previous;
+                synchronized (overlayHandles) {
+                    previous = overlayHandles.put(id, handle);
+                }
+                if (previous != null) {
+                    previous.dismiss();
+                }
+                return null;
+            }
+            case "overlays.hide": {
+                OverlayHandle handle;
+                synchronized (overlayHandles) {
+                    handle = overlayHandles.remove(id);
+                }
+                if (handle != null) {
+                    handle.dismiss();
+                }
+                return null;
+            }
+            case "overlays.update": {
+                OverlayHandle handle;
+                synchronized (overlayHandles) {
+                    handle = overlayHandles.get(id);
+                }
+                if (handle != null) {
+                    handle.update();
+                }
+                return null;
+            }
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API",
+                        "Overlay method is not available: " + method);
+        }
+    }
+
     private Object navigation(String method, JSONObject request) throws Exception {
         dev.nextgram.plugin.v1.android.Navigation navigation = adapter.navigation();
         if (navigation == null) {
@@ -484,6 +736,15 @@ final class ScriptBridge {
             case "navigation.openMainNavigation":
                 navigation.openMainNavigation();
                 return null;
+            case "navigation.openLink": {
+                String url = request.optString("url", "");
+                String error = PluginLinkLauncher.validate(url);
+                if (error != null) {
+                    throw new PluginFormatException("E_INVALID_ARGUMENT", error);
+                }
+                navigation.openLink(url);
+                return null;
+            }
             case "navigation.back":
                 navigation.close();
                 return null;
@@ -680,6 +941,26 @@ final class ScriptBridge {
                 return dev.nextgram.plugin.v1.events.AppLifecycleEvent.class;
             case "message_send_failed":
                 return dev.nextgram.plugin.v1.events.MessageSendFailedEvent.class;
+            case "message_action":
+                return dev.nextgram.plugin.v1.events.MessageActionEvent.class;
+            case "message_reaction":
+                return dev.nextgram.plugin.v1.events.MessageReactionEvent.class;
+            case "message_pinned":
+                return dev.nextgram.plugin.v1.events.MessagePinnedEvent.class;
+            case "message_read":
+                return dev.nextgram.plugin.v1.events.MessageReadEvent.class;
+            case "chat_title_changed":
+                return dev.nextgram.plugin.v1.events.ChatTitleChangedEvent.class;
+            case "chat_member":
+                return dev.nextgram.plugin.v1.events.ChatMemberEvent.class;
+            case "chat_admin_changed":
+                return dev.nextgram.plugin.v1.events.ChatAdminChangedEvent.class;
+            case "resource_changed":
+                return dev.nextgram.plugin.v1.events.ResourceChangedEvent.class;
+            case "automation":
+                return dev.nextgram.plugin.v1.events.AutomationEvent.class;
+            case "notification":
+                return dev.nextgram.plugin.v1.events.NotificationEvent.class;
             default:
                 return null;
         }
@@ -718,6 +999,71 @@ final class ScriptBridge {
                         (dev.nextgram.plugin.v1.events.MessageSendFailedEvent) event;
                 json.put("dialogId", failed.dialogId());
                 json.put("errorCode", failed.errorCode());
+            } else if (event instanceof MessageActionEvent) {
+                MessageActionEvent action = (MessageActionEvent) event;
+                json.put("dialogId", action.dialogId());
+                json.put("messageId", action.messageId());
+                json.put("pluginId", action.pluginId());
+                json.put("actionId", action.actionId());
+                json.put("data", action.data());
+            } else if (event instanceof dev.nextgram.plugin.v1.events.MessageReactionEvent) {
+                dev.nextgram.plugin.v1.events.MessageReactionEvent reaction =
+                        (dev.nextgram.plugin.v1.events.MessageReactionEvent) event;
+                json.put("dialogId", reaction.dialogId());
+                json.put("messageId", reaction.messageId());
+                json.put("reaction", reaction.reaction());
+                json.put("senderId", reaction.senderId());
+            } else if (event instanceof dev.nextgram.plugin.v1.events.MessagePinnedEvent) {
+                dev.nextgram.plugin.v1.events.MessagePinnedEvent pinned =
+                        (dev.nextgram.plugin.v1.events.MessagePinnedEvent) event;
+                json.put("dialogId", pinned.dialogId());
+                json.put("messageId", pinned.messageId());
+                json.put("pinned", pinned.pinned());
+            } else if (event instanceof dev.nextgram.plugin.v1.events.MessageReadEvent) {
+                dev.nextgram.plugin.v1.events.MessageReadEvent read =
+                        (dev.nextgram.plugin.v1.events.MessageReadEvent) event;
+                json.put("dialogId", read.dialogId());
+                json.put("messageIds", new JSONArray(read.messageIds()));
+            } else if (event instanceof dev.nextgram.plugin.v1.events.ChatTitleChangedEvent) {
+                dev.nextgram.plugin.v1.events.ChatTitleChangedEvent title =
+                        (dev.nextgram.plugin.v1.events.ChatTitleChangedEvent) event;
+                json.put("dialogId", title.dialogId());
+                json.put("title", title.title());
+            } else if (event instanceof dev.nextgram.plugin.v1.events.ChatMemberEvent) {
+                dev.nextgram.plugin.v1.events.ChatMemberEvent member =
+                        (dev.nextgram.plugin.v1.events.ChatMemberEvent) event;
+                json.put("dialogId", member.dialogId());
+                json.put("userId", member.userId());
+                json.put("change", member.change().name());
+            } else if (event instanceof dev.nextgram.plugin.v1.events.ChatAdminChangedEvent) {
+                dev.nextgram.plugin.v1.events.ChatAdminChangedEvent admin =
+                        (dev.nextgram.plugin.v1.events.ChatAdminChangedEvent) event;
+                json.put("dialogId", admin.dialogId());
+                json.put("userId", admin.userId());
+                json.put("rights", rights(admin.rights()));
+            } else if (event instanceof dev.nextgram.plugin.v1.events.ResourceChangedEvent) {
+                dev.nextgram.plugin.v1.events.ResourceChangedEvent changed =
+                        (dev.nextgram.plugin.v1.events.ResourceChangedEvent) event;
+                json.put("providerPluginId", changed.providerPluginId());
+                JSONArray kinds = new JSONArray();
+                for (dev.nextgram.plugin.v1.host.ResourceKind kind : changed.kinds()) {
+                    kinds.put(kind.name());
+                }
+                json.put("kinds", kinds);
+            } else if (event instanceof dev.nextgram.plugin.v1.events.AutomationEvent) {
+                dev.nextgram.plugin.v1.events.AutomationEvent automation =
+                        (dev.nextgram.plugin.v1.events.AutomationEvent) event;
+                json.put("ruleId", automation.ruleId());
+                json.put("status", automation.status());
+                json.put("errorCode", automation.errorCode() != null
+                        ? automation.errorCode()
+                        : JSONObject.NULL);
+            } else if (event instanceof dev.nextgram.plugin.v1.events.NotificationEvent) {
+                dev.nextgram.plugin.v1.events.NotificationEvent notification =
+                        (dev.nextgram.plugin.v1.events.NotificationEvent) event;
+                json.put("dialogId", notification.dialogId());
+                json.put("title", notification.title());
+                json.put("text", notification.text());
             }
         } catch (JSONException ignored) {
         }
@@ -1113,9 +1459,184 @@ final class ScriptBridge {
                 return snapshot(await(context.media().sendVoice(sendMedia(request))));
             case "media.sendSticker":
                 return snapshot(await(context.media().sendSticker(sendMedia(request))));
+            case "media.openPlayer": {
+                MediaPlayerHandle handle = await(context.media().openPlayer(playMedia(request)));
+                synchronized (playerHandles) {
+                    playerHandles.put(handle.id(), handle);
+                }
+                return playerJson(handle);
+            }
+            case "media.play": {
+                player(request).play();
+                return null;
+            }
+            case "media.pause": {
+                player(request).pause();
+                return null;
+            }
+            case "media.stop": {
+                player(request).stop();
+                return null;
+            }
+            case "media.release": {
+                MediaPlayerHandle handle;
+                synchronized (playerHandles) {
+                    handle = playerHandles.remove(request.optString("id", ""));
+                }
+                if (handle != null) {
+                    handle.release();
+                }
+                return null;
+            }
+            case "media.seek": {
+                player(request).seekTo(request.optLong("positionMs", 0));
+                return null;
+            }
+            case "media.position":
+                return player(request).positionMs();
+            case "media.duration":
+                return player(request).durationMs();
+            case "media.isPlaying":
+                return player(request).isPlaying();
+            case "media.state":
+                return player(request).state().name();
+            case "media.setVolume": {
+                player(request).setVolume((float) request.optDouble("volume", 1));
+                return null;
+            }
+            case "media.snapshot":
+                return playerJson(player(request));
+            case "media.recordStart": {
+                VoiceRecording recording = await(context.media().startVoiceRecording(recordRequest(request)));
+                synchronized (recordingHandles) {
+                    recordingHandles.put(recording.id(), recording);
+                }
+                return recordingJson(recording);
+            }
+            case "media.recordStop": {
+                VoiceRecording handle;
+                synchronized (recordingHandles) {
+                    handle = recordingHandles.remove(request.optString("id", ""));
+                }
+                if (handle == null) {
+                    throw new PluginFormatException("E_INVALID_ARGUMENT", "Recording handle is missing");
+                }
+                return recordedJson(await(handle.stop()));
+            }
+            case "media.recordCancel": {
+                VoiceRecording handle;
+                synchronized (recordingHandles) {
+                    handle = recordingHandles.remove(request.optString("id", ""));
+                }
+                if (handle != null) {
+                    handle.cancel();
+                }
+                return null;
+            }
+            case "media.recordState":
+                return recording(request).state().name();
+            case "media.recordElapsed":
+                return recording(request).elapsedMs();
+            case "media.recordSize":
+                return recording(request).sizeBytes();
+            case "media.capturePhoto":
+                return picked(await(context.media().capturePhoto(captureRequest(request))));
+            case "media.speak":
+                await(context.media().speak(speakRequest(request)));
+                return null;
+            case "media.stopSpeaking":
+                context.media().stopSpeaking();
+                return null;
+            case "media.isSpeaking":
+                return context.media().isSpeaking();
             default:
                 throw new PluginFormatException("E_UNSUPPORTED_API", "Media method is not available: " + method);
         }
+    }
+
+    private PlayMediaRequest playMedia(JSONObject request) throws PluginFormatException {
+        return PlayMediaRequest.builder()
+                .source(mediaSource(request.optJSONObject("source")))
+                .volume((float) request.optDouble("volume", 1))
+                .loop(request.optBoolean("loop", false))
+                .startPositionMs(request.optLong("startPositionMs", 0))
+                .build();
+    }
+
+    private VoiceRecordRequest recordRequest(JSONObject request) {
+        return VoiceRecordRequest.builder()
+                .maxDurationMs(request.optLong("maxDurationMs", MediaLimits.DEFAULT_VOICE_DURATION_MS))
+                .maxBytes(request.optLong("maxBytes", MediaLimits.DEFAULT_VOICE_BYTES))
+                .fileName(request.optString("fileName", ""))
+                .build();
+    }
+
+    private CapturePhotoRequest captureRequest(JSONObject request) {
+        return CapturePhotoRequest.builder()
+                .maxBytes(request.optLong("maxBytes", MediaLimits.DEFAULT_CAPTURE_BYTES))
+                .fileName(request.optString("fileName", ""))
+                .build();
+    }
+
+    private SpeakRequest speakRequest(JSONObject request) {
+        return SpeakRequest.builder()
+                .text(request.optString("text", ""))
+                .locale(request.optString("locale", ""))
+                .rate((float) request.optDouble("rate", 1))
+                .pitch((float) request.optDouble("pitch", 1))
+                .utteranceId(request.optString("utteranceId", ""))
+                .flushQueue(request.optBoolean("flushQueue", false))
+                .build();
+    }
+
+    private MediaPlayerHandle player(JSONObject request) throws PluginFormatException {
+        synchronized (playerHandles) {
+            MediaPlayerHandle handle = playerHandles.get(request.optString("id", ""));
+            if (handle == null) {
+                throw new PluginFormatException("E_INVALID_ARGUMENT", "Player handle is missing");
+            }
+            return handle;
+        }
+    }
+
+    private VoiceRecording recording(JSONObject request) throws PluginFormatException {
+        synchronized (recordingHandles) {
+            VoiceRecording handle = recordingHandles.get(request.optString("id", ""));
+            if (handle == null) {
+                throw new PluginFormatException("E_INVALID_ARGUMENT", "Recording handle is missing");
+            }
+            return handle;
+        }
+    }
+
+    private JSONObject playerJson(MediaPlayerHandle handle) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("id", handle.id());
+        json.put("state", handle.state().name());
+        json.put("positionMs", handle.positionMs());
+        json.put("durationMs", handle.durationMs());
+        json.put("volume", handle.volume());
+        json.put("playing", handle.isPlaying());
+        return json;
+    }
+
+    private JSONObject recordingJson(VoiceRecording handle) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("id", handle.id());
+        json.put("state", handle.state().name());
+        json.put("elapsedMs", handle.elapsedMs());
+        json.put("sizeBytes", handle.sizeBytes());
+        return json;
+    }
+
+    private JSONObject recordedJson(RecordedAudio audio) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("contentUri", audio.contentUri());
+        json.put("displayName", audio.displayName());
+        json.put("mimeType", audio.mimeType());
+        json.put("size", audio.size());
+        json.put("durationMs", audio.durationMs());
+        return json;
     }
 
     private Object notifications(String method, JSONObject request) throws Exception {
@@ -1138,8 +1659,280 @@ final class ScriptBridge {
         }
     }
 
-    private Object appearance(String method, JSONObject request) throws Exception {
-        dev.nextgram.plugin.v1.host.AppearanceHost host = context.require(
+    private Object files(String method, JSONObject request) throws Exception {
+        Files files = context.files();
+        switch (method) {
+            case "files.list": {
+                List<FileEntry> entries = await(files.list(
+                        request.optString("path", ""),
+                        request.optInt("offset", 0),
+                        request.optInt("limit", 0)));
+                JSONArray array = new JSONArray();
+                for (FileEntry entry : entries) {
+                    array.put(fileEntry(entry));
+                }
+                return array;
+            }
+            case "files.read":
+                return Base64.getEncoder().encodeToString(await(files.read(request.getString("path"))));
+            case "files.write":
+                return fileStat(await(files.write(
+                        request.getString("path"),
+                        Base64.getDecoder().decode(request.getString("dataBase64")))));
+            case "files.delete":
+                await(files.delete(request.getString("path")));
+                return null;
+            case "files.mkdir":
+                await(files.mkdir(request.getString("path")));
+                return null;
+            case "files.stat":
+                return fileStat(await(files.stat(request.getString("path"))));
+            case "files.usage": {
+                FileUsage usage = await(files.usage());
+                JSONObject json = new JSONObject();
+                json.put("usedBytes", usage.usedBytes());
+                json.put("quotaBytes", usage.quotaBytes());
+                json.put("fileCount", usage.fileCount());
+                return json;
+            }
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API",
+                        "Files method is not available: " + method);
+        }
+    }
+
+    private Object clipboard(String method, JSONObject request) throws Exception {
+        Clipboard clipboard = context.integrations().clipboard();
+        if ("clipboard.read".equals(method)) {
+            return await(clipboard.read());
+        }
+        if ("clipboard.write".equals(method)) {
+            await(clipboard.write(request.optString("text", "")));
+            return null;
+        }
+        throw new PluginFormatException("E_UNSUPPORTED_API",
+                "Clipboard method is not available: " + method);
+    }
+
+    private Object location(String method, JSONObject request) throws Exception {
+        Location location = context.integrations().location();
+        if ("location.lastKnown".equals(method)) {
+            return locationSnapshot(await(location.lastKnown()));
+        }
+        if ("location.requestCurrent".equals(method)) {
+            JSONObject options = request.optJSONObject("request");
+            LocationRequest.Builder builder = LocationRequest.builder();
+            if (options != null) {
+                builder.highAccuracy(options.optBoolean("highAccuracy", false))
+                        .timeoutMs(options.optInt("timeoutMs", 0));
+            }
+            return locationSnapshot(await(location.requestCurrent(builder.build())));
+        }
+        throw new PluginFormatException("E_UNSUPPORTED_API",
+                "Location method is not available: " + method);
+    }
+
+    private Object contacts(String method, JSONObject request) throws Exception {
+        Contacts contacts = context.integrations().contacts();
+        if (!"contacts.list".equals(method)) {
+            throw new PluginFormatException("E_UNSUPPORTED_API",
+                    "Contacts method is not available: " + method);
+        }
+        ContactsPage page = await(contacts.list(
+                request.optInt("offset", 0),
+                request.optInt("limit", 0)));
+        JSONObject json = new JSONObject();
+        json.put("offset", page.offset());
+        json.put("hasMore", page.hasMore());
+        JSONArray array = new JSONArray();
+        for (ContactSnapshot contact : page.contacts()) {
+            JSONObject item = new JSONObject();
+            item.put("id", contact.id());
+            item.put("displayName", contact.displayName());
+            item.put("phoneNumbers", new JSONArray(contact.phoneNumbers()));
+            array.put(item);
+        }
+        json.put("contacts", array);
+        return json;
+    }
+
+    private Object webSockets(String method, JSONObject request) throws Exception {
+        if ("webSockets.connect".equals(method)) {
+            WebSocketRequest.Builder builder = WebSocketRequest.builder()
+                    .url(request.getString("url"))
+                    .listener(new WebSocketListener() {
+                        @Override
+                        public void onOpen(WebSocketConnection connection) {
+                            dispatchSocket(connection, "open", null);
+                        }
+
+                        @Override
+                        public void onText(WebSocketConnection connection, String text) {
+                            JSONObject payload = new JSONObject();
+                            try {
+                                payload.put("text", text);
+                            } catch (JSONException ignored) {
+                            }
+                            dispatchSocket(connection, "text", payload);
+                        }
+
+                        @Override
+                        public void onBinary(WebSocketConnection connection, byte[] data) {
+                            JSONObject payload = new JSONObject();
+                            try {
+                                payload.put("dataBase64", Base64.getEncoder().encodeToString(data));
+                            } catch (JSONException ignored) {
+                            }
+                            dispatchSocket(connection, "binary", payload);
+                        }
+
+                        @Override
+                        public void onClosed(WebSocketConnection connection, int code, String reason) {
+                            synchronized (socketHandles) {
+                                socketHandles.remove(connection.id());
+                            }
+                            JSONObject payload = new JSONObject();
+                            try {
+                                payload.put("code", code);
+                                payload.put("reason", reason);
+                            } catch (JSONException ignored) {
+                            }
+                            dispatchSocket(connection, "closed", payload);
+                        }
+
+                        @Override
+                        public void onFailure(WebSocketConnection connection, String code, String message) {
+                            synchronized (socketHandles) {
+                                socketHandles.remove(connection.id());
+                            }
+                            JSONObject payload = new JSONObject();
+                            try {
+                                payload.put("code", code);
+                                payload.put("message", message);
+                            } catch (JSONException ignored) {
+                            }
+                            dispatchSocket(connection, "failure", payload);
+                        }
+                    });
+            JSONObject headers = request.optJSONObject("headers");
+            if (headers != null) {
+                Map<String, String> values = new LinkedHashMap<>();
+                java.util.Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    values.put(key, headers.optString(key));
+                }
+                builder.headers(values);
+            }
+            JSONArray protocols = request.optJSONArray("protocols");
+            if (protocols != null) {
+                List<String> values = new ArrayList<>();
+                for (int index = 0; index < protocols.length(); index++) {
+                    values.add(protocols.optString(index));
+                }
+                builder.protocols(values);
+            }
+            WebSocketConnection connection = await(
+                    context.integrations().webSockets().connect(builder.build()));
+            synchronized (socketHandles) {
+                socketHandles.put(connection.id(), connection);
+            }
+            return socket(connection);
+        }
+        WebSocketConnection connection = socket(request.optString("id", ""));
+        switch (method) {
+            case "webSockets.sendText":
+                await(connection.sendText(request.optString("text", "")));
+                return null;
+            case "webSockets.sendBinary":
+                await(connection.sendBinary(
+                        Base64.getDecoder().decode(request.getString("dataBase64"))));
+                return null;
+            case "webSockets.close": {
+                await(connection.close(
+                        request.optInt("code", 1000),
+                        request.optString("reason", "")));
+                synchronized (socketHandles) {
+                    socketHandles.remove(connection.id());
+                }
+                return null;
+            }
+            case "webSockets.state":
+                return connection.state().name();
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API",
+                        "WebSocket method is not available: " + method);
+        }
+    }
+
+    private void dispatchSocket(WebSocketConnection connection, String event, JSONObject extra) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("id", connection.id());
+            payload.put("event", event);
+            if (extra != null) {
+                java.util.Iterator<String> keys = extra.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    payload.put(key, extra.opt(key));
+                }
+            }
+        } catch (JSONException ignored) {
+            return;
+        }
+        adapter.dispatchEvent("__websocket", payload.toString());
+    }
+
+    private WebSocketConnection socket(String id) throws PluginFormatException {
+        WebSocketConnection connection;
+        synchronized (socketHandles) {
+            connection = socketHandles.get(id);
+        }
+        if (connection == null) {
+            throw new PluginFormatException("E_INVALID_ARGUMENT",
+                    "Unknown WebSocket connection: " + id);
+        }
+        return connection;
+    }
+
+    private static JSONObject socket(WebSocketConnection connection) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("id", connection.id());
+        json.put("state", connection.state().name());
+        return json;
+    }
+
+    private static JSONObject fileEntry(FileEntry entry) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("name", entry.name());
+        json.put("path", entry.path());
+        json.put("directory", entry.directory());
+        json.put("size", entry.size());
+        json.put("modifiedAt", entry.modifiedAt());
+        return json;
+    }
+
+    private static JSONObject fileStat(FileStat stat) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("name", stat.name());
+        json.put("path", stat.path());
+        json.put("directory", stat.directory());
+        json.put("size", stat.size());
+        json.put("modifiedAt", stat.modifiedAt());
+        return json;
+    }
+
+    private static JSONObject locationSnapshot(LocationSnapshot snapshot) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("latitude", snapshot.latitude());
+        json.put("longitude", snapshot.longitude());
+        json.put("accuracyMeters", snapshot.accuracyMeters());
+        json.put("time", snapshot.time());
+        json.put("provider", snapshot.provider());
+        return json;
+    }
+
+    private Object appearance(String method, JSONObject request) throws Exception {        dev.nextgram.plugin.v1.host.AppearanceHost host = context.require(
                 dev.nextgram.plugin.v1.host.AppearanceHost.class);
         switch (method) {
             case "appearance.blurStrength":
@@ -1206,6 +1999,11 @@ final class ScriptBridge {
             }
         }
         return builder.build();
+    }
+
+    private Origin origin(JSONObject request) {
+        Origin active = adapter != null ? adapter.currentOrigin() : Origin.PLUGIN_UI;
+        return ScriptOrigin.resolve(request.optString("origin", null), active);
     }
 
     private static String enumName(String value) {
@@ -1353,15 +2151,43 @@ final class ScriptBridge {
         return builder.build();
     }
 
-    private static SendTextRequest sendText(JSONObject request) {
+    private SendTextRequest sendText(JSONObject request) {
         return SendTextRequest.builder()
                 .account(request.optInt("account", 0))
                 .dialogId(request.optLong("dialogId", 0))
                 .text(request.optString("text", ""))
+                .entities(messageEntities(request.optJSONArray("entities")))
                 .replyToMessageId(request.optInt("replyToMessageId", 0))
+                .topicId(request.optInt("topicId", 0))
                 .silent(request.optBoolean("silent", false))
                 .scheduleDate(request.optLong("scheduleDate", 0))
+                .origin(origin(request))
                 .build();
+    }
+
+    private static List<MessageEntity> messageEntities(JSONArray array) {
+        if (array == null || array.length() == 0) {
+            return java.util.Collections.emptyList();
+        }
+        List<MessageEntity> result = new ArrayList<>(array.length());
+        for (int index = 0; index < array.length(); index++) {
+            JSONObject item = array.optJSONObject(index);
+            if (item == null) {
+                continue;
+            }
+            MessageEntity.Type type;
+            try {
+                type = MessageEntity.Type.valueOf(enumName(item.optString("type", "OTHER")));
+            } catch (IllegalArgumentException error) {
+                type = MessageEntity.Type.OTHER;
+            }
+            result.add(new MessageEntity(
+                    type,
+                    item.optInt("offset", 0),
+                    item.optInt("length", 0),
+                    item.has("url") && !item.isNull("url") ? item.optString("url", null) : null));
+        }
+        return result;
     }
 
     private static EditTextRequest editText(JSONObject request) {
@@ -1373,12 +2199,13 @@ final class ScriptBridge {
                 .build();
     }
 
-    private static DeleteRequest deleteRequest(JSONObject request) {
+    private DeleteRequest deleteRequest(JSONObject request) {
         return DeleteRequest.builder()
                 .account(request.optInt("account", 0))
                 .dialogId(request.optLong("dialogId", 0))
                 .messageIds(ints(request.optJSONArray("messageIds")))
                 .mode("FOR_ALL".equals(enumName(request.optString("mode"))) ? DeleteMode.FOR_ALL : DeleteMode.FOR_ME)
+                .origin(origin(request))
                 .build();
     }
 
@@ -1402,26 +2229,49 @@ final class ScriptBridge {
                 .build();
     }
 
-    private static SendMediaRequest sendMedia(JSONObject request) {
-        JSONObject source = request.optJSONObject("source");
-        MediaSource mediaSource = null;
-        if (source != null) {
-            if (source.has("path")) {
-                mediaSource = MediaSource.asset(source.optString("path"));
-            } else if (source.has("uri")) {
-                mediaSource = MediaSource.file(source.optString("uri"));
-            }
-        }
+    private SendMediaRequest sendMedia(JSONObject request) throws PluginFormatException {
         return SendMediaRequest.builder()
                 .account(request.optInt("account", 0))
                 .dialogId(request.optLong("dialogId", 0))
                 .kind(MediaKind.valueOf(enumName(request.optString("kind", "PHOTO"))))
-                .source(mediaSource)
+                .source(mediaSource(request.optJSONObject("source")))
                 .caption(request.optString("caption", ""))
                 .replyToMessageId(request.optInt("replyToMessageId", 0))
+                .topicId(request.optInt("topicId", 0))
                 .silent(request.optBoolean("silent", false))
                 .scheduleDate(request.optLong("scheduleDate", 0))
+                .origin(origin(request))
                 .build();
+    }
+
+    private static MediaSource mediaSource(JSONObject source) throws PluginFormatException {
+        if (source == null) {
+            return null;
+        }
+        String type = source.optString("type", "");
+        if ("asset".equals(type) || source.has("path")) {
+            return MediaSource.asset(source.optString("path", ""));
+        }
+        if ("bytes".equals(type) || source.has("base64")) {
+            try {
+                return MediaSource.bytes(
+                        Base64.getDecoder().decode(source.optString("base64", "")),
+                        source.optString("mimeType", ""),
+                        source.optString("fileName", ""));
+            } catch (IllegalArgumentException error) {
+                throw new PluginFormatException("E_INVALID_ARGUMENT", "Media bytes are not valid base64");
+            }
+        }
+        if ("file".equals(type) || source.has("contentUri") || source.has("uri")) {
+            String uri = source.has("contentUri")
+                    ? source.optString("contentUri", "")
+                    : source.optString("uri", "");
+            return MediaSource.file(
+                    uri,
+                    source.optString("mimeType", ""),
+                    source.optString("fileName", ""));
+        }
+        return null;
     }
 
     private static <T> T await(CompletableFuture<T> future) throws Exception {
@@ -1455,6 +2305,21 @@ final class ScriptBridge {
             json.put("text", snapshot.text());
             json.put("caption", snapshot.caption());
             json.put("secret", snapshot.secret());
+            JSONArray entities = new JSONArray();
+            for (MessageEntity entity : snapshot.entities()) {
+                JSONObject item = new JSONObject();
+                item.put("type", entity.type().name());
+                item.put("offset", entity.offset());
+                item.put("length", entity.length());
+                if (entity.url() != null) {
+                    item.put("url", entity.url());
+                }
+                entities.put(item);
+            }
+            json.put("entities", entities);
+            if (snapshot.replyToMessageId() > 0) {
+                json.put("replyToMessageId", snapshot.replyToMessageId());
+            }
         } catch (JSONException ignored) {
         }
         return json;
@@ -1557,6 +2422,22 @@ final class ScriptBridge {
         return array.optJSONObject(0);
     }
 
+    private static JSONObject rights(dev.nextgram.plugin.v1.capabilities.ChatAdminRights rights) throws JSONException {
+        JSONObject json = new JSONObject();
+        json.put("changeInfo", rights.changeInfo());
+        json.put("postMessages", rights.postMessages());
+        json.put("editMessages", rights.editMessages());
+        json.put("deleteMessages", rights.deleteMessages());
+        json.put("banUsers", rights.banUsers());
+        json.put("inviteUsers", rights.inviteUsers());
+        json.put("pinMessages", rights.pinMessages());
+        json.put("addAdmins", rights.addAdmins());
+        json.put("anonymous", rights.anonymous());
+        json.put("manageCall", rights.manageCall());
+        json.put("manageTopics", rights.manageTopics());
+        return json;
+    }
+
     private static dev.nextgram.plugin.v1.capabilities.ChatAdminRights adminRights(JSONObject json) {
         if (json == null) {
             return dev.nextgram.plugin.v1.capabilities.ChatAdminRights.none();
@@ -1596,19 +2477,6 @@ final class ScriptBridge {
                 .manageTopics(json.optBoolean("manageTopics", false))
                 .untilDate(json.optLong("untilDate", 0))
                 .build();
-    }
-
-    private static MediaSource mediaSource(JSONObject json) {
-        if (json == null) {
-            return null;
-        }
-        if (json.has("path")) {
-            return MediaSource.asset(json.optString("path"));
-        }
-        if (json.has("uri")) {
-            return MediaSource.file(json.optString("uri"));
-        }
-        return null;
     }
 
     private static JSONArray links(List<dev.nextgram.plugin.v1.capabilities.InviteLink> links) {
@@ -1666,8 +2534,14 @@ final class ScriptBridge {
         return JSONObject.wrap(value);
     }
 
-    private static Object jsonValue(Object value) {
-        return value == null ? JSONObject.NULL : JSONObject.wrap(value);
+    private static Object jsonValue(Object value) throws PluginFormatException {
+        if (value == null) {
+            return JSONObject.NULL;
+        }
+        if (!ScriptBridgeJson.isJsonValue(value)) {
+            throw new PluginFormatException("E_PROTOCOL", "Stored value is not JSON");
+        }
+        return JSONObject.wrap(value);
     }
 
     private static int[] ints(JSONArray array) {
@@ -1693,14 +2567,6 @@ final class ScriptBridge {
     }
 
     private static String failure(String code, String message) {
-        JSONObject error = new JSONObject();
-        JSONObject detail = new JSONObject();
-        try {
-            detail.put("code", code);
-            detail.put("message", message != null ? message : code);
-            error.put("__error", detail);
-        } catch (JSONException ignored) {
-        }
-        return error.toString();
+        return ScriptBridgeJson.error(code, message);
     }
 }

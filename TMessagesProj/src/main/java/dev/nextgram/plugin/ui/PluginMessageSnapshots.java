@@ -38,7 +38,8 @@ public final class PluginMessageSnapshots {
                 message.messageText,
                 message.caption,
                 PluginEntities.toSdk(owner.entities),
-                message.isSecret()
+                message.isSecret(),
+                message.getReplyMsgId()
         );
     }
 
@@ -70,6 +71,37 @@ public final class PluginMessageSnapshots {
             List<MessageEntity> entities,
             boolean secret
     ) {
+        return create(
+                account,
+                dialogId,
+                messageId,
+                date,
+                senderId,
+                senderName,
+                outgoing,
+                kind,
+                text,
+                caption,
+                entities,
+                secret,
+                0);
+    }
+
+    public static MessageSnapshot create(
+            int account,
+            long dialogId,
+            int messageId,
+            long date,
+            long senderId,
+            String senderName,
+            boolean outgoing,
+            MessageKind kind,
+            CharSequence text,
+            CharSequence caption,
+            List<MessageEntity> entities,
+            boolean secret,
+            long replyToMessageId
+    ) {
         return new MessageSnapshot(
                 account,
                 dialogId,
@@ -82,7 +114,8 @@ public final class PluginMessageSnapshots {
                 text(text),
                 text(caption),
                 entities,
-                secret
+                secret,
+                replyToMessageId
         );
     }
 

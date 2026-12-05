@@ -135,6 +135,7 @@ public final class PluginSlotHost extends LinearLayout {
             detach();
             return;
         }
+        disposeContributions();
         removeAllViews();
         PluginRuntime pluginRuntime = PluginRuntime.peek();
         for (PluginSlotRegistry.Entry entry : entries) {
@@ -164,7 +165,10 @@ public final class PluginSlotHost extends LinearLayout {
             int height = heightDp > 0
                     ? Math.round(heightDp * getResources().getDisplayMetrics().density)
                     : LayoutParams.WRAP_CONTENT;
-            addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, height));
+            int childWidth = placement.width == LayoutParams.MATCH_PARENT
+                    ? LayoutParams.MATCH_PARENT
+                    : LayoutParams.WRAP_CONTENT;
+            addView(view, new LayoutParams(childWidth, height));
         }
         if (getChildCount() == 0) {
             detach();
@@ -183,7 +187,21 @@ public final class PluginSlotHost extends LinearLayout {
             parent.removeView(this);
             attached = false;
         }
+        disposeContributions();
         removeAllViews();
+    }
+
+    private void disposeContributions() {
+        PluginScreenRuntime runtime = PluginScreenRuntime.peek();
+        if (runtime == null) {
+            return;
+        }
+        for (PluginSlotRegistry.Entry entry : runtime.slots().contributions(slotKey)) {
+            SlotContribution contribution = entry.contribution();
+            if (contribution instanceof dev.nextgram.plugin.ui.DeclarativeSlotAdapter) {
+                ((dev.nextgram.plugin.ui.DeclarativeSlotAdapter) contribution).dispose();
+            }
+        }
     }
 
     private boolean granted(PluginContext plugin) {

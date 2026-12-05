@@ -85,6 +85,9 @@ import org.telegram.ui.Stories.recorder.StoryEntry;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.CurrenciesController;
 
+import dev.nextgram.plugin.resources.AndroidSoundHooks;
+import dev.nextgram.plugin.v1.host.SoundRole;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -3436,7 +3439,10 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     if (soundIn == 0 && !soundInLoaded) {
                         soundInLoaded = true;
-                        soundIn = soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_in, 1);
+                        String pluginSound = AndroidSoundHooks.activePath(SoundRole.IN_APP_RECEIVED);
+                        soundIn = pluginSound != null
+                                ? soundPool.load(pluginSound, 1)
+                                : soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_in, 1);
                     }
                     if (soundIn != 0) {
                         try {
@@ -4563,6 +4569,12 @@ public class NotificationsController extends BaseController implements Notificat
             if (!TextUtils.isEmpty(customSoundPath) && !TextUtils.equals(soundPath, customSoundPath)) {
                 isInternalSoundFile = customIsInternalSound;
                 soundPath = customSoundPath;
+                isDefault = false;
+            }
+            String pluginNotificationSound = AndroidSoundHooks.activePath(SoundRole.NOTIFICATION);
+            if (TextUtils.isEmpty(customSoundPath) && pluginNotificationSound != null) {
+                soundPath = pluginNotificationSound;
+                isInternalSoundFile = true;
                 isDefault = false;
             }
             if (customImportance != 3 && importance != customImportance) {
@@ -5796,6 +5808,10 @@ public class NotificationsController extends BaseController implements Notificat
                     && !TextUtils.equals(intercepted.channelId(), mainNotification.getChannelId())) {
                 builder.setChannelId(intercepted.channelId());
             }
+            if (!dialogKey.story) {
+                dev.nextgram.plugin.host.PluginNotificationEvents.posted(
+                        currentAccount, dialogId, name, text.toString());
+            }
             FileLog.d("showExtraNotifications: holders.add " + dialogId);
             holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder));
             wearNotificationsIds.put(dialogId, internalId);
@@ -6020,11 +6036,23 @@ public class NotificationsController extends BaseController implements Notificat
         return finalBitmap;
     }
 
+    public void resetResourceSounds() {
+        notificationsQueue.postRunnable(() -> {
+            soundIn = 0;
+            soundOut = 0;
+            soundInLoaded = false;
+            soundOutLoaded = false;
+            if (soundPool != null) {
+                soundPool.release();
+                soundPool = null;
+            }
+        });
+    }
+
     public void playOutChatSound() {
         if (!inChatSoundEnabled || MediaController.getInstance().isRecordingAudio()) {
             return;
-        }
-        try {
+        }        try {
             if (audioManager.getRingerMode() == AudioManager.RINGER_MODE_SILENT) {
                 return;
             }
@@ -6051,7 +6079,10 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (soundOut == 0 && !soundOutLoaded) {
                     soundOutLoaded = true;
-                    soundOut = soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_out, 1);
+                    String pluginSound = AndroidSoundHooks.activePath(SoundRole.IN_APP_SENT);
+                    soundOut = pluginSound != null
+                            ? soundPool.load(pluginSound, 1)
+                            : soundPool.load(ApplicationLoader.applicationContext, R.raw.sound_out, 1);
                 }
                 if (soundOut != 0) {
                     try {

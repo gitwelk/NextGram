@@ -3,6 +3,7 @@ package dev.nextgram.plugin.host;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -40,7 +41,7 @@ public class PluginInstallerTest {
         pluginsRoot = temporaryFolder.newFolder("plugins");
         File data = temporaryFolder.newFolder("data");
         registry = new PluginRegistry(new File(pluginsRoot, "index.json"));
-        installer = new PluginInstaller(pluginsRoot, data, registry);
+        installer = new PluginInstaller(pluginsRoot, data, registry, new NgpVerifier(), 36);
     }
 
     @Test
@@ -96,6 +97,46 @@ public class PluginInstallerTest {
         installer.install(verified, new InstallRequest(grants(), "test", false));
         try {
             installer.install(previewSigned(), new InstallRequest(grants(), "test", false));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_DOWNGRADE", exception.code());
+        }
+    }
+
+    @Test
+    public void allowsSameVersionCodeFromDevInboxInDeveloperMode() throws Exception {
+        String id = "dev.example.devinbox";
+        File first = writePackage(id, 1, "1.0.0", "script");
+        installer.install(
+                installer.preview(first, new NgpVerifier.VerifyOptions(true, "13.4.0")),
+                new InstallRequest(new LinkedHashSet<>(), "dev-inbox", true)
+        );
+
+        File second = writePackage(id, 1, "1.0.0", "script", "-changed");
+        InstalledPlugin installed = installer.install(
+                installer.preview(second, new NgpVerifier.VerifyOptions(true, "13.4.0")),
+                new InstallRequest(new LinkedHashSet<>(), "dev-inbox", true)
+        );
+
+        assertEquals(1, installed.versionCode());
+        assertEquals("dev-inbox", installed.source());
+    }
+
+    @Test
+    public void rejectsDifferentContentAtSameVersionCodeOutsideDevInbox() throws Exception {
+        String id = "dev.example.sameversion";
+        File first = writePackage(id, 1, "1.0.0", "script");
+        installer.install(
+                installer.preview(first, new NgpVerifier.VerifyOptions(true, "13.4.0")),
+                new InstallRequest(new LinkedHashSet<>(), "test", true)
+        );
+
+        File second = writePackage(id, 1, "1.0.0", "script", "-changed");
+        try {
+            installer.install(
+                    installer.preview(second, new NgpVerifier.VerifyOptions(true, "13.4.0")),
+                    new InstallRequest(new LinkedHashSet<>(), "test", true)
+            );
             fail("Expected PluginFormatException");
         } catch (PluginFormatException exception) {
             assertEquals("E_DOWNGRADE", exception.code());
@@ -230,6 +271,40 @@ public class PluginInstallerTest {
     }
 
     @Test
+    public void rejectsScriptAndHybridInstallOnApi25() throws Exception {
+        File data = new File(temporaryFolder.getRoot(), "legacy-data");
+        PluginInstaller legacy = new PluginInstaller(
+                pluginsRoot, data, registry, new NgpVerifier(), 25);
+        File script = writePackage("dev.example.legacy.script", 1, "1.0.0", "script");
+        try {
+            legacy.preview(script, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_UNSUPPORTED_API", exception.code());
+        }
+        File hybrid = writePackage("dev.example.legacy.hybrid", 1, "1.0.0", "hybrid");
+        try {
+            legacy.preview(hybrid, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+            fail("Expected PluginFormatException");
+        } catch (PluginFormatException exception) {
+            assertEquals("E_UNSUPPORTED_API", exception.code());
+        }
+    }
+
+    @Test
+    public void acceptsCodeInstallOnApi25() throws Exception {
+        File data = new File(temporaryFolder.getRoot(), "legacy-code-data");
+        PluginInstaller legacy = new PluginInstaller(
+                pluginsRoot, data, registry, new NgpVerifier(), 25);
+        File code = writePackage("dev.example.legacy.code", 1, "1.0.0", "code");
+        VerifiedPackage verified = legacy.preview(
+                code, new NgpVerifier.VerifyOptions(true, "13.4.0"));
+        InstalledPlugin installed = legacy.install(
+                verified, new InstallRequest(new LinkedHashSet<>(), "test", true));
+        assertEquals(PluginKind.CODE, installed.kind());
+    }
+
+    @Test
     public void failedUpdateKeepsPreviousVersionInstalledAndEnabled() throws Exception {
         File first = writePackage("dev.example.update", 1, "1.0.0", "code");
         installer.install(
@@ -258,6 +333,27 @@ public class PluginInstallerTest {
         assertTrue(installed.enabled());
         assertTrue(new File(installed.payloadPath(), "android/dex/classes.dex").exists());
         assertFalse(new File(pluginsRoot, "dev.example.update/2").exists());
+    }
+
+    @Test
+    public void recordsFailureKindAndResetsItOnEnable() throws Exception {
+        InstalledPlugin installed = installer.install(
+                previewSigned(), new InstallRequest(grants(), "test", false));
+
+        installer.recordCrash(installed.id(), "boom", PluginFailure.Kind.FATAL);
+
+        InstalledPlugin crashed = registry.get(installed.id());
+        assertEquals(1, crashed.crashCount());
+        assertEquals("fatal", crashed.lastFailureKind());
+        assertEquals("boom", crashed.lastError());
+
+        installer.setEnabled(installed.id(), false);
+        installer.setEnabled(installed.id(), true);
+
+        InstalledPlugin enabled = registry.get(installed.id());
+        assertEquals(0, enabled.crashCount());
+        assertNull(enabled.lastFailureKind());
+        assertNull(enabled.lastError());
     }
 
     private InstalledPlugin registerBuiltIn(String id, boolean core) {
@@ -291,6 +387,16 @@ public class PluginInstallerTest {
     }
 
     private File writePackage(String id, int versionCode, String version, String kind) throws Exception {
+        return writePackage(id, versionCode, version, kind, "");
+    }
+
+    private File writePackage(
+            String id,
+            int versionCode,
+            String version,
+            String kind,
+            String descriptionSuffix
+    ) throws Exception {
         File packageFile = new File(temporaryFolder.getRoot(), id + "-" + versionCode + ".ngp");
         String manifest = "{"
                 + "\"format\":\"ngp\","
@@ -309,7 +415,7 @@ public class PluginInstallerTest {
                         ? "\"script\":\"script/main.js\"," : "")
                 + (kind.equals("hybrid")
                         ? "\"nativeMethods\":[\"applyPatch\"]," : "")
-                + "\"description\":\"Test plugin\","
+                + "\"description\":\"Test plugin" + descriptionSuffix + "\","
                 + "\"author\":{\"name\":\"Example\"},"
                 + "\"license\":\"MIT\","
                 + "\"icon\":\"assets/icon.png\","

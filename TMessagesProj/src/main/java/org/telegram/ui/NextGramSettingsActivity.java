@@ -18,6 +18,7 @@ import dev.nextgram.plugin.host.ContributionRegistry;
 import dev.nextgram.plugin.host.InstalledPlugin;
 import dev.nextgram.plugin.host.PluginGuard;
 import dev.nextgram.plugin.host.PluginRuntime;
+import dev.nextgram.plugin.resources.HostResourceResolver;
 import dev.nextgram.plugin.ui.NextGramPluginSettingsActivity;
 import dev.nextgram.plugin.ui.PluginSettingsCell;
 import dev.nextgram.plugin.v1.PluginContext;
@@ -109,8 +110,10 @@ public class NextGramSettingsActivity extends UniversalFragment {
             cell.setEntry(
                     plugin,
                     entry.icon(),
-                    entry.title().fallback(),
-                    entry.subtitle() != null ? entry.subtitle().fallback() : null,
+                    HostResourceResolver.localized(entry.title().fallback()),
+                    entry.subtitle() != null
+                            ? HostResourceResolver.localized(entry.subtitle().fallback())
+                            : null,
                     i < entries.size() - 1
             );
             cell.setOnClickListener(view -> openEntry(contribution.pluginId(), entry));

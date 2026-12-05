@@ -242,6 +242,8 @@ import org.telegram.ui.bots.BotWebViewAttachedSheet;
 import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.bots.WebViewRequestProps;
 
+import dev.nextgram.plugin.ui.PluginScreenSeams;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -6937,6 +6939,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (runtime != null) {
             runtime.onAppEvent(dev.nextgram.plugin.v1.AppEvent.Type.PAUSE);
         }
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onActivityPaused();
         super.onPause();
         isResumed = false;
         WidgetMedia.onAppPaused(true);
@@ -7189,6 +7192,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) onBackInvokedCallback);
             }
         }
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onActivityDestroyed(this);
         Bulletin.removeDelegate(frameLayout);
         VideoAds.dropCache();
 
@@ -7265,6 +7269,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         super.onResume();
         WidgetMedia.onAppPaused(false);
         isResumed = true;
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onActivityResumed(this);
         PipCoordinator.getInstance().onActivityResume(this);
         if (onResumeStaticCallback != null) {
             onResumeStaticCallback.run();
@@ -7420,6 +7425,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onSurfaceChanged();
         AndroidUtilities.checkDisplaySize(this, newConfig);
         orientationController.update();
         AndroidUtilities.setPreferredMaxRefreshRate(getWindow());
@@ -7606,6 +7612,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (id == NotificationCenter.didSetPasscode) {
             flagSecureReason.invalidate();
         } else if (id == NotificationCenter.reloadInterface) {
+            PluginScreenSeams.onLocaleChanged();
             boolean last = mainFragmentsStack.size() > 1 && mainFragmentsStack.get(mainFragmentsStack.size() - 1) instanceof ProfileActivity;
             if (last) {
                 ProfileActivity profileActivity = (ProfileActivity) mainFragmentsStack.get(mainFragmentsStack.size() - 1);
@@ -8820,6 +8827,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public boolean needPresentFragment(INavigationLayout layout, INavigationLayout.NavigationParams params) {
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onSurfaceChanged();
         BaseFragment fragment = params.fragment;
         boolean removeLast = params.removeLast;
         boolean forceWithoutAnimation = params.noAnimation;
@@ -8944,6 +8952,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public boolean needAddFragmentToStack(BaseFragment fragment, INavigationLayout layout) {
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onSurfaceChanged();
         if (AndroidUtilities.isTablet()) {
             if (fragment instanceof DialogsActivity || fragment instanceof MainTabsActivity) {
                 boolean needReplace = layout != actionBarLayout;
@@ -9017,6 +9026,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public boolean needCloseLastFragment(INavigationLayout layout) {
+        dev.nextgram.plugin.host.PluginOverlayRuntime.onSurfaceChanged();
         if (AndroidUtilities.isTablet()) {
             if (layout == actionBarLayout && layout.getFragmentStack().size() <= 1 && !switchingAccount) {
                 onFinish();

@@ -16,6 +16,7 @@ public final class Permissions {
     public static final String UI_DRAWER = "ui.drawer";
     public static final String UI_COMPOSER = "ui.composer";
     public static final String UI_SCREENS = "ui.screens";
+    public static final String UI_OVERLAY = "ui.overlay";
     public static final String UI_CUSTOM_SCREENS = "ui.custom_screens";
     public static final String UI_RESOURCES = "ui.resources";
     public static final String UI_STRINGS = "ui.strings";
@@ -35,6 +36,10 @@ public final class Permissions {
     public static final String CONTACTS_READ = "contacts.read";
     public static final String MEDIA_READ = "media.read";
     public static final String MEDIA_WRITE = "media.write";
+    public static final String MEDIA_PLAYBACK = "media.playback";
+    public static final String MEDIA_RECORD = "media.record";
+    public static final String MEDIA_CAMERA = "media.camera";
+    public static final String MEDIA_TTS = "media.tts";
     public static final String NOTIFICATIONS_READ = "notifications.read";
     public static final String NOTIFICATIONS_MANAGE = "notifications.manage";
     public static final String ACCOUNTS_LIST = "accounts.list";
@@ -44,6 +49,8 @@ public final class Permissions {
     public static final String CLIPBOARD_READ = "clipboard.read";
     public static final String CLIPBOARD_WRITE = "clipboard.write";
     public static final String LOCATION = "location";
+    public static final String FILES_READ = "files.read";
+    public static final String FILES_WRITE = "files.write";
     public static final String BACKGROUND = "background";
 
     public enum Risk {
@@ -67,6 +74,7 @@ public final class Permissions {
         risks.put(UI_DRAWER, Risk.LOW);
         risks.put(UI_COMPOSER, Risk.MEDIUM);
         risks.put(UI_SCREENS, Risk.HIGH);
+        risks.put(UI_OVERLAY, Risk.HIGH);
         risks.put(UI_CUSTOM_SCREENS, Risk.LOW);
         risks.put(UI_RESOURCES, Risk.HIGH);
         risks.put(UI_STRINGS, Risk.HIGH);
@@ -86,6 +94,10 @@ public final class Permissions {
         risks.put(CONTACTS_READ, Risk.HIGH);
         risks.put(MEDIA_READ, Risk.HIGH);
         risks.put(MEDIA_WRITE, Risk.HIGH);
+        risks.put(MEDIA_PLAYBACK, Risk.LOW);
+        risks.put(MEDIA_RECORD, Risk.HIGH);
+        risks.put(MEDIA_CAMERA, Risk.HIGH);
+        risks.put(MEDIA_TTS, Risk.LOW);
         risks.put(NOTIFICATIONS_READ, Risk.HIGH);
         risks.put(NOTIFICATIONS_MANAGE, Risk.MEDIUM);
         risks.put(ACCOUNTS_LIST, Risk.LOW);
@@ -95,6 +107,8 @@ public final class Permissions {
         risks.put(CLIPBOARD_READ, Risk.HIGH);
         risks.put(CLIPBOARD_WRITE, Risk.LOW);
         risks.put(LOCATION, Risk.HIGH);
+        risks.put(FILES_READ, Risk.LOW);
+        risks.put(FILES_WRITE, Risk.HIGH);
         risks.put(BACKGROUND, Risk.MEDIUM);
         RISKS = Collections.unmodifiableMap(risks);
 
@@ -108,6 +122,7 @@ public final class Permissions {
         Set<String> requiresMinHost = new LinkedHashSet<>();
         requiresMinHost.add(UI_RESOURCES);
         requiresMinHost.add(UI_STRINGS);
+        requiresMinHost.add(UI_OVERLAY);
         requiresMinHost.add(MESSAGES_REACT);
         requiresMinHost.add(MESSAGES_AUTOMATION);
         requiresMinHost.add(CHATS_MEMBERS_READ);
@@ -115,6 +130,15 @@ public final class Permissions {
         requiresMinHost.add(CHATS_JOIN);
         requiresMinHost.add(CHATS_ADMIN);
         requiresMinHost.add(INTERNAL_ACCESS);
+        requiresMinHost.add(MEDIA_PLAYBACK);
+        requiresMinHost.add(MEDIA_RECORD);
+        requiresMinHost.add(MEDIA_CAMERA);
+        requiresMinHost.add(MEDIA_TTS);
+        requiresMinHost.add(CLIPBOARD_READ);
+        requiresMinHost.add(CLIPBOARD_WRITE);
+        requiresMinHost.add(LOCATION);
+        requiresMinHost.add(FILES_READ);
+        requiresMinHost.add(FILES_WRITE);
         REQUIRES_MIN_HOST = Collections.unmodifiableSet(requiresMinHost);
     }
 

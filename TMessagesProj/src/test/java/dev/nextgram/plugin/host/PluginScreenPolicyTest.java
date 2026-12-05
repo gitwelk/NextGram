@@ -77,6 +77,20 @@ public class PluginScreenPolicyTest {
     }
 
     @Test
+    public void overlaySurfacePolicyHidesProtectedAndInactiveSurfaces() {
+        assertTrue(PluginScreenPolicy.allows(
+                "org.telegram.ui.DialogsActivity", false, 1, true, false, false));
+        assertFalse(PluginScreenPolicy.allows(
+                "org.telegram.ui.ChatActivity", false, 1, true, true, false));
+        assertFalse(PluginScreenPolicy.allows(
+                "org.telegram.ui.DialogsActivity", true, 1, true, false, false));
+        assertFalse(PluginScreenPolicy.allows(
+                "org.telegram.ui.DialogsActivity", false, 1, false, false, false));
+        assertFalse(PluginScreenPolicy.allows(
+                "org.telegram.ui.DialogsActivity", false, 1, true, false, true));
+    }
+
+    @Test
     public void pluginOwnedScreenAllowsStockNavigation() {
         String className = "dev.nextgram.plugin.host.PluginScreenHostFragment";
 

@@ -20,7 +20,14 @@ import dev.nextgram.plugin.v1.capabilities.MediaSource;
 import dev.nextgram.plugin.v1.capabilities.PickFileRequest;
 import dev.nextgram.plugin.v1.capabilities.PickedFile;
 import dev.nextgram.plugin.v1.capabilities.SendMediaRequest;
+import dev.nextgram.plugin.v1.media.CapturePhotoRequest;
+import dev.nextgram.plugin.v1.media.MediaPlayerHandle;
+import dev.nextgram.plugin.v1.media.PlayMediaRequest;
+import dev.nextgram.plugin.v1.media.SpeakRequest;
+import dev.nextgram.plugin.v1.media.VoiceRecordRequest;
+import dev.nextgram.plugin.v1.media.VoiceRecording;
 import dev.nextgram.plugin.v1.snapshots.MessageSnapshot;
+import dev.nextgram.plugin.media.MediaPolicy;
 
 public final class PluginMediaImpl implements Media {
 
@@ -40,6 +47,7 @@ public final class PluginMediaImpl implements Media {
     private final Set<CompletableFuture<byte[]>> pending = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile Picker picker;
+    private volatile PluginMediaRuntime mediaRuntime;
 
     public PluginMediaImpl(
             File payloadDir,
@@ -86,6 +94,17 @@ public final class PluginMediaImpl implements Media {
     public void close() {
         if (!closed.compareAndSet(false, true)) {
             return;
+        }
+        PluginMediaRuntime runtime = mediaRuntime;
+        if (runtime != null) {
+            runtime.close();
+        }
+        Picker currentPicker = picker;
+        if (currentPicker instanceof AutoCloseable) {
+            try {
+                ((AutoCloseable) currentPicker).close();
+            } catch (Exception ignored) {
+            }
         }
         for (CompletableFuture<byte[]> future : pending) {
             future.completeExceptionally(shutdownFailure());
@@ -216,6 +235,146 @@ public final class PluginMediaImpl implements Media {
         }
         PluginContext context = runtime.pluginContext(pluginId);
         return context != null ? context.messages() : null;
+    }
+
+    @Override
+    public CompletableFuture<MediaPlayerHandle> openPlayer(PlayMediaRequest request) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
+        if (!permissions.isGranted(Permissions.MEDIA_PLAYBACK)) {
+            return failed("E_PERMISSION", "Permission is required: media.playback");
+        }
+        String problem = MediaPolicy.playbackProblem(request);
+        if (problem != null) {
+            return failed("E_INVALID_ARGUMENT", problem);
+        }
+        PluginMediaRuntime runtime = mediaRuntime();
+        if (runtime == null) {
+            return failed("E_UNSUPPORTED", "Media playback is not available in this build");
+        }
+        audit("media_playback", "requested");
+        return runtime.openPlayer(request);
+    }
+
+    @Override
+    public CompletableFuture<VoiceRecording> startVoiceRecording(VoiceRecordRequest request) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
+        if (!permissions.isGranted(Permissions.MEDIA_RECORD)) {
+            return failed("E_PERMISSION", "Permission is required: media.record");
+        }
+        String problem = MediaPolicy.recordProblem(request);
+        if (problem != null) {
+            return failed("E_INVALID_ARGUMENT", problem);
+        }
+        PluginMediaRuntime runtime = mediaRuntime();
+        if (runtime == null) {
+            return failed("E_UNSUPPORTED", "Voice recording is not available in this build");
+        }
+        audit("media_record", "requested");
+        return runtime.startVoiceRecording(request);
+    }
+
+    @Override
+    public CompletableFuture<PickedFile> capturePhoto(CapturePhotoRequest request) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
+        if (!permissions.isGranted(Permissions.MEDIA_CAMERA)) {
+            return failed("E_PERMISSION", "Permission is required: media.camera");
+        }
+        String problem = MediaPolicy.captureProblem(request);
+        if (problem != null) {
+            return failed("E_INVALID_ARGUMENT", problem);
+        }
+        PluginMediaRuntime runtime = mediaRuntime();
+        if (runtime == null) {
+            return failed("E_UNSUPPORTED", "Camera capture is not available in this build");
+        }
+        audit("media_camera", "requested");
+        return runtime.capturePhoto(request);
+    }
+
+    @Override
+    public CompletableFuture<Void> speak(SpeakRequest request) {
+        if (closed.get()) {
+            return failed("E_UNSUPPORTED", "Plugin is unloaded");
+        }
+        if (!permissions.isGranted(Permissions.MEDIA_TTS)) {
+            return failed("E_PERMISSION", "Permission is required: media.tts");
+        }
+        String problem = MediaPolicy.speechProblem(request);
+        if (problem != null) {
+            return failed("E_INVALID_ARGUMENT", problem);
+        }
+        PluginMediaRuntime runtime = mediaRuntime();
+        if (runtime == null) {
+            return failed("E_UNSUPPORTED", "Text to speech is not available in this build");
+        }
+        audit("media_tts", "requested");
+        return runtime.speak(request);
+    }
+
+    @Override
+    public void stopSpeaking() {
+        PluginMediaRuntime runtime = mediaRuntime;
+        if (runtime != null) {
+            runtime.stopSpeaking();
+        }
+    }
+
+    @Override
+    public boolean isSpeaking() {
+        PluginMediaRuntime runtime = mediaRuntime;
+        return runtime != null && runtime.isSpeaking();
+    }
+
+    void onAppBackgrounded() {
+        PluginMediaRuntime runtime = mediaRuntime;
+        if (runtime != null) {
+            runtime.onAppBackgrounded();
+        }
+    }
+
+    void onPermissionRevoked(String permission) {
+        PluginMediaRuntime runtime = mediaRuntime;
+        if (runtime != null) {
+            runtime.onPermissionRevoked(permission);
+        }
+    }
+
+    private PluginMediaRuntime mediaRuntime() {
+        if (runtime == null) {
+            return null;
+        }
+        PluginMediaRuntime current = mediaRuntime;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (mediaRuntime == null) {
+                mediaRuntime = new PluginMediaRuntime(runtime.appContext(), pluginId, payloadDir);
+            }
+            return mediaRuntime;
+        }
+    }
+
+    private void audit(String action, String result) {
+        if (audit == null) {
+            return;
+        }
+        audit.record(
+                pluginId,
+                action,
+                -1,
+                0,
+                0,
+                new int[0],
+                result,
+                System.currentTimeMillis()
+        );
     }
 
     private File resolveAsset(String path) {

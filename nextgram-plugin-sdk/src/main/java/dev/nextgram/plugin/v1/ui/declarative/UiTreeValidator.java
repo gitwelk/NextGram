@@ -15,6 +15,7 @@ public final class UiTreeValidator {
     public static final int MAX_STRING_LENGTH = 10_000;
     public static final int MAX_CANVAS_OPS = 10_000;
     public static final long MAX_SERIALIZED_BYTES = 2L * 1024 * 1024;
+    public static final double MAX_BACKDROP_BLUR_DP = 100;
 
     private static final Set<String> TYPES = new LinkedHashSet<>(Arrays.asList(
             "column", "row", "stack", "scroll", "list", "grid", "text", "richText",
@@ -63,6 +64,10 @@ public final class UiTreeValidator {
         if (shapeError != null) {
             return shapeError;
         }
+        String effectError = checkEffects(node);
+        if (effectError != null) {
+            return effectError;
+        }
         for (UiNode child : node.children()) {
             String error = visit(child, depth + 1, counter);
             if (error != null) {
@@ -80,7 +85,10 @@ public final class UiTreeValidator {
 
     private static String checkStrings(UiNode node) {
         if (tooLong(node.text()) || tooLong(node.src()) || tooLong(node.name())
-                || tooLong(node.value()) || tooLong(node.placeholder())) {
+                || tooLong(node.value()) || tooLong(node.placeholder())
+                || tooLong(node.action()) || tooLong(node.onLongPress())
+                || tooLong(node.onSwipe()) || tooLong(node.onDoubleTap())
+                || tooLong(node.onTouch())) {
             return "String exceeds " + MAX_STRING_LENGTH + " characters";
         }
         if (node.spans() != null) {
@@ -116,6 +124,80 @@ public final class UiTreeValidator {
             if (tooLong(node.a11y().label()) || tooLong(node.a11y().hint())) {
                 return "Accessibility label exceeds " + MAX_STRING_LENGTH + " characters";
             }
+        }
+        Style style = node.style();
+        if (style != null) {
+            if (tooLong(style.scrim())) {
+                return "Scrim color exceeds " + MAX_STRING_LENGTH + " characters";
+            }
+        }
+        return null;
+    }
+
+    private static String checkEffects(UiNode node) {
+        String enterError = checkAnimation(node.enter(), "enter");
+        if (enterError != null) {
+            return enterError;
+        }
+        String animateError = checkAnimation(node.animate(), "animate");
+        if (animateError != null) {
+            return animateError;
+        }
+        PressFeedback press = node.press();
+        if (press != null) {
+            if (press.scale() < PressFeedback.MIN_SCALE || press.scale() > PressFeedback.MAX_SCALE) {
+                return "Press scale must be between "
+                        + PressFeedback.MIN_SCALE + " and " + PressFeedback.MAX_SCALE;
+            }
+            if (press.alpha() < PressFeedback.MIN_ALPHA || press.alpha() > PressFeedback.MAX_ALPHA) {
+                return "Press alpha must be between "
+                        + PressFeedback.MIN_ALPHA + " and " + PressFeedback.MAX_ALPHA;
+            }
+            if (press.durationMs() < 0 || press.durationMs() > PressFeedback.MAX_DURATION_MS) {
+                return "Press duration must be between 0 and "
+                        + PressFeedback.MAX_DURATION_MS + " ms";
+            }
+        }
+        Style style = node.style();
+        if (style != null) {
+            if (style.backdropBlur() != null
+                    && (style.backdropBlur() < 0 || style.backdropBlur() > MAX_BACKDROP_BLUR_DP)) {
+                return "Backdrop blur must be between 0 and " + MAX_BACKDROP_BLUR_DP + " dp";
+            }
+            if (style.dim() != null && (style.dim() < 0 || style.dim() > 1)) {
+                return "Dim must be between 0 and 1";
+            }
+        }
+        return null;
+    }
+
+    private static String checkAnimation(NodeAnimation animation, String property) {
+        if (animation == null) {
+            return null;
+        }
+        if (animation.effect() == null || animation.direction() == null
+                || animation.easing() == null) {
+            return property + " animation has an invalid effect, direction or easing";
+        }
+        if (animation.durationMs() < 0 || animation.durationMs() > NodeAnimation.MAX_DURATION_MS) {
+            return property + " duration must be between 0 and "
+                    + NodeAnimation.MAX_DURATION_MS + " ms";
+        }
+        if (animation.delayMs() < 0 || animation.delayMs() > NodeAnimation.MAX_DELAY_MS) {
+            return property + " delay must be between 0 and "
+                    + NodeAnimation.MAX_DELAY_MS + " ms";
+        }
+        if (animation.distanceDp() < 0 || animation.distanceDp() > NodeAnimation.MAX_DISTANCE_DP) {
+            return property + " distance must be between 0 and "
+                    + NodeAnimation.MAX_DISTANCE_DP + " dp";
+        }
+        if (animation.scale() < NodeAnimation.MIN_SCALE
+                || animation.scale() > NodeAnimation.MAX_SCALE) {
+            return property + " scale must be between "
+                    + NodeAnimation.MIN_SCALE + " and " + NodeAnimation.MAX_SCALE;
+        }
+        if (animation.repeat() < 0 || animation.repeat() > NodeAnimation.MAX_REPEAT) {
+            return property + " repeat must be between 0 and " + NodeAnimation.MAX_REPEAT;
         }
         return null;
     }

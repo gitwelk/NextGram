@@ -22,6 +22,11 @@ import dev.nextgram.plugin.v1.ui.declarative.UiNode;
 public final class DeclarativeSlotAdapter implements SlotContribution {
 
     private final DeclarativeSlot slot;
+    private final Runnable invalidator = this::invalidate;
+    private PluginRenderContainer currentContainer;
+    private SlotContext currentContext;
+    private String currentPluginId;
+    private int generation;
 
     public DeclarativeSlotAdapter(DeclarativeSlot slot) {
         this.slot = slot;
@@ -34,34 +39,87 @@ public final class DeclarativeSlotAdapter implements SlotContribution {
 
     @Override
     public View createView(SlotContext context) {
-        if (!offloads(slot)) {
-            return build(slot.createTree(context), context);
+        generation++;
+        if (currentContainer != null) {
+            currentContainer.cancel();
         }
-        PluginRenderContainer container = new PluginRenderContainer(context.context());
         SlotContext snapshot = new SlotContextSnapshot(context);
-        String pluginId = pluginId(snapshot);
+        PluginRenderContainer container = new PluginRenderContainer(context.context());
+        currentContainer = container;
+        currentContext = context;
+        currentPluginId = pluginId(snapshot);
+        PluginUiInvalidator.register(currentPluginId, invalidator);
+        render(snapshot, container, generation, offloads(slot));
+        return container;
+    }
+
+    public void invalidate() {
+        PluginRenderContainer container = currentContainer;
+        SlotContext context = currentContext;
+        if (container == null || context == null || container.isCancelled()
+                || container.getParent() == null) {
+            return;
+        }
+        generation++;
+        render(new SlotContextSnapshot(context), container, generation, offloads(slot));
+    }
+
+    public void dispose() {
+        PluginUiInvalidator.unregister(currentPluginId, invalidator);
+        PluginRenderContainer container = currentContainer;
+        if (container != null) {
+            container.cancel();
+        }
+        currentContainer = null;
+        currentContext = null;
+    }
+
+    private void render(
+            SlotContext context,
+            PluginRenderContainer container,
+            int current,
+            boolean async
+    ) {
+        String pluginId = pluginId(context);
+        if (!async) {
+            UiNode tree = createTree(context, container, pluginId);
+            if (tree == null) {
+                container.clear();
+                return;
+            }
+            attach(container, current, tree, context, pluginId);
+            return;
+        }
         try {
             Future<?> task = PluginRenderThreads.submit(
-                    () -> acquireTree(snapshot, container, pluginId));
+                    () -> acquireTree(context, container, pluginId, current));
             container.track(task);
         } catch (RejectedExecutionException error) {
             Log.e("ngp/" + pluginId, "Plugin slot render queue is full", error);
             container.clear();
         }
-        return container;
     }
 
     private void acquireTree(
             SlotContext context,
             PluginRenderContainer container,
-            String pluginId
+            String pluginId,
+            int current
     ) {
         UiNode tree = createTree(context, container, pluginId);
         if (tree == null) {
-            PluginRenderThreads.postMain(container::clear);
+            PluginRenderThreads.postMain(() -> discard(container, current));
             return;
         }
-        PluginRenderThreads.postMain(() -> attach(container, tree, context, pluginId));
+        PluginRenderThreads.postMain(
+                () -> attach(container, current, tree, context, pluginId));
+    }
+
+    private void discard(PluginRenderContainer container, int current) {
+        if (generation != current || container != currentContainer) {
+            return;
+        }
+        container.clear();
     }
 
     private UiNode createTree(
@@ -97,27 +155,35 @@ public final class DeclarativeSlotAdapter implements SlotContribution {
 
     private void attach(
             PluginRenderContainer container,
+            int current,
             UiNode tree,
             SlotContext context,
             String pluginId
     ) {
-        if (container.isCancelled() || container.getParent() == null) {
+        if (generation != current || container != currentContainer || container.isCancelled()) {
             return;
         }
         View content = PluginGuard.callValue(
                 pluginId, "slot view", () -> build(tree, context), null);
         if (content == null) {
-            container.clear();
+            if (generation == current) {
+                container.clear();
+            }
             return;
         }
-        container.showContent(content);
+        if (!container.showContent(content) && generation == current) {
+            container.clear();
+        }
     }
 
     private View build(UiNode tree, SlotContext context) {
+        String pluginId = pluginId(context);
+        PluginI18n i18n = PluginI18n.forPlugin(pluginId, context.context());
         PluginDeclarativeRenderer renderer = new PluginDeclarativeRenderer(
                 context.context(),
                 (action, nodeKey, value) -> slot.onAction(action, nodeKey, value),
-                new SlotTokens(context));
+                new SlotTokens(context),
+                i18n::resolve);
         return renderer.render(tree);
     }
 

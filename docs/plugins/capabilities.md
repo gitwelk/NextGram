@@ -25,12 +25,20 @@ available in Java and, through the bridge, in TypeScript.
 | `Interceptors.outgoing` | `messages.send` |
 | `Interceptors.notification` | `notifications.manage` |
 | `Http.request` | `network` |
+| `Files.list/read/stat/usage` | `files.read` |
+| `Files.write/mkdir/delete` | `files.write` |
+| `Clipboard.read` | `clipboard.read` |
+| `Clipboard.write` | `clipboard.write` |
+| `Location.lastKnown/requestCurrent` | `location` |
+| `Contacts.list` | `contacts.read` |
+| `WebSockets.connect` | `network` |
 | `Media.pickFile/readAsset` | `media.read` |
 | `Media.sendPhoto/sendDocument/sendVoice/sendSticker` | `media.write` + `messages.send` |
 | `Notifications.list` | `notifications.read` |
 | `Notifications.cancel/update` | `notifications.manage` |
 | `ResourcesHost.apply` | `ui.resources`; strings also `ui.strings` |
 | `Screens.replace/addSlot` | `ui.screens` plus the screen content permissions |
+| `AndroidHost.overlay().show` / `ctx.overlays.show` | `ui.overlay` |
 | `InternalHost` | `internal.access` and kind `java`/`hybrid` |
 
 `messages.background` remains known for old packages but is inert. It never grants
@@ -63,6 +71,10 @@ inside the text and must not overlap. Violations return `E_INVALID_ARGUMENT`.
 plugin and account: sends 20/min and 500/day; edits 30/min; deletes 60/min and
 2,000/day; reactions 30/min; forwards 20/min.
 
+`MessageSnapshot.replyToMessageId` carries Telegram's `reply_to_msg_id`; it is `0` for
+a message that is not a reply. The TypeScript bridge emits the field only when it is
+positive, and the TypeScript type marks it optional.
+
 Pinning is an admin action:
 
 ```java
@@ -93,6 +105,16 @@ channels. `createGroup` and `createChannel` require `chats.create`. The host nev
 bypasses a server restriction; a rejected request completes with `E_TELEGRAM` and the
 Telegram error text and code.
 
+`ChatPermissionsSnapshot` exposes `canSend`, `canPost`, `canEdit`, `canDelete`,
+`canBan`, `canPin`, `canInvite`, `canPromote`, `canManageTopics`, `admin` and
+`creator`. It describes the signed-in account, not the plugin. Command routers use
+`canBan` for mute/ban/unban and `canPin` for pin; `admin` satisfies both. A null
+snapshot means the chat is unavailable or not loaded, not that every right is granted.
+
+`Chats.getMembers` returns only loaded participants. A `@username` resolver must treat
+a missing entry as unresolved rather than as a network lookup, and it needs
+`chats.members.read`.
+
 ## 5. Chat administration
 
 `ChatAdmin` covers delete-for-all, ban, unban, kick, mute, unmute, promote, demote,
@@ -103,6 +125,13 @@ revoke the confirmation.
 
 `ChatAdmin` actions are audited with action, account, dialog id, target id, message ids
 and result. Message text is never recorded.
+
+The TypeScript command helpers build on the same calls. `ChatAdmin.muteMember` takes
+`untilDate` in Unix seconds; the SDK duration parser returns milliseconds, so the
+caller converts with `Math.floor((Date.now() + durationMs) / 1000)`. A command handler
+that runs from `message_received` executes only while the Telegram process is alive;
+there is no foreground service or WorkManager guarantee, and a missed command is not
+replayed.
 
 ## 6. HTTP
 
@@ -140,15 +169,71 @@ channel id and timestamp. `cancel` and `update` require `notifications.manage`. 
 change title, text and channel id or cancel a per-chat notification; secret-chat
 notifications are never delivered to plugins.
 
-## 9. Errors
+## 9. Floating overlays
+
+`AndroidHost.overlay()` (`ctx.overlays` in TypeScript) shows a small declarative view above
+the app content without replacing a screen or using `SYSTEM_ALERT_WINDOW`. It requires
+`ui.overlay` (high risk, off by default, `minHost` mandatory). A plugin may show three
+overlays; the host renders the tree, handles tap, long press and drag, persists the dragged
+position and hides the layer on protected surfaces and while the app is backgrounded. A
+runtime that loses the permission loses every live overlay immediately.
+
+The declaration, gesture contract, position rules and examples are in
+[overlay.md](overlay.md).
+
+## 10. Errors
 
 | Code | Meaning |
 | --- | --- |
 | `E_PERMISSION` | Permission missing, revoked, or internal access not granted |
 | `E_INVALID_ARGUMENT` | Validation failed; no state changed |
 | `E_RATE_LIMIT` | Per-plugin rate limit reached |
+| `E_QUOTA` | Sandbox quota, file-count or directory-count limit reached |
+| `E_TIMEOUT` | A single location fix did not arrive in time |
+| `E_LIMIT` | WebSocket connection count or inbound message size limit |
 | `E_TELEGRAM` | Telegram server rejected the operation; text and code are preserved |
 | `E_NETWORK_POLICY` | URL, address, redirect or size violated the HTTP policy |
 | `E_CONFIRMATION_REQUIRED` | Destructive action needs the one-time confirmation |
 | `E_AUTOMATION_DISABLED` | Global automation switch is off |
 | `E_UNSUPPORTED` | The host build lacks the capability |
+
+## 11. Events
+
+Events are read-only snapshots delivered on the plugin's serial background executor.
+Every event carries the account id, except host-global resource and automation events
+whose `account()` is `-1`. A plugin without the matching permission never receives the
+event, even if it subscribed before the permission was revoked. Secret chats, protected
+surfaces and disabled accounts never emit events, and nothing is delivered while the app
+is locked.
+
+| Event | Fields | Permission |
+| --- | --- | --- |
+| `MessageEvent` | account, `RECEIVED`/`SENT`/`EDITED`/`DELETED`, message snapshot | `messages.read` |
+| `MessageReactionEvent` | account, dialog id, message id, reaction, sender id | `messages.read` |
+| `MessagePinnedEvent` | account, dialog id, message id, pinned | `messages.read` |
+| `MessageReadEvent` | account, dialog id, message ids | `messages.read` |
+| `ChatOpenedEvent` | account, dialog snapshot | `chats.read` |
+| `ChatClosedEvent` | account, dialog id | `chats.read` |
+| `ChatTitleChangedEvent` | account, dialog id, title | `chats.read` |
+| `ChatMemberEvent` | account, dialog id, user id, `JOINED`/`LEFT`/`BANNED` | `chats.members.read` |
+| `ChatAdminChangedEvent` | account, dialog id, user id, admin rights | `chats.members.read` |
+| `ResourceChangedEvent` | provider plugin id, resource kinds | `ui.resources` |
+| `AutomationEvent` | rule id, status, error code | `messages.automation` |
+| `NotificationEvent` | account, dialog id, bounded title and text | `notifications.read` |
+
+Telegram re-sends some updates after a gap. Reaction, pinned, read, member and admin
+events are deduplicated by the update sequence or a short reaction window. Member and
+admin events carry ids and rights only; names, usernames and phone numbers are never
+included. Notification content is bounded to 256 UTF-16 units for the title and 512 for
+the text.
+
+## 12. Files and device integrations
+
+`context.files()` is a per-plugin sandbox under
+`noBackupFilesDir/plugins/data/<id>/files`, with `files.read`/`files.write`, path
+traversal and symlink rejection, atomic writes, a 20 MB quota, a 1 MB file cap, a
+512-file and 256-directory bound, and bounded listings. `context.integrations()` adds clipboard text, last-known/single-shot
+location, paged contacts and `wss://` WebSockets. Clipboard reads require a focused
+window; location and contacts require the matching Android runtime permission; sockets
+close on unload, background and `network` revocation. Limits, consent copy and error
+codes are in [integrations.md](integrations.md).

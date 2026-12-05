@@ -1973,6 +1973,7 @@ public class Theme {
     public static int currentColor;
     private static Drawable wallpaper;
     private static Drawable themedWallpaper;
+    private static Drawable pluginWallpaper;
     private static int themedWallpaperFileOffset;
     private static String themedWallpaperLink;
     private static boolean isWallpaperMotion;
@@ -9612,6 +9613,9 @@ public class Theme {
     }
 
     public static Drawable getCachedWallpaperNonBlocking() {
+        if (pluginWallpaper != null) {
+            return pluginWallpaper;
+        }
         if (themedWallpaper != null) {
             return themedWallpaper;
         } else {
@@ -9619,7 +9623,14 @@ public class Theme {
         }
     }
 
+    public static void setPluginWallpaper(Drawable drawable) {
+        pluginWallpaper = drawable;
+    }
+
     public static boolean isWallpaperMotion() {
+        if (pluginWallpaper != null) {
+            return false;
+        }
         return isWallpaperMotion;
     }
 

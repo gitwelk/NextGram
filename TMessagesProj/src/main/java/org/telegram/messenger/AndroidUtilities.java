@@ -257,10 +257,25 @@ public class AndroidUtilities {
     public final static String TYPEFACE_MERRIWEATHER_BOLD = "fonts/mw_bold.ttf";
 
     public static Typeface mediumTypeface;
+    public static final int PLUGIN_FONT_REGULAR = 0;
+    public static final int PLUGIN_FONT_MEDIUM = 1;
+    public static final int PLUGIN_FONT_BOLD = 2;
+    public static final int PLUGIN_FONT_ITALIC = 3;
+    public static final int PLUGIN_FONT_MONO = 4;
+    public static final int PLUGIN_FONT_CODE = 5;
+    private static final Typeface[] pluginFonts = new Typeface[6];
     public static ThreadLocal<byte[]> readBufferLocal = new ThreadLocal<>();
     public static ThreadLocal<byte[]> bufferLocal = new ThreadLocal<>();
 
     public static Typeface bold() {
+        Typeface pluginBold = getPluginFont(PLUGIN_FONT_BOLD);
+        if (pluginBold != null) {
+            return pluginBold;
+        }
+        Typeface pluginMedium = getPluginFont(PLUGIN_FONT_MEDIUM);
+        if (pluginMedium != null) {
+            return pluginMedium;
+        }
         if (mediumTypeface == null) {
             if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = Typeface.create(null, 500, false);
@@ -272,6 +287,46 @@ public class AndroidUtilities {
     }
 
     private static final Hashtable<String, Typeface> typefaceCache = new Hashtable<>();
+
+    public static void setPluginFont(int role, Typeface typeface) {
+        if (role < 0 || role >= pluginFonts.length) {
+            return;
+        }
+        synchronized (typefaceCache) {
+            pluginFonts[role] = typeface;
+        }
+    }
+
+    public static Typeface getPluginFont(int role) {
+        if (role < 0 || role >= pluginFonts.length) {
+            return null;
+        }
+        synchronized (typefaceCache) {
+            return pluginFonts[role];
+        }
+    }
+
+    private static int pluginFontRole(String assetPath) {
+        if (assetPath == null) {
+            return -1;
+        }
+        if (assetPath.contains("italic")) {
+            return PLUGIN_FONT_ITALIC;
+        }
+        if (assetPath.contains("rextrabold") || assetPath.contains("rbold") || assetPath.contains("mw_bold")) {
+            return PLUGIN_FONT_BOLD;
+        }
+        if (assetPath.contains("medium")) {
+            return PLUGIN_FONT_MEDIUM;
+        }
+        if (assetPath.contains("rmono")) {
+            return PLUGIN_FONT_MONO;
+        }
+        if (assetPath.contains("rregular")) {
+            return PLUGIN_FONT_REGULAR;
+        }
+        return -1;
+    }
     public static float touchSlop;
     private static int prevOrientation = -10;
     private static int pendingUnlockOrientation = -10;
@@ -2499,6 +2554,13 @@ public class AndroidUtilities {
     }
 
     public static Typeface getTypeface(String assetPath) {
+        int pluginRole = pluginFontRole(assetPath);
+        if (pluginRole >= 0) {
+            Typeface pluginFont = getPluginFont(pluginRole);
+            if (pluginFont != null) {
+                return pluginFont;
+            }
+        }
         synchronized (typefaceCache) {
             if (!typefaceCache.containsKey(assetPath)) {
                 try {

@@ -44,6 +44,10 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private static final int ID_AUTO_UPDATE = 7;
     private static final int ID_APPEARANCE_RESET = 10;
     private static final int ID_SCREEN_BASE = 20;
+    private static final int ID_GLOBAL_EXTERNAL = 30;
+    private static final int ID_GLOBAL_AUTOMATION = 31;
+    private static final int ID_GLOBAL_INTERNAL = 32;
+    private static final int ID_GLOBAL_SCREEN = 33;
     private static final int ID_UPDATE_BASE = 1000;
     private static final ScreenKey[] SCREEN_KEYS = {
             ScreenKey.CHAT_LIST,
@@ -272,6 +276,9 @@ public class NextGramPluginsActivity extends UniversalFragment {
             ensureSectionGap(items);
         }
 
+        fillGlobalControls(items, runtime);
+        ensureSectionGap(items);
+
         items.add(UItem.asButton(
                 ID_REPOSITORY,
                 R.drawable.msg_search,
@@ -378,6 +385,29 @@ public class NextGramPluginsActivity extends UniversalFragment {
         return true;
     }
 
+    private void fillGlobalControls(ArrayList<UItem> items, PluginRuntime runtime) {
+        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+        boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsGlobalControls)));
+        items.add(UItem.asSwitchNoIcon(
+                ID_GLOBAL_EXTERNAL,
+                LocaleController.getString(R.string.NextGramPluginsExternalCode)
+        ).setChecked(runtime.isExternalCodeEnabled()));
+        items.add(UItem.asSwitchNoIcon(
+                ID_GLOBAL_AUTOMATION,
+                LocaleController.getString(R.string.NextGramPluginAutomationToggle)
+        ).setChecked(runtime.isAutomationEnabled()));
+        items.add(UItem.asSwitchNoIcon(
+                ID_GLOBAL_INTERNAL,
+                LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
+        ).setChecked(runtime.isInternalAccessEnabled()));
+        items.add(UItem.asSwitchNoIcon(
+                ID_GLOBAL_SCREEN,
+                LocaleController.getString(R.string.NextGramScreenOverridesTitle)
+        ).setChecked(screenOverrides));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsGlobalControlsInfo)));
+    }
+
     private static String screenName(ScreenKey key) {
         if (ScreenKey.CHAT_LIST.equals(key)) {
             return LocaleController.getString(R.string.NextGramScreenChatList);
@@ -398,6 +428,32 @@ public class NextGramPluginsActivity extends UniversalFragment {
     protected void onClick(UItem item, View view, int position, float x, float y) {
         PluginRuntime runtime = PluginRuntime.peek();
         if (runtime == null) {
+            return;
+        }
+        if (item.id == ID_GLOBAL_EXTERNAL) {
+            runtime.setExternalCodeEnabled(!item.checked);
+            if (!item.checked) {
+                AndroidUtilities.runOnUIThread(this::showRestartDialog);
+            }
+            refreshUpdater();
+            return;
+        }
+        if (item.id == ID_GLOBAL_AUTOMATION) {
+            runtime.setAutomationEnabled(!item.checked);
+            refreshUpdater();
+            return;
+        }
+        if (item.id == ID_GLOBAL_INTERNAL) {
+            runtime.setInternalAccessEnabled(!item.checked);
+            refreshUpdater();
+            return;
+        }
+        if (item.id == ID_GLOBAL_SCREEN) {
+            PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
+            if (screenRuntime != null) {
+                screenRuntime.setOverridesEnabled(!item.checked);
+            }
+            refreshUpdater();
             return;
         }
         if (item.id == ID_INSTALL) {

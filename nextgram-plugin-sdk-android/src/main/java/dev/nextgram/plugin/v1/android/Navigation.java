@@ -17,5 +17,7 @@ public interface Navigation {
 
     void openMainNavigation();
 
+    void openLink(String url);
+
     void close();
 }

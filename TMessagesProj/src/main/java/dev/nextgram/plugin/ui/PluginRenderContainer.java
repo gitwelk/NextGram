@@ -27,7 +27,11 @@ final class PluginRenderContainer extends FrameLayout {
             task.cancel(true);
             return;
         }
+        Future<?> previous = pending;
         pending = task;
+        if (previous != null) {
+            previous.cancel(true);
+        }
     }
 
     boolean isCancelled() {
@@ -64,11 +68,5 @@ final class PluginRenderContainer extends FrameLayout {
         if (task != null) {
             task.cancel(true);
         }
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        cancel();
-        super.onDetachedFromWindow();
     }
 }

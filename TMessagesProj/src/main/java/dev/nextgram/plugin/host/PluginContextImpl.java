@@ -16,8 +16,10 @@ import dev.nextgram.plugin.v1.Event;
 import dev.nextgram.plugin.v1.EventListener;
 import dev.nextgram.plugin.v1.EventPriority;
 import dev.nextgram.plugin.v1.Events;
+import dev.nextgram.plugin.v1.Files;
 import dev.nextgram.plugin.v1.HostInfo;
 import dev.nextgram.plugin.v1.Http;
+import dev.nextgram.plugin.v1.Integrations;
 import dev.nextgram.plugin.v1.Interceptors;
 import dev.nextgram.plugin.v1.Media;
 import dev.nextgram.plugin.v1.Messages;
@@ -49,7 +51,6 @@ import dev.nextgram.plugin.v1.capabilities.DeleteRequest;
 import dev.nextgram.plugin.v1.capabilities.ForwardRequest;
 import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
-import dev.nextgram.plugin.v1.events.MessageEvent;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
@@ -82,6 +83,11 @@ final class PluginContextImpl implements PluginContext {
     private final PluginMediaImpl media;
     private final Notifications notifications;
     private final PluginResourcesImpl resources;
+    private final PluginFilesImpl files;
+    private final PluginLocationImpl location;
+    private final PluginContactsImpl contacts;
+    private final PluginWebSocketImpl webSockets;
+    private final Integrations integrations;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     PluginContextImpl(
@@ -121,8 +127,22 @@ final class PluginContextImpl implements PluginContext {
         this.chatAdmin = new PluginChatAdminImpl(permissions, runtime.auditLog(), descriptor.id());
         this.http = new PluginHttpImpl(descriptor.id(), permissions, runtime.capabilityLimiter(), runtime.auditLog());
         this.media = new PluginMediaImpl(runtime, descriptor.id(), permissions, runtime.auditLog());
+        this.media.setPicker(new PluginMediaPicker(appContext, descriptor.id()));
         this.notifications = new PluginNotificationsImpl(
                 permissions, PluginNotificationsImpl.NotificationStore.empty());
+        this.files = new PluginFilesImpl(
+                appContext, descriptor.id(), permissions, runtime.auditLog());
+        this.location = new PluginLocationImpl(
+                appContext, descriptor.id(), permissions, runtime.auditLog());
+        this.contacts = new PluginContactsImpl(
+                appContext, descriptor.id(), permissions, runtime.auditLog());
+        this.webSockets = new PluginWebSocketImpl(
+                descriptor.id(), permissions, runtime.auditLog());
+        this.integrations = new PluginIntegrationsImpl(
+                new PluginClipboardImpl(appContext, descriptor.id(), permissions, runtime.auditLog()),
+                location,
+                contacts,
+                webSockets);
         ResourceValidator resourceValidator = runtime.resourceValidator(descriptor.id());
         runtime.resourceStateMachine().registerValidator(descriptor.id(), resourceValidator);
         this.resources = new PluginResourcesImpl(
@@ -258,6 +278,16 @@ final class PluginContextImpl implements PluginContext {
     }
 
     @Override
+    public Files files() {
+        return files;
+    }
+
+    @Override
+    public Integrations integrations() {
+        return integrations;
+    }
+
+    @Override
     public Contributions contributions() {
         return new ContributionsImpl();
     }
@@ -311,6 +341,10 @@ final class PluginContextImpl implements PluginContext {
         media.close();
         resources.close();
         internalHost.close();
+        files.close();
+        location.close();
+        contacts.close();
+        webSockets.close();
     }
 
     boolean isClosed() {
@@ -319,10 +353,16 @@ final class PluginContextImpl implements PluginContext {
 
     void onPermissionRevoked(String permission) {
         ((PluginPermissionsImpl) permissions).revoke(permission);
+        media.onPermissionRevoked(permission);
+        ((PluginIntegrationsImpl) integrations).onPermissionRevoked(permission);
         PluginGuard.call(descriptor.id(), "onPermissionRevoked", () -> plugin.onPermissionRevoked(permission));
     }
 
     void onAppEvent(AppEvent event) {
+        if (event != null && event.type() == AppEvent.Type.STOP) {
+            media.onAppBackgrounded();
+            ((PluginIntegrationsImpl) integrations).onAppBackgrounded();
+        }
         PluginGuard.call(descriptor.id(), "onAppEvent", () -> plugin.onAppEvent(event));
     }
 
@@ -374,10 +414,16 @@ final class PluginContextImpl implements PluginContext {
 
         @Override
         public <T extends Event> Subscription subscribe(Class<T> type, EventPriority priority, EventListener<T> listener) {
-            if (type == MessageEvent.class) {
-                permissions.require(Permissions.MESSAGES_READ);
+            String permission = PluginEventPermissions.required(type);
+            if (permission != null) {
+                permissions.require(permission);
             }
-            return runtime.eventBus().subscribe(descriptor.id(), type, priority, listener, scheduler);
+            return runtime.eventBus().subscribe(
+                    descriptor.id(),
+                    type,
+                    priority,
+                    PluginEventPermissions.guard(permissions, permission, listener),
+                    scheduler);
         }
     }
 

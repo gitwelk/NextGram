@@ -56,7 +56,10 @@ that is the honest trust-tier trade-off, not a sandbox claim.
 The artifact is `nextgram-plugin-sdk-internal`. Plugin authors compile against it as
 `compileOnly`; the host provides it at runtime. It is version-pinned to the host build
 and carries no stability promise. R8 keep rules preserve the facade, its upstream return
-types and the methods the host calls.
+types and the methods the host calls:
+`-keep class dev.nextgram.plugin.internal.** { *; }` in
+`TMessagesProj/proguard-rules.pro`. `tools/verify-release-r8.sh` checks a built release
+APK for the facade and native-module names.
 
 Use the public API whenever it can express the task. The internal API is the last
 resort, not the default.

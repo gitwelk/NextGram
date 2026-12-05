@@ -26,6 +26,8 @@ public final class DeclarativeScreenAdapter implements PluginScreen {
     private final DeclarativeScreen screen;
     private View root;
     private PluginRenderContainer pendingContainer;
+    private PluginRenderContainer currentContainer;
+    private ScreenContext currentContext;
     private int generation;
     private boolean destroyed;
 
@@ -38,30 +40,57 @@ public final class DeclarativeScreenAdapter implements PluginScreen {
         destroyed = false;
         generation++;
         cancelPending();
-        if (!offloads(screen)) {
-            View view = build(screen.createTree(context), context);
-            root = view;
-            return view;
+        if (currentContainer != null) {
+            currentContainer.cancel();
         }
-        return createAsyncView(context);
-    }
-
-    private View createAsyncView(ScreenContext context) {
+        currentContext = context;
         PluginRenderContainer container = new PluginRenderContainer(context.context());
         root = container;
+        currentContainer = container;
+        render(context, container, generation, offloads(screen));
+        return container;
+    }
+
+    public void invalidate() {
+        if (destroyed) {
+            return;
+        }
+        ScreenContext context = currentContext;
+        PluginRenderContainer container = currentContainer;
+        if (context == null || container == null || container.isCancelled()) {
+            return;
+        }
+        generation++;
+        render(context, container, generation, offloads(screen));
+    }
+
+    private void render(
+            ScreenContext context,
+            PluginRenderContainer container,
+            int current,
+            boolean async
+    ) {
         pendingContainer = container;
-        int current = generation;
         ScreenContext snapshot = new ScreenContextSnapshot(context);
+        if (!async) {
+            UiNode tree = createTree(snapshot, container, pluginId(snapshot));
+            if (tree == null) {
+                pendingContainer = null;
+                container.clear();
+                return;
+            }
+            attach(container, current, tree, snapshot);
+            return;
+        }
         try {
             Future<?> task = PluginRenderThreads.submit(
                     () -> acquireTree(snapshot, container, current));
             container.track(task);
         } catch (RejectedExecutionException error) {
             Log.e("ngp/render", "Plugin screen render queue is full", error);
-            container.clear();
             pendingContainer = null;
+            container.clear();
         }
-        return container;
     }
 
     private void acquireTree(ScreenContext context, PluginRenderContainer container, int current) {
@@ -114,33 +143,43 @@ public final class DeclarativeScreenAdapter implements PluginScreen {
         if (destroyed || generation != current || pendingContainer != container) {
             return;
         }
-        if (container.isCancelled() || container.getParent() == null) {
+        if (container.isCancelled()) {
             pendingContainer = null;
             return;
         }
         String pluginId = pluginId(context);
         View content = PluginGuard.callValue(
                 pluginId, "screen view", () -> build(tree, context), null);
-        if (content == null || !container.showContent(content)) {
-            container.clear();
+        if (content == null) {
             pendingContainer = null;
+            if (generation == current) {
+                container.clear();
+            }
             return;
+        }
+        if (!container.showContent(content) && generation == current) {
+            container.clear();
         }
         pendingContainer = null;
     }
 
     private void discard(PluginRenderContainer container, int current) {
-        if (pendingContainer == container && generation == current) {
+        if (generation != current) {
+            return;
+        }
+        if (pendingContainer == container) {
             pendingContainer = null;
         }
         container.clear();
     }
 
     private View build(UiNode tree, ScreenContext context) {
+        PluginI18n i18n = PluginI18n.forPlugin(pluginId(context), context.context());
         PluginDeclarativeRenderer renderer = new PluginDeclarativeRenderer(
                 context.context(),
                 (action, nodeKey, value) -> screen.onAction(action, nodeKey, value),
-                new HostTokens(context));
+                new HostTokens(context),
+                i18n::resolve);
         View view = renderer.render(tree);
         ScreenInsets insets = context.insets();
         if (insets != null) {
@@ -176,6 +215,12 @@ public final class DeclarativeScreenAdapter implements PluginScreen {
         destroyed = true;
         generation++;
         cancelPending();
+        PluginRenderContainer container = currentContainer;
+        if (container != null) {
+            container.cancel();
+        }
+        currentContext = null;
+        currentContainer = null;
         screen.onDestroy();
         root = null;
     }

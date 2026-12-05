@@ -11,6 +11,8 @@ public interface AndroidHost extends PlatformHost {
 
     Screens screens();
 
+    OverlayHost overlay();
+
     Context themedContext();
 
     void openScreen(PluginScreen screen);

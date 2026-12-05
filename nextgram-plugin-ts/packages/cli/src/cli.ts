@@ -42,7 +42,7 @@ Verify options:
   --json                Print the summary as JSON
 
 Dev options:
-  --push                Pack and push to a connected device with adb
+  --push                Pack, push into the device inbox and reload with adb
   --adb <path>          adb binary
 `;
 

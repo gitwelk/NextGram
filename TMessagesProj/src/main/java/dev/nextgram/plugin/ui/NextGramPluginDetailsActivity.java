@@ -19,15 +19,24 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
+import dev.nextgram.plugin.debug.BridgeTrace;
 import dev.nextgram.plugin.host.ContributionRegistry;
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginAuditPresentation;
+import dev.nextgram.plugin.host.PluginReloadResult;
 import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.PluginScreenRuntime;
+import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginKind;
 import dev.nextgram.plugin.v1.android.ScreenKey;
 
@@ -45,6 +54,15 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     private static final int ID_AUTOMATION = 10;
     private static final int ID_INTERNAL_ACCESS = 11;
     private static final int ID_RESOURCES_RESET = 12;
+    private static final int ID_STATUS_AUTOMATION = 13;
+    private static final int ID_STATUS_RESOURCES = 14;
+    private static final int ID_TRACE_ENABLED = 15;
+    private static final int ID_TRACE_CLEAR = 16;
+    private static final int ID_RELOAD = 17;
+    private static final int ID_SCREEN_BASE = 100;
+    private static final int ID_AUDIT_BASE = 2000;
+    private static final int ID_NATIVE_BASE = 3000;
+    private static final int ID_TRACE_BASE = 4000;
     private static final ScreenKey[] SCREEN_KEYS = {
             ScreenKey.CHAT_LIST,
             ScreenKey.CHAT,
@@ -52,6 +70,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             ScreenKey.PROFILE,
             ScreenKey.MAIN_NAVIGATION
     };
+    private static final Set<String> RELOADING = ConcurrentHashMap.newKeySet();
 
     private final String pluginId;
     private InstalledPlugin plugin;
@@ -161,7 +180,12 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         }
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsStatus)));
-        if (plugin.granted().contains(dev.nextgram.plugin.v1.Permissions.MESSAGES_AUTOMATION)) {
+        items.add(UItem.asSettingsCell(
+                ID_STATUS_AUTOMATION,
+                LocaleController.getString(R.string.NextGramPluginsProviderAutomation),
+                automationStatus(runtime, plugin)
+        ));
+        if (plugin.granted().contains(Permissions.MESSAGES_AUTOMATION)) {
             UItem automation = UItem.asSwitchNoIcon(
                     ID_AUTOMATION,
                     LocaleController.getString(R.string.NextGramPluginAutomationToggle)
@@ -169,12 +193,19 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             automation.setEnabled(runtime.isAutomationEnabled());
             items.add(automation);
         }
-        if (plugin.granted().contains(dev.nextgram.plugin.v1.Permissions.INTERNAL_ACCESS)) {
+        if (plugin.granted().contains(Permissions.INTERNAL_ACCESS)) {
             items.add(UItem.asSwitchNoIcon(
                     ID_INTERNAL_ACCESS,
                     LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
             ).setChecked(runtime.isInternalAccessEnabled()));
         }
+        items.add(UItem.asSettingsCell(
+                ID_STATUS_RESOURCES,
+                LocaleController.getString(R.string.NextGramPluginsProviderResources),
+                plugin.id().equals(runtime.activeResourceProvider())
+                        ? LocaleController.getString(R.string.NextGramPluginsProviderActive)
+                        : LocaleController.getString(R.string.NextGramPluginsProviderInactive)
+        ));
         if (plugin.id().equals(runtime.activeResourceProvider())) {
             items.add(UItem.asButton(
                     ID_RESOURCES_RESET,
@@ -218,8 +249,7 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
                 kindName(plugin)));
         items.add(UItem.asSettingsCell(ID_ENABLED + 23, "License", plugin.license()));
 
-        fillAppearance(items, runtime, plugin);
-        fillScreens(items);
+        fillProviders(items, runtime, plugin);
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsSecurity)));
         if (plugin.builtIn()) {
@@ -242,6 +272,15 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         if (plugin.permissions().isEmpty()) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsNoPermissions)));
         } else {
+            items.add(UItem.asSettingsCell(
+                    ID_ENABLED + 24,
+                    LocaleController.getString(R.string.NextGramPluginsPermissions),
+                    LocaleController.formatString(
+                            R.string.NextGramPluginsGrantedCount,
+                            granted.size(),
+                            plugin.permissions().size()
+                    )
+            ));
             for (String permission : plugin.permissions()) {
                 PluginPermissionCell cell = new PluginPermissionCell(getContext());
                 cell.set(permission, granted.contains(permission), false, (view, checked) -> {
@@ -273,6 +312,12 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         items.add(UItem.asSettingsCell(ID_ENABLED + 32, LocaleController.getString(R.string.NextGramPluginsToolbarActions),
                 String.valueOf(countToolbarActions(runtime, plugin.id()))));
 
+        fillNativeMethods(items, plugin);
+        fillAudit(items, runtime, plugin);
+        if (runtime.isDeveloperMode()) {
+            fillDeveloper(items, plugin);
+        }
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsAdvanced)));
         items.add(UItem.asButton(ID_LOGS, R.drawable.msg_info, LocaleController.getString(R.string.NextGramPluginsLogs)));
         if (!plugin.core() && !plugin.builtIn()) {
@@ -302,45 +347,238 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
         return row;
     }
 
-    private void fillAppearance(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
-        if (!plugin.id().equals(runtime.appearanceRuntime().activePluginId())) {
+    private void fillProviders(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
+        ArrayList<ScreenKey> owned = ownedScreens();
+        boolean appearance = plugin.id().equals(runtime.appearanceRuntime().activePluginId());
+        if (!appearance && owned.isEmpty()) {
             return;
         }
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramAppearanceTitle)));
-        items.add(UItem.asSettingsCell(
-                ID_APPEARANCE_PROVIDER,
-                LocaleController.getString(R.string.NextGramAppearanceProvider),
-                LocaleController.getString(R.string.NextGramAppearanceActive)
-        ));
-        UItem reset = UItem.asButton(
-                ID_APPEARANCE_RESET,
-                R.drawable.msg_reset,
-                LocaleController.getString(R.string.NextGramAppearanceReset)
-        );
-        items.add(reset);
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsProviders)));
+        if (appearance) {
+            items.add(UItem.asSettingsCell(
+                    ID_APPEARANCE_PROVIDER,
+                    LocaleController.getString(R.string.NextGramPluginsProviderAppearance),
+                    LocaleController.getString(R.string.NextGramPluginsProviderActive)
+            ));
+        }
+        for (ScreenKey key : owned) {
+            items.add(UItem.asSettingsCell(
+                    ID_SCREEN_BASE + owned.indexOf(key),
+                    screenName(key),
+                    LocaleController.getString(R.string.NextGramScreensActive)
+            ));
+        }
+        if (appearance) {
+            items.add(UItem.asButton(
+                    ID_APPEARANCE_RESET,
+                    R.drawable.msg_reset,
+                    LocaleController.getString(R.string.NextGramAppearanceReset)
+            ));
+        }
     }
 
-    private void fillScreens(ArrayList<UItem> items) {
+    private ArrayList<ScreenKey> ownedScreens() {
         PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
-        if (screenRuntime == null) {
-            return;
-        }
         ArrayList<ScreenKey> owned = new ArrayList<>();
+        if (screenRuntime == null) {
+            return owned;
+        }
         for (ScreenKey key : SCREEN_KEYS) {
             if (pluginId.equals(screenRuntime.ownerOf(key))) {
                 owned.add(key);
             }
         }
-        if (owned.isEmpty()) {
+        return owned;
+    }
+
+    private String automationStatus(PluginRuntime runtime, InstalledPlugin plugin) {
+        if (!plugin.granted().contains(Permissions.MESSAGES_AUTOMATION)) {
+            return LocaleController.getString(R.string.NextGramPluginsProviderAutomationNotGranted);
+        }
+        if (!runtime.isAutomationEnabled()) {
+            return LocaleController.getString(R.string.NextGramPluginsProviderAutomationGlobalOff);
+        }
+        return LocaleController.getString(runtime.isPluginAutomationEnabled(plugin.id())
+                ? R.string.NextGramPluginsProviderAutomationOn
+                : R.string.NextGramPluginsProviderAutomationOff);
+    }
+
+    private void fillNativeMethods(ArrayList<UItem> items, InstalledPlugin plugin) {
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsNativeMethods)));
+        List<String> methods = plugin.nativeMethods();
+        if (methods.isEmpty()) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsNativeMethodsNone)));
             return;
         }
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramScreensTitle)));
-        for (ScreenKey key : owned) {
+        for (int index = 0; index < methods.size(); index++) {
             items.add(UItem.asSettingsCell(
-                    ID_APPEARANCE_RESET + 1 + owned.indexOf(key),
-                    screenName(key),
-                    LocaleController.getString(R.string.NextGramScreensActive)
+                    ID_NATIVE_BASE + index,
+                    methods.get(index),
+                    LocaleController.getString(R.string.NextGramPluginsProviderActive)
             ));
+        }
+    }
+
+    private void fillAudit(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsAudit)));
+        List<PluginAuditPresentation.Row> rows = PluginAuditPresentation.recent(runtime.auditEntries(plugin.id()));
+        if (rows.isEmpty()) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsAuditEmpty)));
+            return;
+        }
+        SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.getDefault());
+        for (int index = 0; index < rows.size(); index++) {
+            PluginAuditPresentation.Row row = rows.get(index);
+            items.add(UItem.asSettingsCell(
+                    ID_AUDIT_BASE + index,
+                    LocaleController.formatString(
+                            R.string.NextGramPluginsAuditEntry,
+                            row.action(),
+                            row.account() + 1,
+                            time.format(new Date(row.timestamp()))
+                    ),
+                    row.result()
+            ));
+        }
+    }
+
+    private void fillDeveloper(ArrayList<UItem> items, InstalledPlugin plugin) {
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginDeveloper)));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginDeveloperInfo)));
+        items.add(UItem.asSwitchNoIcon(
+                ID_TRACE_ENABLED,
+                LocaleController.getString(R.string.NextGramPluginTraceEnabled)
+        ).setChecked(BridgeTrace.isEnabled()));
+        items.add(UItem.asButton(
+                ID_TRACE_CLEAR,
+                R.drawable.msg_delete,
+                LocaleController.getString(R.string.NextGramPluginTraceClear)
+        ));
+        items.add(UItem.asButton(
+                ID_RELOAD,
+                R.drawable.msg_reset,
+                LocaleController.getString(R.string.NextGramPluginReload)
+        ));
+        List<BridgeTrace.Entry> entries = BridgeTrace.snapshot(plugin.id(), 20);
+        if (entries.isEmpty()) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginTraceEmpty)));
+            return;
+        }
+        SimpleDateFormat time = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+        for (int index = 0; index < entries.size(); index++) {
+            BridgeTrace.Entry entry = entries.get(index);
+            items.add(UItem.asSettingsCell(
+                    ID_TRACE_BASE + index,
+                    LocaleController.formatString(
+                            R.string.NextGramPluginTraceEntry,
+                            entry.method(),
+                            time.format(new Date(entry.at())),
+                            entry.durationMs()
+                    ),
+                    traceResult(entry)
+            ));
+        }
+    }
+
+    private static String traceResult(BridgeTrace.Entry entry) {
+        String bytes = LocaleController.formatString(
+                R.string.NextGramPluginTraceBytes,
+                entry.requestBytes(),
+                entry.responseBytes()
+        );
+        if (entry.errorCode() == null) {
+            return LocaleController.formatString(
+                    R.string.NextGramPluginTraceOk,
+                    bytes,
+                    entry.outcome()
+            );
+        }
+        return LocaleController.formatString(
+                R.string.NextGramPluginTraceError,
+                bytes,
+                entry.outcome(),
+                entry.errorCode()
+        );
+    }
+
+    private void reloadPlugin() {
+        if (plugin == null) {
+            return;
+        }
+        String pluginId = plugin.id();
+        if (!RELOADING.add(pluginId)) {
+            return;
+        }
+        String pluginName = plugin.name();
+        Thread worker = new Thread(() -> {
+            PluginRuntime runtime = PluginRuntime.peek();
+            PluginReloadResult result = runtime != null ? runtime.reload(pluginId) : null;
+            AndroidUtilities.runOnUIThread(() -> {
+                RELOADING.remove(pluginId);
+                if (isFinished || getParentActivity() == null) {
+                    return;
+                }
+                showReloadResult(result, pluginName);
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            });
+        }, "ngp-reload");
+        try {
+            worker.start();
+        } catch (Throwable error) {
+            RELOADING.remove(pluginId);
+        }
+    }
+
+    private void showReloadResult(PluginReloadResult result, String pluginName) {
+        if (result == null) {
+            Toast.makeText(
+                    getContext(),
+                    LocaleController.getString(R.string.NextGramPluginReloadFailedGeneric),
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+        if (result.isReloaded()) {
+            Toast.makeText(
+                    getContext(),
+                    LocaleController.formatString(R.string.NextGramPluginReloadDone, pluginName),
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+        if (result.status() == PluginReloadResult.Status.FAILED) {
+            String detail = result.detail();
+            String message = detail != null
+                    ? LocaleController.formatString(R.string.NextGramPluginReloadFailed, detail)
+                    : LocaleController.getString(R.string.NextGramPluginReloadFailedGeneric);
+            Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(
+                getContext(),
+                LocaleController.getString(reloadRejection(result.status())),
+                Toast.LENGTH_LONG
+        ).show();
+    }
+
+    private static int reloadRejection(PluginReloadResult.Status status) {
+        switch (status) {
+            case UNKNOWN:
+                return R.string.NextGramPluginReloadUnknown;
+            case BUILT_IN:
+                return R.string.NextGramPluginReloadBuiltIn;
+            case DISABLED:
+                return R.string.NextGramPluginReloadDisabled;
+            case SAFE_MODE:
+                return R.string.NextGramPluginReloadSafeMode;
+            case EXTERNAL_CODE_DISABLED:
+                return R.string.NextGramPluginReloadExternalOff;
+            case REVOKED:
+                return R.string.NextGramPluginReloadRevoked;
+            default:
+                return R.string.NextGramPluginReloadFailedGeneric;
         }
     }
 
@@ -441,6 +679,20 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             runtime.resetResources(plugin.id());
             Toast.makeText(getContext(), R.string.NextGramPluginResetResources, Toast.LENGTH_SHORT).show();
             listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_TRACE_ENABLED) {
+            BridgeTrace.setEnabled(!item.checked);
+            listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_TRACE_CLEAR) {
+            BridgeTrace.clear();
+            listView.adapter.update(true);
+            return;
+        }
+        if (item.id == ID_RELOAD) {
+            reloadPlugin();
             return;
         }
         if (item.id == ID_FINGERPRINT) {

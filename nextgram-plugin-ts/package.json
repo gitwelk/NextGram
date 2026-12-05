@@ -11,8 +11,11 @@
   "scripts": {
     "build": "pnpm --filter @nextgram/plugin build && pnpm --filter @nextgram/cli build",
     "typecheck": "pnpm --filter @nextgram/plugin typecheck && pnpm --filter @nextgram/cli typecheck",
-    "test": "pnpm build && node --test packages/cli/test/*.test.mjs",
-    "contract": "pnpm build && node scripts/generate-contract.mjs"
+    "test": "pnpm build && pnpm --filter @nextgram/plugin test && node --test packages/cli/test/*.test.mjs && node scripts/generate-contract.mjs --check && node scripts/generate-schema.mjs --check",
+    "contract": "pnpm build && node scripts/generate-contract.mjs",
+    "contract:check": "pnpm build && node scripts/generate-contract.mjs --check",
+    "schema": "pnpm --filter @nextgram/cli build && node scripts/generate-schema.mjs",
+    "schema:check": "pnpm --filter @nextgram/cli build && node scripts/generate-schema.mjs --check"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",

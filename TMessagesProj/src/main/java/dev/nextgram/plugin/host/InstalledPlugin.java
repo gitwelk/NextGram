@@ -37,6 +37,7 @@ public final class InstalledPlugin {
     int crashCount;
     int loadTimeMs;
     String lastError;
+    String lastFailureKind;
     Set<String> permissions = new LinkedHashSet<>();
     Set<String> granted = new LinkedHashSet<>();
     List<String> conflicts = new ArrayList<>();
@@ -158,6 +159,10 @@ public final class InstalledPlugin {
         return lastError;
     }
 
+    public String lastFailureKind() {
+        return lastFailureKind;
+    }
+
     public Set<String> permissions() {
         return permissions;
     }
@@ -211,6 +216,7 @@ public final class InstalledPlugin {
         copy.crashCount = crashCount;
         copy.loadTimeMs = loadTimeMs;
         copy.lastError = lastError;
+        copy.lastFailureKind = lastFailureKind;
         copy.permissions = new LinkedHashSet<>(permissions);
         copy.granted = new LinkedHashSet<>(granted);
         copy.conflicts = new ArrayList<>(conflicts);

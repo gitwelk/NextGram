@@ -6,6 +6,9 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class NotificationInterceptorChainTest {
 
     @Test
@@ -45,7 +48,9 @@ public final class NotificationInterceptorChainTest {
 
     @Test
     public void slowInterceptorLeavesTheNotificationUnmodified() {
-        NotificationInterceptorChain chain = new NotificationInterceptorChain();
+        List<String> reported = new ArrayList<>();
+        NotificationInterceptorChain chain = new NotificationInterceptorChain(
+                (pluginId, operation, error) -> reported.add(pluginId));
         chain.add("dev.example.slow", context -> {
             context.setTitle("changed");
             try {
@@ -61,6 +66,54 @@ public final class NotificationInterceptorChainTest {
         assertEquals("Title", result.title());
         assertEquals("text", result.text());
         assertFalse(result.cancelled());
+        assertEquals(List.of("dev.example.slow"), reported);
+    }
+
+    @Test
+    public void slowInterceptorsCountTowardTheThreeStrikeBudget() {
+        List<String> reported = new ArrayList<>();
+        NotificationInterceptorChain chain = new NotificationInterceptorChain(
+                (pluginId, operation, error) -> reported.add(pluginId));
+        chain.add("dev.example.slow", context -> {
+            try {
+                Thread.sleep(80);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        for (int run = 1; run < PluginFailure.ORDINARY_LIMIT; run++) {
+            chain.run(0, 1L, "Title", "text", "stock");
+            assertEquals(run, reported.size());
+            assertFalse(PluginFailure.disables(PluginFailure.Kind.ORDINARY, run));
+        }
+        chain.run(0, 1L, "Title", "text", "stock");
+        assertEquals(PluginFailure.ORDINARY_LIMIT, reported.size());
+        assertTrue(PluginFailure.disables(
+                PluginFailure.Kind.ORDINARY, PluginFailure.ORDINARY_LIMIT));
+    }
+
+    @Test
+    public void timeoutStopsTheChain() {
+        List<String> reported = new ArrayList<>();
+        NotificationInterceptorChain chain = new NotificationInterceptorChain(
+                (pluginId, operation, error) -> reported.add(pluginId));
+        boolean[] secondRan = new boolean[1];
+        chain.add("dev.example.slow", context -> {
+            try {
+                Thread.sleep(80);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        chain.add("dev.example.two", context -> secondRan[0] = true);
+
+        NotificationInterceptorChain.Result result =
+                chain.run(0, 1L, "Title", "text", "stock");
+
+        assertEquals("Title", result.title());
+        assertFalse(secondRan[0]);
+        assertEquals(List.of("dev.example.slow"), reported);
     }
 
     @Test

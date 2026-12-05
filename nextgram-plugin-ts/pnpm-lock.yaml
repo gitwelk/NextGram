@@ -196,6 +196,16 @@ importers:
         specifier: workspace:*
         version: link:../../packages/cli
 
+  examples/ts-admin-commands:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
   examples/ts-automation:
     dependencies:
       '@nextgram/plugin':
@@ -206,7 +216,80 @@ importers:
         specifier: workspace:*
         version: link:../../packages/cli
 
+  examples/ts-canvas:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
   examples/ts-crash:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
+  examples/ts-effects:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
+  examples/ts-i18n:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
+  examples/ts-integrations:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
+  examples/ts-mascot:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
+  examples/ts-media-playback:
+    dependencies:
+      '@nextgram/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@nextgram/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
+  examples/ts-message-actions:
     dependencies:
       '@nextgram/plugin':
         specifier: workspace:*

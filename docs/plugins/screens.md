@@ -48,6 +48,7 @@ them as `compileOnly` and must not bundle them.
 | Permission | Risk | Required for |
 | --- | --- | --- |
 | `ui.screens` | high | `Screens.replace`, screen overlays and the `MAIN_NAVIGATION_*` slots |
+| `ui.overlay` | high | `AndroidHost.overlay().show` floating layers (see [overlay.md](overlay.md)) |
 | `ui.custom_screens` | low | `AndroidHost.openScreen` |
 | `ui.chatlist` | medium | `CHAT_LIST_HEADER`, `CHAT_LIST_FOOTER` and `CHAT_LIST_ITEM_BADGE` |
 | `ui.settings` | low | `SETTINGS_HEADER` and `SETTINGS_FOOTER` |
@@ -247,7 +248,8 @@ public interface ScreenContext {
 - `screenKey()` is the key being replaced. It is `null` for plugin-owned screens opened
   through `AndroidHost.openScreen`.
 - `insets()` is an immutable pixel snapshot of system bars, IME and safe content edges.
-- `requestLayout()` asks the host to re-measure the overlay.
+- `requestLayout()` asks the host to re-measure the screen. Declarative (TypeScript)
+  screens rebuild their tree and repaint at most once per frame.
 - `requestClose()` finishes the host fragment that owns the current screen.
 - `navigation()` gives the host navigation actions.
 
@@ -445,6 +447,10 @@ public final class SlotSpec {
   plugin call.
 
 ## 9. Overlay semantics
+
+This section describes a **screen replacement**, which owns a stock screen. A free
+floating layer that does not replace a screen is a separate `ui.overlay` capability,
+documented in [overlay.md](overlay.md).
 
 The host creates the stock fragment and its normal view tree, then adds an opaque
 `FrameLayout` overlay as the last child of the screen root. The plugin view fills the
@@ -674,6 +680,8 @@ that call throws `PermissionDeniedException`.
 - `CHAT` replacement covers text and read access; media playback is not exposed.
 - Script plugins supply declarative trees for screens and slots; they never receive raw
   `android.view.View` objects.
+- A free floating layer is not a screen replacement; use the `ui.overlay` capability in
+  [overlay.md](overlay.md).
 - There is no desktop screen API.
 - Plugins cannot provide `BaseFragment`, `Activity`, `Service`, `BroadcastReceiver` or
   `ContentProvider` types.

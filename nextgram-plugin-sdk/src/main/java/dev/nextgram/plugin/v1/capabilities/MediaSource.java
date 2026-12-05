@@ -31,7 +31,18 @@ public final class MediaSource {
     }
 
     public static MediaSource file(String contentUri) {
-        return new MediaSource(Kind.FILE, null, Objects.requireNonNull(contentUri, "contentUri"), null, null, null);
+        return file(contentUri, null, null);
+    }
+
+    public static MediaSource file(String contentUri, String mimeType, String fileName) {
+        return new MediaSource(
+                Kind.FILE,
+                null,
+                Objects.requireNonNull(contentUri, "contentUri"),
+                null,
+                mimeType,
+                fileName
+        );
     }
 
     public static MediaSource bytes(byte[] bytes, String mimeType, String fileName) {

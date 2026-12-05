@@ -45,7 +45,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginConsentPolicy;
 import dev.nextgram.plugin.host.PluginManifest;
+import dev.nextgram.plugin.host.PluginPermissionDiff;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.host.VerifiedPackage;
 import dev.nextgram.plugin.v1.Permissions;
@@ -246,6 +248,12 @@ public final class PluginInstallSheet {
     }
 
     private boolean needsReview(PluginManifest manifest) {
+        if (existing != null
+                && !PluginConsentPolicy.newlyAddedCritical(
+                        PluginPermissionDiff.between(existing, manifest)
+                ).isEmpty()) {
+            return true;
+        }
         for (String permission : manifest.permissions()) {
             if (existing != null && existing.granted().contains(permission)) {
                 continue;

@@ -48,6 +48,8 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.RestrictedLanguagesSelectActivity;
 import org.xmlpull.v1.XmlPullParser;
 
+import dev.nextgram.plugin.resources.HostResourceResolver;
+
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileInputStream;
@@ -1470,11 +1472,38 @@ public class LocaleController {
     }
 
     private String getStringInternal(String key, String fallback, int res) {
-        final String value = getStringV2(key, res, fallback);
+        String value = getStringV2(key, res, fallback);
         if (value == null) {
             return "LOC_ERR:" + key;
         }
-        return value;
+        String resourceKey = resourceStringKey(res);
+        String resolved = resourceKey != null ? HostResourceResolver.string(resourceKey, value) : value;
+        if (res == R.string.MainTabsProfile) {
+            resolved = HostResourceResolver.string("profile.title", resolved);
+        }
+        return resolved;
+    }
+
+    private static String resourceStringKey(int res) {
+        if (res == R.string.AppName) {
+            return "app.name";
+        }
+        if (res == R.string.MainTabsChats) {
+            return "tab.chats";
+        }
+        if (res == R.string.MainTabsContacts) {
+            return "tab.contacts";
+        }
+        if (res == R.string.MainTabsProfile) {
+            return "tab.profile";
+        }
+        if (res == R.string.Chats) {
+            return "chat_list.title";
+        }
+        if (res == R.string.Settings) {
+            return "settings.title";
+        }
+        return null;
     }
 
     public static String getServerString(String key) {

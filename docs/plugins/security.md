@@ -120,7 +120,39 @@ still draw its own window or use reflection; the contract is not a sandbox. The 
 copy says that the plugin can imitate the interface and should only be installed from a
 trusted author.
 
-### 4.4 Appearance
+### 4.4 Floating overlays
+
+`ui.overlay` is a high-risk trust surface. A plugin with the permission can place a small
+host-rendered layer above the app content and receive tap, long-press and drag gestures on
+it. The layer does not use `SYSTEM_ALERT_WINDOW`; it is a child of the `LaunchActivity`
+content root, so the system still owns the window and the app can remove the layer at any
+time.
+
+Boundaries:
+
+- The permission is off by default and the manifest must declare a `minHost` range that
+  contains the installed host.
+- The registry caps overlays at three per plugin and twelve process-wide; `show` checks
+  the permission at call time.
+- A factory exception is contained by `PluginGuard`, leaves the overlay empty and counts
+  toward the failure budget.
+- Revoking `ui.overlay`, unloading, disabling, uninstalling, safe mode and crash disable
+  remove every live overlay of the plugin immediately.
+- The container is transparent and not clickable, and each overlay view is exactly its
+  spec size. Touches outside an overlay never reach it and fall through to the stock UI.
+- The overlay context exposes the overlay id, size, insets, density, theme and account but
+  no dialog id, message, sender name, chat title or secret-chat field.
+- `PluginScreenPolicy` hides overlays on locked, login, payment, call, preview and
+  secret-chat surfaces. The layer is also hidden while the app is in the background.
+- Dragged positions are stored per plugin and overlay id in dp and clamped to the visible
+  area on restore, rotation and inset changes.
+
+The consent copy warns that the plugin can cover parts of the interface. Like screens, the
+permission gates an API and a host-owned renderer, not a process. A malicious DEX plugin
+can still draw its own window or use reflection; overlay removal is best-effort against
+the official API.
+
+### 4.5 Appearance
 
 `ui.appearance` is a low-risk permission, but the effect is global. A code plugin can
 apply semantic colors, arbitrary upstream `Theme.key_*` values and plugin-scoped custom
@@ -132,7 +164,7 @@ the plugin. Disable, uninstall, revocation, safe mode and a failed apply also re
 previous theme. Appearance cannot execute code by itself; it is applied by a trusted
 code plugin.
 
-### 4.5 Repository and catalog
+### 4.6 Repository and catalog
 
 The GitHub repository is a signed index and a transport, not a package authority. A
 package must have its own valid signature. The index can mark a package verified and
@@ -168,8 +200,12 @@ from the plugin signing keys and is stored in CI secrets, never in a pull reques
 | Secret chat leak | API filters secret chats; `CHAT` screen provider never resolves for a secret dialog; no events or actions; blocked permission | Malicious DEX can reflect; see 4.1 |
 | Passcode/payment leak | Protected resolver for screen providers; no API access; app-lock and login checks | Malicious DEX can reflect; see 4.1 |
 | Plugin data theft by another plugin | None at the process level | Same UID; documented |
-| Clipboard abuse | Host API permission; Android 13+ clipboard restrictions | Malicious DEX can use Android APIs directly |
-| Overlay/phishing UI | Host-owned overlay; protected surfaces never receive plugin views; install consent shows the screen warning; kill switch | DEX can draw its own overlays or fake unprotected content |
+| Clipboard abuse | Host API permission; focused-window check; 64 KB cap; Android 12+ privacy toast and focus restrictions | Malicious DEX can use Android APIs directly |
+| Sandbox escape | Per-plugin directory; canonical containment; symlink/`..`/absolute/null-byte rejection; 20 MB quota; atomic replace | Malicious DEX can use the filesystem directly |
+| Location tracking | `location` high risk; single-shot and last-known only; Android runtime prompt; no background updates | DEX can call the platform directly; last-known fix may be stale or mocked |
+| Contacts exfiltration | `contacts.read` high risk; read-only bounded pages; Android runtime prompt; fields limited to id, name and normalized numbers | A granted plugin can still transmit the returned page |
+| WebSocket abuse | `wss://` only; public-address policy pinned through a validated-address socket factory; two sockets; 1 MB messages rejected by a transport frame limiter before allocation; bounded queue on every send; closes on unload, background and revocation | The library still performs a redundant lookup, but the socket connects only to the validated address; the frame limiter must track WebSocket framing correctly |
+| Overlay/phishing UI | `ui.overlay` is high risk and off by default; host-owned layer; protected-surface resolver; hidden in background; immediate removal on revocation, unload or safe mode; three-per-plugin cap | DEX can draw its own overlays or fake unprotected content |
 | Plugin reads logs | Logs are app-private | Same UID |
 | SDK supply-chain attack | Signed artifacts, checksums, pinned dependencies, reproducible builds | Build infrastructure compromise |
 | Malicious plugin downloads new code | Policy forbids it; no official API | DEX can load code itself; not enforceable |
@@ -206,6 +242,19 @@ draws. A plugin with that permission can imitate unprotected Telegram content. T
 permission starts off at install, the consent copy warns that the plugin can replace
 screens and imitate the interface, and the kernel switch **Allow screen replacement
 plugins** can disable all overlays. The permission still gates an API, not the process.
+
+`ui.overlay` follows the same rule. The host owns the attachment point, geometry, gesture
+handling and teardown, and the consent copy warns that the layer can cover parts of the
+interface. A DEX plugin can bypass the API, so the permission is a contract for honest
+code and a revocation signal for the user, not a sandbox.
+
+Permissions with `CRITICAL` risk (`messages.automation`, `messages.background`,
+`chats.admin`, `internal.access`) and the high-risk UI surfaces `ui.screens` and
+`ui.overlay` are never granted by default. They require a second explicit confirmation on
+the install screen: the permission switch alone is not enough, the user must also tick a
+separate acknowledgement, and the install or update button stays disabled until it is
+ticked. Clicking the enabled button shows one more confirmation dialog that names the
+critical permissions before the package is installed. See 9.1.
 
 ## 7. Protected surfaces
 
@@ -347,15 +396,44 @@ The catalog can publish a signed revocation list:
 - The install is atomic; a failed update leaves the previous version installed,
   enabled and loadable, and a failed registry write restores the previous entry.
 
+### 9.1 Permission consent
+
+The install screen separates what a plugin asks for from what the user grants.
+
+- Low-risk permissions are pre-selected. Every higher-risk permission starts off and
+  must be switched on explicitly.
+- Critical permissions never start on. The set is `messages.automation`,
+  `messages.background`, `chats.admin` and `internal.access`. The high-risk surfaces
+  `ui.screens` and `ui.overlay` use the same gate because the host cannot inspect what
+  they draw.
+- The screen lists the critical permissions in plain language and adds a separate
+  acknowledgement. The primary button remains disabled until all requested permissions
+  are granted and the acknowledgement is ticked. After that, tapping the button opens a
+  final confirmation dialog naming the same permissions.
+- Unticking a critical permission and ticking it again clears the acknowledgement, so a
+  stale confirmation cannot be reused.
+- An update runs the same gate through `PluginPermissionDiff`: only permissions that are
+  new to the update, or were requested earlier but never granted, need the second
+  confirmation. A critical permission that the user already granted does not ask again.
+
 ## 10. Runtime hardening
 
 - Every plugin callback is wrapped by `PluginGuard`.
-- Exceptions are caught and attributed; repeated failures disable the plugin.
+- Exceptions are caught and attributed. Ordinary callback, factory and interceptor
+  failures disable the plugin on the third recorded failure. Fatal failures disable it on
+  the first: a failed or rejected `onLoad`, a QuickJS stack or memory violation, a
+  sandbox violation, or a `native.call` timeout. The audit log records the failure kind.
+- The host derives the operation origin from the active callback context (event,
+  schedule or plugin UI). An `origin` field supplied by a script in a bridge payload is
+  ignored.
 - Main-thread callbacks have a budget; repeated blocking disables the plugin.
 - Script callbacks have CPU, memory and queue limits.
 - Service calls can fall back to the default provider.
-- Interceptors have a measured 50 ms budget. A slow interceptor can delay one
-  operation; repeated violations disable it.
+- Interceptors have a measured 50 ms budget. A slow interceptor leaves the operation
+  unmodified, is reported as an ordinary failure, and counts toward the three-failure
+  budget; repeated violations disable it.
+- Script and TypeScript packages cannot request `internal.access`; only trusted code and
+  hybrid packages can.
 - API rate limits prevent accidental or malicious floods.
 - Plugin-initiated sends, edits and deletes are written to an audit log visible in the
   plugin details.
@@ -368,7 +446,21 @@ The catalog can publish a signed revocation list:
 - Developer mode, unsigned packages and unsigned catalog indexes are available only in
   debug builds; the release build hides the switch and ignores a previously stored
   preference.
+- The plugin manager shows every installed plugin, its kind, enabled state, granted
+  permissions, active providers (appearance, screens, resources, automation), automation
+  status, native methods and the most recent audit entries. The audit view is bounded to
+  the newest 20 entries and renders only the action, account index, time and result code:
+  it never shows message text, names, phone numbers, chat titles, dialog identifiers or
+  secret-chat data.
+- Four global switches sit in the manager and in the security screen: external code,
+  automation, internal access and screen overrides. They take effect immediately where
+  the host can unload a plugin or gate a capability. Disabling external code unloads
+  every non-built-in plugin at once; re-enabling loads them at the next start and the
+  manager says so. Automation and internal access are checked at every call, and
+  screen overrides remove or restore providers on the next screen creation.
 - The plugin manager can disable all external plugins, one plugin, or only code plugins.
+  Safe mode remains reachable from the manager and unloads external plugins, appearance
+  and screen state.
 
 ## 11. Account safety
 

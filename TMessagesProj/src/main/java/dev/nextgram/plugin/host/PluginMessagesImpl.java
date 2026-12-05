@@ -123,17 +123,17 @@ final class PluginMessagesImpl implements Messages {
                 params.notify = !request.silent();
                 params.scheduleDate = CapabilityValidation.scheduleDate(request.scheduleDate());
                 params.entities = PluginEntities.toTelegram(request.entities());
-                if (request.replyToMessageId() > 0) {
-                    MessageObject replyTo = message(
-                            request.account(), request.dialogId(), request.replyToMessageId());
-                    if (replyTo == null) {
-                        throw CapabilityValidation.error(
-                                CapabilityValidation.E_INVALID_ARGUMENT, "reply message was not found");
-                    }
-                    params.replyToMsg = replyTo;
-                }
+                params.replyToMsg = replyMessage(
+                        request.account(), request.dialogId(), request.replyToMessageId());
+                params.replyToTopMsg = topicMessage(
+                        request.account(), request.dialogId(), request.topicId());
                 SendMessagesHelper.getInstance(request.account()).sendMessage(params);
-                return pendingText(request.account(), request.dialogId(), request.text(), request.entities());
+                return pendingText(
+                        request.account(),
+                        request.dialogId(),
+                        request.text(),
+                        request.entities(),
+                        request.replyToMessageId());
             });
             record("send_text", request.account(), request.dialogId(), 0, null, "ok");
             return CompletableFuture.completedFuture(snapshot);
@@ -158,6 +158,22 @@ final class PluginMessagesImpl implements Messages {
         Uri uri = request.source().kind() == MediaSource.Kind.FILE
                 ? Uri.parse(request.source().contentUri())
                 : null;
+        if (uri != null) {
+            PluginRuntime runtime = PluginRuntime.peek();
+            if (runtime != null) {
+                String authority = PluginMediaUris.providerAuthority(
+                        runtime.appContext().getPackageName());
+                String raw = request.source().contentUri();
+                if (PluginMediaUris.isOwnProviderUri(authority, raw)
+                        && !PluginMediaUris.isPluginMediaUri(authority, raw)) {
+                    record("send_media", request.account(), request.dialogId(), 0, null,
+                            CapabilityValidation.E_INVALID_ARGUMENT);
+                    return CapabilityValidation.failed(
+                            CapabilityValidation.E_INVALID_ARGUMENT,
+                            "Media URI is outside the plugin media cache");
+                }
+            }
+        }
         if (path == null && uri == null) {
             record("send_media", request.account(), request.dialogId(), 0, null,
                     CapabilityValidation.E_INVALID_ARGUMENT);
@@ -433,14 +449,16 @@ final class PluginMessagesImpl implements Messages {
         ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>();
         boolean notify = !request.silent();
         int scheduleDate = CapabilityValidation.scheduleDate(request.scheduleDate());
+        MessageObject replyTo = replyMessage(request.account(), request.dialogId(), request.replyToMessageId());
+        MessageObject topic = topicMessage(request.account(), request.dialogId(), request.topicId());
         if (request.kind() == MediaKind.PHOTO) {
             SendMessagesHelper.prepareSendingPhoto(
                     instance,
                     path,
                     uri,
                     request.dialogId(),
-                    null,
-                    null,
+                    replyTo,
+                    topic,
                     null,
                     request.caption(),
                     entities,
@@ -461,8 +479,8 @@ final class PluginMessagesImpl implements Messages {
                     request.caption(),
                     request.source().mimeType(),
                     request.dialogId(),
-                    null,
-                    null,
+                    replyTo,
+                    topic,
                     null,
                     null,
                     null,
@@ -474,7 +492,7 @@ final class PluginMessagesImpl implements Messages {
         }
     }
 
-    private static String textRequestError(SendTextRequest request) {
+    private String textRequestError(SendTextRequest request) {
         if (request == null) {
             return "request is required";
         }
@@ -487,6 +505,12 @@ final class PluginMessagesImpl implements Messages {
         }
         if (error == null) {
             error = CapabilityValidation.entitiesError(request.text(), request.entities());
+        }
+        if (error == null) {
+            error = PluginActionLinks.actionLinksError(pluginId, request.entities());
+        }
+        if (error == null) {
+            error = CapabilityValidation.topicIdError(request.topicId());
         }
         return error;
     }
@@ -508,10 +532,13 @@ final class PluginMessagesImpl implements Messages {
         if (error == null) {
             error = CapabilityValidation.captionError(request.caption());
         }
+        if (error == null) {
+            error = CapabilityValidation.topicIdError(request.topicId());
+        }
         return error;
     }
 
-    private static String editRequestError(EditTextRequest request) {
+    private String editRequestError(EditTextRequest request) {
         if (request == null) {
             return "request is required";
         }
@@ -527,6 +554,9 @@ final class PluginMessagesImpl implements Messages {
         }
         if (error == null) {
             error = CapabilityValidation.entitiesError(request.text(), request.entities());
+        }
+        if (error == null) {
+            error = PluginActionLinks.actionLinksError(pluginId, request.entities());
         }
         return error;
     }
@@ -592,7 +622,11 @@ final class PluginMessagesImpl implements Messages {
     }
 
     private static MessageSnapshot pendingText(
-            int account, long dialogId, String text, List<MessageEntity> entities) {
+            int account,
+            long dialogId,
+            String text,
+            List<MessageEntity> entities,
+            long replyToMessageId) {
         long senderId = clientUserId(account);
         return PluginMessageSnapshots.create(
                 account,
@@ -606,7 +640,8 @@ final class PluginMessagesImpl implements Messages {
                 text,
                 null,
                 entities,
-                false);
+                false,
+                replyToMessageId);
     }
 
     private MessageSnapshot pendingMedia(SendMediaRequest request) {
@@ -623,7 +658,8 @@ final class PluginMessagesImpl implements Messages {
                 null,
                 request.caption(),
                 null,
-                false);
+                false,
+                request.replyToMessageId());
     }
 
     private static MessageSnapshot pendingEdit(EditTextRequest request) {
@@ -665,7 +701,8 @@ final class PluginMessagesImpl implements Messages {
                     source.text(),
                     source.caption(),
                     source.entities(),
-                    false));
+                    false,
+                    0));
         }
         return result;
     }
@@ -813,6 +850,38 @@ final class PluginMessagesImpl implements Messages {
             }
         }
         return null;
+    }
+
+    private static MessageObject replyMessage(int account, long dialogId, int replyToMessageId) {
+        if (replyToMessageId <= 0) {
+            return null;
+        }
+        MessageObject reply = message(account, dialogId, replyToMessageId);
+        if (reply == null) {
+            throw CapabilityValidation.error(
+                    CapabilityValidation.E_INVALID_ARGUMENT, "reply message was not found");
+        }
+        return reply;
+    }
+
+    private static MessageObject topicMessage(int account, long dialogId, int topicId) {
+        if (topicId <= 1) {
+            return null;
+        }
+        MessageObject topic = message(account, dialogId, topicId);
+        if (topic == null) {
+            throw CapabilityValidation.error(
+                    CapabilityValidation.E_INVALID_ARGUMENT, "topic message was not found");
+        }
+        boolean topicTop = topic.isTopicMainMessage
+                || topic.messageOwner != null
+                && topic.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate;
+        if (!topicTop) {
+            throw CapabilityValidation.error(
+                    CapabilityValidation.E_INVALID_ARGUMENT, "topic id must be a topic top message id");
+        }
+        topic.isTopicMainMessage = true;
+        return topic;
     }
 
     static String resolveLocalPath(MediaSource source, String pluginId) {

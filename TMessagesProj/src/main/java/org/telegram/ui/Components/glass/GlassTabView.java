@@ -48,6 +48,8 @@ import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.MainTabsLayout;
 
+import dev.nextgram.plugin.resources.HostResourceResolver;
+
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -301,9 +303,29 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     /** The icon rests at the final frame of the selected state {@code restingSelected} (see showIconStateNow). */
     private boolean iconAtRest;
     private boolean restingSelected;
+    private String pluginIconKey;
+    private boolean pluginIconActive;
+
+    private void applyPluginIcon() {
+        if (pluginIconKey == null) {
+            return;
+        }
+        Drawable pluginIcon = HostResourceResolver.icon(pluginIconKey);
+        if (pluginIcon == null) {
+            return;
+        }
+        imageView.clearAnimationDrawable();
+        imageView.setImageDrawable(pluginIcon);
+        pluginIconActive = true;
+    }
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
+
+        if (pluginIconActive) {
+            applyColors();
+            return;
+        }
 
         if (tabAnimationBot !=  null) {
             boolean animatedIcon = true;
@@ -468,11 +490,26 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         applyColors();
     }
 
+    private static String pluginIconKey(TabAnimation animation) {
+        if (animation == TabAnimation.CHATS) {
+            return "tab.chat";
+        }
+        if (animation == TabAnimation.CONTACTS) {
+            return "tab.contacts";
+        }
+        if (animation == TabAnimation.SETTINGS) {
+            return "settings.icon";
+        }
+        return null;
+    }
+
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
         tab.tabAnimation = tabAnimation;
+        tab.pluginIconKey = pluginIconKey(tabAnimation);
         tab.textView.setText(LocaleController.getString(stringRes));
+        tab.applyPluginIcon();
         tab.checkPlayAnimation(false);
         tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);

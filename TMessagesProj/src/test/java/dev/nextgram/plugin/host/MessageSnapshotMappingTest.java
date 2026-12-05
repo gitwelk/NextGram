@@ -38,6 +38,16 @@ public class MessageSnapshotMappingTest {
         assertEquals("caption", snapshot.caption());
         assertEquals(1, snapshot.entities().size());
         assertTrue(snapshot.secret());
+        assertEquals(0, snapshot.replyToMessageId());
+    }
+
+    @Test
+    public void snapshotPreservesReplyTarget() {
+        MessageSnapshot snapshot = PluginMessageSnapshots.create(
+                1, -100, 9, 1000, 42, "Alice", false, MessageKind.TEXT,
+                "hello", null, null, false, 7);
+
+        assertEquals(7, snapshot.replyToMessageId());
     }
 
     @Test

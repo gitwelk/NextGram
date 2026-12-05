@@ -13,6 +13,7 @@ public final class SendTextRequest {
     private final String text;
     private final List<MessageEntity> entities;
     private final int replyToMessageId;
+    private final int topicId;
     private final boolean silent;
     private final long scheduleDate;
     private final Origin origin;
@@ -23,6 +24,7 @@ public final class SendTextRequest {
         this.text = builder.text != null ? builder.text : "";
         this.entities = immutableCopy(builder.entities);
         this.replyToMessageId = builder.replyToMessageId;
+        this.topicId = builder.topicId;
         this.silent = builder.silent;
         this.scheduleDate = builder.scheduleDate;
         this.origin = builder.origin != null ? builder.origin : Origin.USER;
@@ -52,6 +54,10 @@ public final class SendTextRequest {
         return replyToMessageId;
     }
 
+    public int topicId() {
+        return topicId;
+    }
+
     public boolean silent() {
         return silent;
     }
@@ -78,6 +84,7 @@ public final class SendTextRequest {
         private String text;
         private List<MessageEntity> entities;
         private int replyToMessageId;
+        private int topicId;
         private boolean silent;
         private long scheduleDate;
         private Origin origin;
@@ -107,6 +114,11 @@ public final class SendTextRequest {
 
         public Builder replyToMessageId(int replyToMessageId) {
             this.replyToMessageId = replyToMessageId;
+            return this;
+        }
+
+        public Builder topicId(int topicId) {
+            this.topicId = topicId;
             return this;
         }
 

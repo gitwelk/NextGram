@@ -13,8 +13,11 @@ import dev.nextgram.plugin.v1.ui.declarative.Border;
 import dev.nextgram.plugin.v1.ui.declarative.CanvasOp;
 import dev.nextgram.plugin.v1.ui.declarative.Dimension;
 import dev.nextgram.plugin.v1.ui.declarative.FontWeight;
+import dev.nextgram.plugin.v1.ui.declarative.HapticEffect;
 import dev.nextgram.plugin.v1.ui.declarative.Insets;
 import dev.nextgram.plugin.v1.ui.declarative.Justify;
+import dev.nextgram.plugin.v1.ui.declarative.NodeAnimation;
+import dev.nextgram.plugin.v1.ui.declarative.PressFeedback;
 import dev.nextgram.plugin.v1.ui.declarative.Role;
 import dev.nextgram.plugin.v1.ui.declarative.SelectOption;
 import dev.nextgram.plugin.v1.ui.declarative.Style;
@@ -29,10 +32,22 @@ final class ScriptUiTreeParser {
     }
 
     static UiNode parse(String json) throws JSONException {
-        return node(new JSONObject(json));
+        if (ScriptUiLimits.treeTooLarge(json)) {
+            throw new JSONException("UI tree exceeds " + ScriptUiLimits.MAX_TREE_BYTES + " bytes");
+        }
+        if (ScriptUiLimits.nestingTooDeep(json, ScriptUiLimits.MAX_JSON_NESTING)) {
+            throw new JSONException("UI tree exceeds depth " + ScriptUiLimits.MAX_DEPTH);
+        }
+        return node(new JSONObject(json), 0, new Counter());
     }
 
-    private static UiNode node(JSONObject object) throws JSONException {
+    private static UiNode node(JSONObject object, int depth, Counter counter) throws JSONException {
+        if (depth > ScriptUiLimits.MAX_DEPTH) {
+            throw new JSONException("UI tree exceeds depth " + ScriptUiLimits.MAX_DEPTH);
+        }
+        if (++counter.nodes > ScriptUiLimits.MAX_NODES) {
+            throw new JSONException("UI tree exceeds " + ScriptUiLimits.MAX_NODES + " nodes");
+        }
         UiNode.Builder builder = UiNode.builder()
                 .type(object.getString("type"))
                 .key(optional(object, "key"))
@@ -41,8 +56,11 @@ final class ScriptUiTreeParser {
                 .name(optional(object, "name"))
                 .value(optional(object, "value"))
                 .placeholder(optional(object, "placeholder"))
-                .action(optional(object, "onPress"))
+                .action(action(object))
                 .onLongPress(optional(object, "onLongPress"))
+                .onSwipe(optional(object, "onSwipe"))
+                .onDoubleTap(optional(object, "onDoubleTap"))
+                .onTouch(optional(object, "onTouch"))
                 .testId(optional(object, "testId"));
         if (object.has("style")) {
             builder.style(style(object.getJSONObject("style")));
@@ -51,10 +69,10 @@ final class ScriptUiTreeParser {
             builder.a11y(a11y(object.getJSONObject("a11y")));
         }
         if (object.has("children")) {
-            builder.children(nodes(object.getJSONArray("children")));
+            builder.children(nodes(object.getJSONArray("children"), depth + 1, counter));
         }
         if (object.has("items")) {
-            builder.items(nodes(object.getJSONArray("items")));
+            builder.items(nodes(object.getJSONArray("items"), depth + 1, counter));
         }
         if (object.has("spans")) {
             builder.spans(spans(object.getJSONArray("spans")));
@@ -86,13 +104,73 @@ final class ScriptUiTreeParser {
         if (object.has("itemHeight")) {
             builder.itemHeight(object.getInt("itemHeight"));
         }
+        if (object.has("enter")) {
+            builder.enter(animation(object.getJSONObject("enter")));
+        }
+        if (object.has("animate")) {
+            builder.animate(animation(object.getJSONObject("animate")));
+        }
+        if (object.has("press")) {
+            builder.press(press(object.getJSONObject("press")));
+        }
+        if (object.has("haptic")) {
+            builder.haptic(HapticEffect.valueOf(enumName(object.optString("haptic"))));
+        }
+        if (object.has("longPressHaptic")) {
+            builder.longPressHaptic(
+                    HapticEffect.valueOf(enumName(object.optString("longPressHaptic"))));
+        }
         return builder.build();
     }
 
-    private static List<UiNode> nodes(JSONArray array) throws JSONException {
+    private static NodeAnimation animation(JSONObject object) {
+        NodeAnimation.Builder builder = NodeAnimation.builder();
+        if (object.has("effect")) {
+            builder.effect(NodeAnimation.Effect.valueOf(enumName(object.optString("effect"))));
+        }
+        if (object.has("duration")) {
+            builder.durationMs(object.optInt("duration"));
+        }
+        if (object.has("delay")) {
+            builder.delayMs(object.optInt("delay"));
+        }
+        if (object.has("distance")) {
+            builder.distanceDp(object.optDouble("distance"));
+        }
+        if (object.has("scale")) {
+            builder.scale(object.optDouble("scale"));
+        }
+        if (object.has("direction")) {
+            builder.direction(NodeAnimation.Direction.valueOf(
+                    enumName(object.optString("direction"))));
+        }
+        if (object.has("repeat")) {
+            builder.repeat(object.optInt("repeat"));
+        }
+        if (object.has("easing")) {
+            builder.easing(NodeAnimation.Easing.valueOf(enumName(object.optString("easing"))));
+        }
+        return builder.build();
+    }
+
+    private static PressFeedback press(JSONObject object) {
+        PressFeedback.Builder builder = PressFeedback.builder();
+        if (object.has("scale")) {
+            builder.scale(object.optDouble("scale"));
+        }
+        if (object.has("alpha")) {
+            builder.alpha(object.optDouble("alpha"));
+        }
+        if (object.has("duration")) {
+            builder.durationMs(object.optInt("duration"));
+        }
+        return builder.build();
+    }
+
+    private static List<UiNode> nodes(JSONArray array, int depth, Counter counter) throws JSONException {
         List<UiNode> nodes = new ArrayList<>(array.length());
         for (int index = 0; index < array.length(); index++) {
-            nodes.add(node(array.getJSONObject(index)));
+            nodes.add(node(array.getJSONObject(index), depth, counter));
         }
         return nodes;
     }
@@ -198,6 +276,15 @@ final class ScriptUiTreeParser {
         if (object.has("visibility")) {
             builder.visibility(Visibility.valueOf(enumName(object.optString("visibility"))));
         }
+        if (object.has("backdropBlur")) {
+            builder.backdropBlur(object.optDouble("backdropBlur"));
+        }
+        if (object.has("scrim")) {
+            builder.scrim(object.optString("scrim"));
+        }
+        if (object.has("dim")) {
+            builder.dim(object.optDouble("dim"));
+        }
         return builder.build();
     }
 
@@ -225,6 +312,9 @@ final class ScriptUiTreeParser {
     }
 
     private static List<CanvasOp> canvasOps(JSONArray array) throws JSONException {
+        if (ScriptUiLimits.canvasOpsTooLarge(array.length())) {
+            throw new JSONException(ScriptUiLimits.canvasOpsError());
+        }
         List<CanvasOp> ops = new ArrayList<>(array.length());
         for (int index = 0; index < array.length(); index++) {
             ops.add(canvasOp(array.getJSONObject(index)));
@@ -322,6 +412,16 @@ final class ScriptUiTreeParser {
         return value == null || "null".equals(value) ? null : value;
     }
 
+    private static String action(JSONObject object) {
+        if ("canvas".equals(object.optString("type"))) {
+            String gesture = optional(object, "onGesture");
+            if (gesture != null) {
+                return gesture;
+            }
+        }
+        return optional(object, "onPress");
+    }
+
     private static String enumName(String value) {
         StringBuilder name = new StringBuilder(value.length() + 4);
         for (int index = 0; index < value.length(); index++) {
@@ -338,5 +438,9 @@ final class ScriptUiTreeParser {
             name.append(Character.toUpperCase(character));
         }
         return name.toString();
+    }
+
+    private static final class Counter {
+        private int nodes;
     }
 }

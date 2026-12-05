@@ -15,6 +15,8 @@ the tree:
 - `accounts()`, `chats()` and `messages()` with read, send, edit, delete, forward,
   reaction, typing and draft methods;
 - `chatAdmin()`, `automation()`, `http()`, `media()` and `notifications()`;
+- `files()` for the plugin sandbox and `integrations()` for clipboard, location,
+  contacts and WebSocket;
 - `require(AppearanceHost.class)`, `require(ResourcesHost.class)`,
   `require(AndroidHost.class)` and, for trusted kinds only,
   `require(InternalHost.class)`;
@@ -136,12 +138,12 @@ class loader, so default methods would fail at runtime.
 | `onAppEvent` | main | Coarse app lifecycle events |
 | `onPermissionRevoked` | main | The user revoked a permission; stop using the API |
 
-`onLoad` must complete within 500 ms. Register contributions and return; use
-`PluginScheduler` for anything heavier. `onStart`, `onStop` and `onUnload` have a 100 ms
-budget. The host measures these callbacks and disables a plugin after repeated
-violations. It cannot preempt a running method, so a slow callback delays its caller;
-code plugins are expected to cooperate, while script plugins are interrupted by the
-engine.
+`onLoad` has a 1 s budget; the whole external-plugin startup pass has a 1.5 s budget,
+after which the remaining plugins load in a deferred second pass instead of being
+dropped. A script `onLoad` that exceeds its budget is a fatal failure and disables the
+plugin; ordinary callbacks also have a 1 s deadline and count toward the three-strike
+budget. Outgoing and notification interceptors have a 50 ms budget. Java callbacks
+cannot be preempted, and slow screen creation over 100 ms is logged only.
 
 ## 4. Context
 
@@ -164,20 +166,20 @@ public interface PluginContext {
     Accounts accounts();
     Chats chats();
     Messages messages();
-    Contacts contacts();
     Media media();
     Notifications notifications();
-    TelegramActions telegram();
+    Files files();
+    Integrations integrations();
 
     <T extends PlatformHost> T require(Class<T> type);
 }
 ```
 
 The current `PluginContext` exposes `accounts()`, `chats()` and `messages()` read-only.
-`contacts()`, `media()`, `notifications()` and `telegram()` do not exist in the SDK
-yet. `require(...)` currently supports `AppearanceHost` and `AndroidHost`; any other
-platform host throws `UnsupportedOperationException`. Plugin code must not call the
-target-only methods.
+`Files` and `Integrations` are described in [integrations.md](integrations.md).
+`require(...)` supports `AppearanceHost`, `AndroidHost`, `ResourcesHost` and, for trusted
+kinds, `InternalHost`; any other platform host throws
+`UnsupportedOperationException`. Plugin code must not call the target-only methods.
 
 The current context is:
 
@@ -212,7 +214,7 @@ Plugins never receive `TLRPC.*`, `MessageObject`, `TLObject`, `BaseFragment`,
 This keeps the public API stable when Telegram changes its internals.
 
 Current snapshots: `AccountSnapshot`, `DialogSnapshot` and `MessageSnapshot`.
-`UserSnapshot` exists as a type but is not produced by the host, and media/reply
+`UserSnapshot` exists as a type but is not produced by the host. Media and user
 snapshots are design targets.
 
 ```java
@@ -229,12 +231,16 @@ public interface MessageSnapshot {
     String caption();            // nullable
     List<MessageEntity> entities();
     boolean secret();            // always false for third-party plugins
+    long replyToMessageId();     // 0 when the message is not a reply
 }
 ```
 
-Account and dialog snapshots follow the same defensive-copy rule. Media, reply, user,
-chat and notification snapshots are targets. A plugin cannot mutate Telegram state
-through a snapshot.
+`replyToMessageId` is mapped from Telegram's `reply_to_msg_id`. The bridge omits the
+JSON field when it is `0` and the TypeScript type keeps it optional, so existing
+snapshot consumers remain compatible.
+
+Account and dialog snapshots follow the same defensive-copy rule. Media and user
+snapshots are targets. A plugin cannot mutate Telegram state through a snapshot.
 
 Snapshots do not contain phone numbers, access hashes, auth keys, raw file paths or
 secret chat data unless the relevant permission explicitly allows the field.
@@ -502,6 +508,15 @@ Current emission:
 | `PluginStateEvent` | emitted on enable, disable and uninstall |
 | `MessageEvent` | emitted for normal received, sent, edited and deleted messages; secret, scheduled, quick-reply and welcome messages are excluded; received/deleted events are deduplicated |
 | `MessageSendFailedEvent` | emitted when a send fails; `errorCode` may be `0` when upstream has no `TL_error` |
+| `MessageReactionEvent` | emitted after a reaction update; one event per recent reactor, or one aggregate event when Telegram sends no reactor list; repeated updates are deduplicated briefly |
+| `MessagePinnedEvent` | emitted for each message id in a pin or unpin update; replays at the same update sequence are suppressed |
+| `MessageReadEvent` | emitted for chat read and read-receipt updates; `messageIds` carries the read messages or the read ceiling when Telegram sends only `max_id` |
+| `ChatTitleChangedEvent` | emitted when a non-secret group or channel title changes |
+| `ChatMemberEvent` | emitted for `JOINED`, `LEFT` and `BANNED` participant changes; only user ids are included |
+| `ChatAdminChangedEvent` | emitted when admin rights change; carries the new rights snapshot, not names or phone numbers |
+| `ResourceChangedEvent` | emitted after a resource apply or reset with the provider plugin id and changed kinds |
+| `AutomationEvent` | emitted to the owning plugin on rule add, enable, disable, remove and rule runs |
+| `NotificationEvent` | emitted after the notification interceptor chain with bounded title and text; never for a secret chat |
 
 Target events:
 
@@ -511,8 +526,17 @@ Target events:
 | `AccountEvent` | account, `STARTED`, `STOPPED` |
 | `ChatOpenedEvent` | account, dialog snapshot |
 | `ChatClosedEvent` | account, dialog id |
+| `ChatTitleChangedEvent` | account, dialog id, title |
+| `ChatMemberEvent` | account, dialog id, user id, `JOINED`/`LEFT`/`BANNED` |
+| `ChatAdminChangedEvent` | account, dialog id, user id, admin rights |
 | `MessageEvent` | account, `RECEIVED`, `SENT`, `EDITED`, `DELETED`, message snapshot |
 | `MessageSendFailedEvent` | account, dialog id, error code |
+| `MessageReactionEvent` | account, dialog id, message id, reaction, sender id |
+| `MessagePinnedEvent` | account, dialog id, message id, pinned |
+| `MessageReadEvent` | account, dialog id, message ids |
+| `ResourceChangedEvent` | provider plugin id, resource kinds |
+| `AutomationEvent` | rule id, status, error code |
+| `NotificationEvent` | account, dialog id, bounded title and text |
 | `ThemeChangedEvent` | theme id, dark/light |
 | `PluginStateEvent` | plugin id, enabled/disabled (plugin manager only) |
 
@@ -649,8 +673,13 @@ IconRef.host("msg_info")
 IconRef.asset("assets/translate.webp")
 ```
 
-- `LocalizedText` resolves from `i18n/<locale>.json`, then the fallback, then English.
-  The file is a flat JSON object of string keys to strings, up to 128 KB.
+- `LocalizedText` resolves from `i18n/<locale>.json`, then `i18n/default.json`, then
+  the explicit fallback. The file is a flat JSON object of string keys to strings, up
+  to 128 KB.
+- Declarative string values use the same maps with the `@key` marker: `@title`
+  resolves, `@@name` renders a literal `@name`, and a missing key renders its own text
+  without the marker. Resolution happens on every tree build; a locale or
+  layout-direction change re-renders screens, slots and overlays without a restart.
 - `IconRef.host` uses a host icon name. The set is documented and stable.
 - `IconRef.asset` must be a PNG or WebP under `assets/`. Use the plugin's own catalog
   icon so the same artwork appears in the plugin manager and in the settings entry.
@@ -1144,6 +1173,8 @@ Script capabilities:
 - `ctx.interceptors` for outgoing messages and notifications;
 - `ctx.messages()`, `ctx.chats()`, `ctx.chatAdmin()` and `ctx.automation()`;
 - `ctx.http()`, `ctx.media()` and `ctx.notifications()`;
+- `ctx.files`, `ctx.clipboard`, `ctx.location`, `ctx.contacts` and `ctx.webSockets` for
+  the sandbox, clipboard, single-shot location, paged contacts and `wss://` sockets;
 - `ctx.native.call` for a hybrid package's registered Java methods.
 
 Rules:
@@ -1161,6 +1192,64 @@ Rules:
   failed.
 - TypeScript-only plugins enable and disable live. Hybrid and Java packages need a
   restart when their DEX changes.
+
+### 17.1 Chat command helpers
+
+`@nextgram/plugin` exports a command router for event-driven admin plugins. The helpers
+do not bypass host checks: every Telegram action still needs the matching permission,
+the signed-in account's chat right and the host audit entry.
+
+```ts
+import {
+  CommandRateLimiter,
+  checkCommandRight,
+  parseCommand,
+  parseDuration,
+  resolveCommandTarget,
+  sendCommandReply,
+} from "@nextgram/plugin";
+
+const token = parseCommand(message.text);
+if (token === null) return;
+const duration = parseDuration(token.args[0]);
+const target = await resolveCommandTarget({
+  account: message.account,
+  dialogId: message.dialogId,
+  replyToMessageId: message.replyToMessageId,
+  explicitUserId: 0,
+  mention: token.args[1],
+  messageSenderId: message.senderId,
+  messages,
+  chats,
+});
+const rights = checkCommandRight(await chats.permissions(message.account, message.dialogId), "ban");
+const limits = new CommandRateLimiter(context.storage, {
+  cooldownMs: 3_000,
+  chatWindowMs: 60_000,
+  chatLimit: 20,
+});
+```
+
+- `parseCommand` accepts `.` and `/` prefixes, strips an optional `@botname` suffix,
+  lowercases the command name and returns the arguments. Plain text returns `null`.
+- `parseDuration` accepts `s`, `m`, `h`, `d` and `w` units. The default bounds are 30
+  seconds and 366 days, outside which it returns `E_DURATION`.
+- `resolveCommandTarget` uses this precedence: reply target, explicit numeric user id,
+  `@username` through `chats.getMembers`, then the command sender. Reply lookup uses
+  `messages.getMessage`; mention resolution requires `chats.members.read`, only sees
+  loaded participants and fails with `E_TARGET` when the member is missing.
+- `checkCommandRight` maps `canBan`, `canPin` and `admin` from
+  `ChatPermissionsSnapshot` and returns `E_PERMISSION` with a readable message.
+- `CommandRateLimiter` stores a per-command per-user cooldown and a per-chat window in
+  plugin storage. It returns `E_COOLDOWN` or `E_RATE_LIMITED` with `retryAfterMs`.
+- `sendCommandReply` sends a reply with `Origin.EVENT` by default, so the plugin needs
+  `messages.automation`; pass a different origin for a user-initiated path.
+- Results are discriminated unions: `{ ok: true, value }` or
+  `{ ok: false, code, message, retryAfterMs? }`. `formatCommandResult` produces a
+  chat-safe text and `sendCommandReply` truncates to 4,096 UTF-16 units.
+
+A complete example is `nextgram-plugin-ts/examples/ts-admin-commands` with `.mute 5d`,
+`.unmute`, `.ban`, `.unban`, `.pin` and `.help`.
 
 The TypeScript package ships the exact v1 types. The CLI compiles with esbuild to a
 single IIFE, checks the manifest, and signs the package. See

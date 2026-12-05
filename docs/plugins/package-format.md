@@ -45,7 +45,8 @@ assets/
   ...                           plugin assets (images, fonts, wallpapers)
 
 i18n/
-  en.json                       optional localization for declarative UI
+  default.json                  fallback flat string map for declarative UI
+  ru.json                       optional BCP-47 locale overrides
 
 META-INF/
   MANIFEST.MF                   JAR manifest with SHA-256 digests
@@ -309,6 +310,10 @@ reinstall with data loss.
 - URLs must be HTTPS. `http://` and custom schemes are rejected.
 - Localization locales are BCP-47 tags. The host falls back to the default name and
   description, then to English.
+- Declarative i18n files are flat string maps. `default.json` is the fallback; a
+  `<locale>.json` file overrides keys for that locale. `@key` resolves through the
+  current map, then the default map, then the key text; `@@` escapes a literal `@`.
+  Malformed files are ignored.
 - Paths are relative, NFC-normalized, use forward slashes, and must exist in the
   package. `icon` must be a PNG or WebP image.
 

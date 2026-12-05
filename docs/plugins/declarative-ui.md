@@ -94,19 +94,24 @@ putting thousands of nodes in one tree.
 
 A `canvas` node carries a retained display list. The host draws it without calling
 JavaScript during draw. Supported operations: `save`, `restore`, `translate`, `rotate`,
-`scale`, `alpha`, `rect`, `circle`, `line`, `path`, `text`, `image` and `clip`.
+`scale`, `alpha`, `rect`, `circle`, `line`, `path`, `text`, `image` and `clip`. The
+current host draws `rect`, `circle`, `line`, `text` and `clip`; `path` and `image` are
+reserved for a later host revision. There is no gradient primitive; draw bands or
+overlapping shapes instead.
 
 ```ts
 canvas([
-  rect({ x: 0, y: 0, w: 200, h: 120, color: "appearance.surface", radius: 16 }),
-  circle({ x: 60, y: 60, r: 32, color: "appearance.accent" }),
-  textOp("42", { x: 60, y: 68, size: 18, color: "#FFFFFF", align: "center" }),
+  rect(0, 0, 200, 120, "appearance.surface", { radius: 16 }),
+  circle(60, 60, 32, "appearance.accent"),
+  textOp("42", 60, 68, 18, "#FFFFFF", { align: "center" }),
 ], { onGesture: "chart_tap" });
 ```
 
-Gestures are hit-tested by the host and delivered as UI events. A canvas without
-accessibility labels fails the demo review: provide a label on the node or an adjacent
-text description.
+Gestures are hit-tested by the host and delivered as UI actions. The action value is a
+string with pixel coordinates: `tap:x,y`, `longPress:x,y`, or
+`drag:start|move|up|cancel:x,y`. Convert to dp with `context.density` before
+comparing with canvas ops. A canvas without accessibility labels fails the demo review:
+provide a label on the node or an adjacent text description.
 
 ## 5. Screens and slots
 
@@ -114,8 +119,9 @@ text description.
 ctx.screens.replace("chat_list", handler);
 ctx.screens.addSlot("chat_list_footer", {
   id: "compose",
+  height: "wrap",
+  order: 10,
   create: () => button("Compose", { onPress: "compose" }),
-  spec: { height: "wrap", order: 10 },
   onAction(action) { /* ... */ },
 });
 ```
@@ -144,9 +150,47 @@ ctx.contributions.addSettingsEntry({
 
 ## 6. Localization and accessibility
 
-Declarative strings may come from `i18n/<locale>.json`. The host applies the current
-locale, falls back to the default locale for missing keys and re-renders on a locale or
-layout-direction change.
+### 6.1 Package maps
+
+A plugin may ship flat string maps under `i18n/`:
+
+```text
+i18n/
+  default.json       required fallback map
+  ru.json            BCP-47 locale map
+  pt-BR.json         region-specific locale map
+```
+
+Each file is a flat JSON object whose values are strings, up to 128 KB per file and 20
+locale files. Keys are shared across all files; a locale file only lists overrides.
+Malformed files are ignored and behave as an empty map.
+
+### 6.2 Resolution contract
+
+Every declarative text value is resolved when the host builds the view tree:
+
+- a value that does not start with `@` is used verbatim;
+- `@key` looks up `key` in the current locale map, then in `default.json`;
+- `@@` escapes a literal `@`: `@@key` renders `@key` and `@@` renders `@`;
+- when neither map contains the key, the literal key text is rendered without the
+  marker (`@missing.key` becomes `missing.key`);
+- a translated value is not resolved a second time;
+- the rule applies to `text`, `richText` spans, `button` labels, `textField` values and
+  placeholders, `checkbox` and `badge` text, `select` option labels, canvas text ops
+  and `a11y` labels, hints and state descriptions.
+
+The locale comes from the Android `Resources` configuration (the first locale in the
+current configuration). The host tries the full BCP-47 tag (`pt-BR`), then its language
+(`pt`). Locale file names are matched case-insensitively.
+
+### 6.3 Locale changes
+
+The host re-renders screens, slots and overlays when the locale tag or layout direction
+changes. Trees are rebuilt from the plugin; keys are not baked into the installed
+bundle. An in-app language change therefore needs no process restart. Plugins still
+receive `onThemeChanged` separately for theme updates.
+
+### 6.4 Accessibility
 
 Nodes accept `role`, `label`, `hint`, `stateDescription`, `focusable` and `focusOrder`.
 The host keeps the system back gesture and offers `onBackPressed` to the plugin first.

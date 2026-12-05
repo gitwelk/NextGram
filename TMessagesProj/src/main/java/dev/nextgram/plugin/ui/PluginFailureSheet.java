@@ -2,7 +2,6 @@ package dev.nextgram.plugin.ui;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
@@ -142,10 +141,13 @@ public final class PluginFailureSheet {
         button.setText(LocaleController.getString(R.string.NextGramPluginFailureButton));
         button.text.setTextSize(AndroidUtilities.dp(14) * fontScale);
         button.setOnClickListener(view -> dismiss());
-        Paint.FontMetricsInt metrics = button.getTextPaint().getFontMetricsInt();
         int buttonHeight = Math.max(AndroidUtilities.dp(48),
-                metrics.descent - metrics.ascent + AndroidUtilities.dp(16));
-        content.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, buttonHeight, 0, 24, 0, 0));
+                Math.round(AndroidUtilities.dp(14) * fontScale) + AndroidUtilities.dp(24));
+        // raw-pixel layout params to avoid LayoutHelper's extra dp conversion
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, buttonHeight);
+        buttonParams.topMargin = AndroidUtilities.dp(24);
+        content.addView(button, buttonParams);
         return content;
     }
 

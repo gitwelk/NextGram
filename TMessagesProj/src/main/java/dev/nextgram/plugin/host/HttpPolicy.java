@@ -21,6 +21,15 @@ public final class HttpPolicy {
     }
 
     public static URI validateUrl(String url) throws PluginFormatException {
+        return validate(url, "https", "Only HTTPS requests are allowed");
+    }
+
+    public static URI validateWebSocketUrl(String url) throws PluginFormatException {
+        return validate(url, "wss", "Only WSS connections are allowed");
+    }
+
+    private static URI validate(String url, String scheme, String schemeError)
+            throws PluginFormatException {
         if (url == null || url.isEmpty() || url.length() > 2048) {
             throw new PluginFormatException("E_INVALID_ARGUMENT", "Invalid request URL");
         }
@@ -30,8 +39,8 @@ public final class HttpPolicy {
         } catch (URISyntaxException error) {
             throw new PluginFormatException("E_INVALID_ARGUMENT", "Invalid request URL", error);
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            throw new PluginFormatException("E_INVALID_ARGUMENT", "Only HTTPS requests are allowed");
+        if (!scheme.equalsIgnoreCase(uri.getScheme())) {
+            throw new PluginFormatException("E_INVALID_ARGUMENT", schemeError);
         }
         if (uri.getHost() == null || uri.getHost().isEmpty() || uri.getUserInfo() != null) {
             throw new PluginFormatException("E_INVALID_ARGUMENT", "Invalid request host");

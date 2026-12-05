@@ -27,6 +27,7 @@ public final class PluginThemeEvents {
             return;
         }
         runtime.publish(new ThemeChangedEvent(themeId, dark, System.currentTimeMillis()));
+        PluginOverlayRuntime.onThemeChanged();
         PluginScreenSeams.onThemeChanged();
     }
 }

@@ -166,6 +166,10 @@ public final class PluginManifest {
                 throw error("Duplicate permission: " + permission);
             }
         }
+        if (kind == PluginKind.SCRIPT && uniquePermissions.contains(Permissions.INTERNAL_ACCESS)) {
+            throw new PluginFormatException(
+                    "E_PERMISSION", "Script packages cannot request internal.access");
+        }
 
         if (kind.hasDexPayload()) {
             JsonObject entrypoints = object(json, "entrypoints");

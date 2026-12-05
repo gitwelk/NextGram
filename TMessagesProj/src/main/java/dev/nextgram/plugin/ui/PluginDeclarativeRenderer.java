@@ -63,17 +63,28 @@ public final class PluginDeclarativeRenderer {
         boolean isRtl();
     }
 
+    public interface TextResolver {
+        String resolve(String text);
+    }
+
     private final Context context;
     private final float density;
     private final float fontScale;
     private final ActionListener actions;
     private final Host host;
+    private final TextResolver texts;
 
     public PluginDeclarativeRenderer(
             Context context, ActionListener actions, Host host) {
+        this(context, actions, host, null);
+    }
+
+    public PluginDeclarativeRenderer(
+            Context context, ActionListener actions, Host host, TextResolver texts) {
         this.context = context;
         this.actions = actions;
         this.host = host;
+        this.texts = texts;
         this.density = context.getResources().getDisplayMetrics().density;
         this.fontScale = context.getResources().getConfiguration().fontScale;
     }
@@ -87,6 +98,12 @@ public final class PluginDeclarativeRenderer {
     }
 
     private View create(UiNode node) {
+        View view = createView(node);
+        applyEffects(view, node);
+        return view;
+    }
+
+    private View createView(UiNode node) {
         String type = node.type();
         switch (type) {
             case "column":
@@ -295,7 +312,7 @@ public final class PluginDeclarativeRenderer {
 
     private View text(UiNode node) {
         TextView view = new TextView(context);
-        view.setText(node.text());
+        view.setText(localize(node.text()));
         view.setGravity((isRtl() ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
         applyText(view, node);
         applyCommon(view, node, false);
@@ -310,7 +327,7 @@ public final class PluginDeclarativeRenderer {
                 continue;
             }
             int start = builder.length();
-            builder.append(span.text());
+            builder.append(localize(span.text()));
             int end = builder.length();
             if (span.bold() || span.italic()) {
                 int style = span.bold() && span.italic()
@@ -347,7 +364,7 @@ public final class PluginDeclarativeRenderer {
 
     private View button(UiNode node) {
         Button view = new Button(context);
-        view.setText(node.text());
+        view.setText(localize(node.text()));
         view.setFocusableInTouchMode(true);
         applyText(view, node);
         applyCommon(view, node, false);
@@ -370,8 +387,8 @@ public final class PluginDeclarativeRenderer {
         EditText view = new EditText(context);
         view.setInputType(InputType.TYPE_CLASS_TEXT);
         view.setGravity((isRtl() ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        view.setText(node.value());
-        view.setHint(node.placeholder());
+        view.setText(localize(node.value()));
+        view.setHint(localize(node.placeholder()));
         view.addTextChangedListener(new SimpleTextWatcher(value ->
                 dispatch(node.action(), node.key(), value)));
         applyText(view, node);
@@ -419,7 +436,7 @@ public final class PluginDeclarativeRenderer {
         Spinner view = new Spinner(context);
         java.util.List<String> labels = new java.util.ArrayList<>();
         for (SelectOption option : node.options()) {
-            labels.add(option.label());
+            labels.add(localize(option.label()));
         }
         android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
                 context, android.R.layout.simple_spinner_dropdown_item, labels);
@@ -442,7 +459,7 @@ public final class PluginDeclarativeRenderer {
 
     private View checkbox(UiNode node) {
         CheckBox view = new CheckBox(context);
-        view.setText(node.text());
+        view.setText(localize(node.text()));
         view.setChecked(Boolean.TRUE.equals(node.booleanValue()));
         view.setOnCheckedChangeListener((ignored, checked) ->
                 dispatch(node.action(), node.key(), checked));
@@ -473,7 +490,7 @@ public final class PluginDeclarativeRenderer {
 
     private View avatar(UiNode node) {
         TextView view = new TextView(context);
-        String name = node.name() != null ? node.name() : node.text();
+        String name = localize(node.name() != null ? node.name() : node.text());
         if (name != null && !name.isEmpty()) {
             view.setText(name.substring(0, 1).toUpperCase());
         }
@@ -489,7 +506,7 @@ public final class PluginDeclarativeRenderer {
 
     private View badge(UiNode node) {
         TextView view = new TextView(context);
-        view.setText(node.text());
+        view.setText(localize(node.text()));
         view.setTextSize(11 * fontScale);
         view.setGravity(Gravity.CENTER);
         GradientDrawable background = new GradientDrawable();
@@ -514,22 +531,39 @@ public final class PluginDeclarativeRenderer {
 
     private View canvas(UiNode node) {
         PluginCanvasView view = new PluginCanvasView(context);
-        view.setDisplayList(node.ops());
+        view.setDisplayList(localizeOps(node.ops()));
         view.setAction(node.action());
         view.setDensity(density);
         view.setGestureListener(new PluginCanvasView.GestureListener() {
             @Override
             public void onGesture(String action, float x, float y) {
-                dispatch(action, node.key(), x + "," + y);
+                PluginHaptics.play(view, node.haptic());
+                dispatch(action, node.key(), "tap:" + x + "," + y);
             }
 
             @Override
             public void onLongPress(String action, float x, float y) {
-                dispatch(node.onLongPress(), node.key(), x + "," + y);
+                PluginHaptics.play(view, node.longPressHaptic());
+                dispatch(node.onLongPress(), node.key(), "longPress:" + x + "," + y);
+            }
+
+            @Override
+            public void onDrag(String action, String phase, float x, float y) {
+                dispatch(action, node.key(), "drag:" + phase + ":" + x + "," + y);
             }
         });
         applyCommon(view, node, false);
         return view;
+    }
+
+    private void applyEffects(View view, UiNode node) {
+        Style style = node.style();
+        if (style != null) {
+            PluginBackdrop.apply(view, style, density, this::color);
+        }
+        PluginNodeMotion.applyEnter(view, context, node.enter());
+        PluginNodeMotion.applyPulse(view, context, node.animate());
+        PluginNodeTouch.apply(view, node, this::dispatch);
     }
 
     private void applyCommon(View view, UiNode node, boolean group) {
@@ -582,7 +616,7 @@ public final class PluginDeclarativeRenderer {
         if (node.a11y() != null) {
             applyAccessibility(view, node.a11y());
         } else if (node.text() != null) {
-            view.setContentDescription(node.text());
+            view.setContentDescription(localize(node.text()));
         }
     }
 
@@ -607,13 +641,13 @@ public final class PluginDeclarativeRenderer {
 
     private void applyAccessibility(View view, A11y a11y) {
         if (a11y.label() != null) {
-            view.setContentDescription(a11y.label());
+            view.setContentDescription(localize(a11y.label()));
         }
         if (a11y.hint() != null && android.os.Build.VERSION.SDK_INT >= 26) {
-            view.setTooltipText(a11y.hint());
+            view.setTooltipText(localize(a11y.hint()));
         }
         if (a11y.stateDescription() != null && android.os.Build.VERSION.SDK_INT >= 30) {
-            view.setStateDescription(a11y.stateDescription());
+            view.setStateDescription(localize(a11y.stateDescription()));
         }
         Boolean focusable = a11y.focusable();
         if (focusable != null) {
@@ -725,6 +759,26 @@ public final class PluginDeclarativeRenderer {
             default:
                 return View.VISIBLE;
         }
+    }
+
+    private String localize(String value) {
+        return texts != null ? texts.resolve(value) : value;
+    }
+
+    private List<CanvasOp> localizeOps(List<CanvasOp> ops) {
+        if (texts == null || ops == null || ops.isEmpty()) {
+            return ops;
+        }
+        List<CanvasOp> localized = new java.util.ArrayList<>(ops.size());
+        for (CanvasOp op : ops) {
+            if (op != null && op.op() == CanvasOp.Op.TEXT) {
+                localized.add(CanvasOp.text(
+                        localize(op.text()), op.x(), op.y(), op.size(), op.color(), op.align()));
+            } else {
+                localized.add(op);
+            }
+        }
+        return localized;
     }
 
     private int color(String value, int fallback) {

@@ -29,6 +29,7 @@ import dev.nextgram.plugin.v1.capabilities.RuleStatus;
 import dev.nextgram.plugin.v1.capabilities.RuleTrigger;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.capabilities.TriggerType;
+import dev.nextgram.plugin.host.PluginAutomationEvents;
 
 public final class AutomationEngine {
 
@@ -125,6 +126,7 @@ public final class AutomationEngine {
             validate(rule);
             rules.put(rule.id(), new RuleState(rule));
         }
+        PluginAutomationEvents.state(pluginId, rule.id(), PluginAutomationEvents.STATUS_ADDED, null);
         return new RuleRegistration(rule.id());
     }
 
@@ -148,18 +150,32 @@ public final class AutomationEngine {
 
     public void setRuleEnabled(String ruleId, boolean enabled) {
         permissions.require(Permissions.MESSAGES_AUTOMATION);
+        boolean changed = false;
         synchronized (rules) {
             RuleState state = rules.get(ruleId);
-            if (state != null) {
+            if (state != null && state.enabled != enabled) {
                 state.enabled = enabled;
+                changed = true;
             }
+        }
+        if (changed) {
+            PluginAutomationEvents.state(
+                    pluginId,
+                    ruleId,
+                    enabled ? PluginAutomationEvents.STATUS_ENABLED : PluginAutomationEvents.STATUS_DISABLED,
+                    null);
         }
     }
 
     public void removeRule(String ruleId) {
         permissions.require(Permissions.MESSAGES_AUTOMATION);
+        boolean removed;
         synchronized (rules) {
-            rules.remove(ruleId);
+            removed = rules.remove(ruleId) != null;
+        }
+        if (removed) {
+            PluginAutomationEvents.state(
+                    pluginId, ruleId, PluginAutomationEvents.STATUS_REMOVED, null);
         }
     }
 
@@ -297,6 +313,13 @@ public final class AutomationEngine {
             state.runTimes.removeFirst();
         }
         boolean ran = firstError.isEmpty() || actionsRun > 0;
+        PluginAutomationEvents.state(
+                pluginId,
+                state.rule.id(),
+                firstError.isEmpty()
+                        ? PluginAutomationEvents.STATUS_RUN_OK
+                        : PluginAutomationEvents.STATUS_RUN_FAILED,
+                firstError.isEmpty() ? null : firstError);
         return new RuleRunResult(ran, actionsRun, firstError, now);
     }
 

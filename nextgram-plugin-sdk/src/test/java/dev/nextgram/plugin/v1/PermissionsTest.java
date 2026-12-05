@@ -19,11 +19,24 @@ public class PermissionsTest {
                 Permissions.CHATS_CREATE,
                 Permissions.CHATS_JOIN,
                 Permissions.CHATS_ADMIN,
-                Permissions.INTERNAL_ACCESS
+                Permissions.INTERNAL_ACCESS,
+                Permissions.MEDIA_PLAYBACK,
+                Permissions.MEDIA_RECORD,
+                Permissions.MEDIA_CAMERA,
+                Permissions.MEDIA_TTS,
+                Permissions.FILES_READ,
+                Permissions.FILES_WRITE,
+                Permissions.CLIPBOARD_READ,
+                Permissions.CLIPBOARD_WRITE,
+                Permissions.LOCATION
         };
         for (String permission : added) {
             assertTrue(permission, Permissions.isKnown(permission));
-            assertFalse(permission, Permissions.isDefaultGranted(permission));
+            if (Permissions.risk(permission) == Permissions.Risk.LOW) {
+                assertTrue(permission, Permissions.isDefaultGranted(permission));
+            } else {
+                assertFalse(permission, Permissions.isDefaultGranted(permission));
+            }
             assertTrue(permission, Permissions.requiresMinHost(permission));
         }
     }
@@ -31,6 +44,10 @@ public class PermissionsTest {
     @Test
     public void raisesMediaWriteRiskAndKeepsCriticalGrantsOff() {
         assertEquals(Permissions.Risk.HIGH, Permissions.risk(Permissions.MEDIA_WRITE));
+        assertEquals(Permissions.Risk.LOW, Permissions.risk(Permissions.MEDIA_PLAYBACK));
+        assertEquals(Permissions.Risk.HIGH, Permissions.risk(Permissions.MEDIA_RECORD));
+        assertEquals(Permissions.Risk.HIGH, Permissions.risk(Permissions.MEDIA_CAMERA));
+        assertEquals(Permissions.Risk.LOW, Permissions.risk(Permissions.MEDIA_TTS));
         assertEquals(Permissions.Risk.CRITICAL, Permissions.risk(Permissions.CHATS_ADMIN));
         assertEquals(Permissions.Risk.CRITICAL, Permissions.risk(Permissions.MESSAGES_AUTOMATION));
         assertEquals(Permissions.Risk.CRITICAL, Permissions.risk(Permissions.INTERNAL_ACCESS));

@@ -13,6 +13,15 @@ public final class NotificationInterceptorChain {
     private static final long TOTAL_BUDGET_NS = 150_000_000L;
 
     private final List<Entry> interceptors = new ArrayList<>();
+    private final FailureSink failures;
+
+    public NotificationInterceptorChain() {
+        this(PluginGuard::report);
+    }
+
+    NotificationInterceptorChain(FailureSink failures) {
+        this.failures = failures;
+    }
 
     public synchronized Registration add(String pluginId, NotificationInterceptor interceptor) {
         Entry entry = new Entry(pluginId, interceptor);
@@ -54,11 +63,20 @@ public final class NotificationInterceptorChain {
         long start = System.nanoTime();
         for (Entry entry : copy) {
             long entryStart = System.nanoTime();
-            PluginGuard.call(entry.pluginId, "notification interceptor", () ->
-                    entry.interceptor.intercept(new Context(account, dialogId, state)));
+            try {
+                entry.interceptor.intercept(new Context(account, dialogId, state));
+            } catch (Throwable error) {
+                if (error instanceof OutOfMemoryError) {
+                    throw (OutOfMemoryError) error;
+                }
+                failures.report(entry.pluginId, "notification interceptor", error);
+                return new Result(title, text, channelId, false);
+            }
             long elapsed = System.nanoTime() - entryStart;
             if (elapsed > PER_INTERCEPTOR_BUDGET_NS || System.nanoTime() - start > TOTAL_BUDGET_NS) {
                 audit(entry.pluginId, account, dialogId, "timeout");
+                failures.report(entry.pluginId, "notification interceptor",
+                        new IllegalStateException("E_TIMEOUT: notification interceptor exceeded 50 ms"));
                 return new Result(title, text, channelId, false);
             }
             audit(entry.pluginId, account, dialogId, state.cancelled ? "cancelled" : "accepted");
@@ -83,6 +101,10 @@ public final class NotificationInterceptorChain {
 
     public synchronized boolean isEmpty() {
         return interceptors.isEmpty();
+    }
+
+    interface FailureSink {
+        void report(String pluginId, String operation, Throwable error);
     }
 
     public static final class Result {

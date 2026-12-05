@@ -48,34 +48,94 @@ never loads an asset directly from the package.
 
 ## 3. Fonts
 
-Fonts are applied through a host resolver seam; text that cached a `Typeface` refreshes
-on the next screen creation. Per-role fallback is deterministic. WOFF/WOFF2 are rejected
-because Android `Typeface` cannot load them directly.
+Fonts are copied into the plugin cache and loaded as host `Typeface` objects. The
+applier publishes them to `AndroidUtilities`, which owns the process-wide typeface
+cache. The following seams consult the active role before returning a stock typeface:
+
+- `AndroidUtilities.bold()` uses the `bold` role, then `medium`, then stock;
+- `AndroidUtilities.getTypeface("fonts/rmedium.ttf")` uses `medium`;
+- `AndroidUtilities.getTypeface("fonts/rextrabold.ttf")` and `fonts/rbold*` use `bold`;
+- italic and mono stock paths use the `italic` and `mono` roles;
+- `regular` answers explicit `fonts/rregular*` lookups.
+
+Text that cached a `Typeface` before the apply refreshes on the next screen creation.
+Reset clears the published roles and the next lookup returns stock. Per-role fallback is
+deterministic: a role that fails to load keeps the previous provider value for that role,
+then stock.
+
+Stock body text is the framework default `Typeface`, not a path passed through
+`AndroidUtilities.getTypeface`. The `regular` role therefore reaches host-requested
+regular text but does not replace the default body font of every `TextView`; `medium`,
+`bold`, `italic` and `mono` are the roles with broad UI coverage.
 
 ## 4. Sounds
 
-A notification sound rebuilds the default notification channel and future
-notifications; old channels are deleted. In-app sent/received sounds replace the
-`SoundPool` samples. Per-chat user sound settings take precedence over plugin global
-sounds. Reset rebuilds channels and reloads stock samples.
+The applier copies sounds into the plugin cache and publishes the notification sound to
+`NotificationsController`. When a notification is prepared:
+
+- the per-chat user sound wins over every plugin value;
+- otherwise the plugin `notification` sound replaces the global channel sound;
+- the channel id includes a hash of the effective sound, so a new channel is created for
+  a plugin sound and the old channel is not reused;
+- in-app received and sent samples load from the plugin cache instead of the stock
+  `sound_in`/`sound_out` resources;
+- reaction notification sounds follow the same notification path.
+
+Apply and reset release the loaded `SoundPool` samples. Notification channels are deleted
+only when the notification sound identifier actually changes; font, string or in-app-only
+sound updates never clear channels. When only in-app samples change, the existing
+channels are left untouched. `ringtone` is validated and stored but not yet consumed by
+the VoIP ringtone path.
 
 ## 5. Wallpaper and chrome
 
-Wallpaper uses the existing `Theme` pipeline. A global font, sound or wallpaper may
-visually affect protected surfaces; that is the documented residual. Protected
-surfaces never receive plugin views or plugin data. Status and navigation bar colors
-require the `chrome` resource declaration.
+A wallpaper becomes the process-wide `Theme.getCachedWallpaper()` result, so new chat and
+tablet backgrounds use it: an asset is decoded from the plugin cache, a solid becomes a
+color, a gradient becomes a linear gradient. Asset dimensions are read first, sampled
+down to at most 4096 px per edge and treated as "no wallpaper" when the file is corrupt.
+A gradient with fewer than two colors falls back to a solid color or no wallpaper. An
+asset copy failure rejects the apply before the provider is committed, so the state never
+reports a wallpaper the applier did not load. Blur and dim are not applied yet. Existing
+chat screens keep their current background until recreated.
+
+Status and navigation bar colors are applied to the current activity window when the
+`chrome` declaration is present. Screen changes may reapply Telegram's own bar colors;
+the override is therefore best-effort and screen-scoped rather than permanent. Reset
+clears the plugin wallpaper and restores the theme's action-bar and window colors.
+
+Protected surfaces may be tinted by a global wallpaper or bar color; that is the
+documented residual. They never receive plugin views or data.
 
 ## 6. Icons and strings
 
 `IconKey` is a stable host catalogue used by plugin UI, settings entries, the tab bar and
-the chat list. A plugin maps a key to a packaged image. Unknown keys are rejected.
-Protected and security UI uses a separate non-overridable icon set.
+the chat list. A plugin maps a key to a packaged PNG/WebP image. Unknown keys are
+rejected. SVG is not accepted by the validator because Android cannot decode it without
+an extra renderer.
+
+Wired key consumers:
+
+| Key | Consumer |
+| --- | --- |
+| `tab.chat`, `tab.contacts` | Main tab bar icon |
+| `settings.icon` | Settings tab and host settings entries |
+| `chat.action.reply` | Reply preview icon in the chat input panel |
+| `chat.action.forward`, `chat.action.delete` | Selected-message action bar items |
+
+`chatlist.badge` is accepted and stored but is not wired: the unread counter in the chat
+list is drawn directly with `Paint` and a path, not a drawable, so replacing it safely
+needs a dedicated badge renderer. This is the remaining documented-only icon override.
 
 `StringKey` is an allowlist of non-security labels. Keys with prefixes `login.`,
 `passcode.`, `payment.`, `permission.`, `consent.`, `warning.`, `secret.` and
 `plugin_manager.` are rejected, as are keys marked security. String overrides never
 change the installer, consent, safe mode or plugin manager.
+
+The resolver is consulted by `LocaleController` for `app.name`, `tab.chats`,
+`tab.contacts`, `tab.profile`, `chat_list.title` and `settings.title`. `profile.title`
+layers over the profile tab label. Plugin settings entries and the plugin manager resolve
+values whose fallback starts with `plugin.ui.`. Reset returns the stock localized text
+on the next `LocaleController` lookup.
 
 ## 7. State and reset
 
@@ -83,3 +143,6 @@ change the installer, consent, safe mode or plugin manager.
 the apply timestamp. `reset()` pops the calling plugin. A failed apply leaves the
 current stack unchanged and completes the future exceptionally. Concurrent applies
 cannot land out of order.
+
+Reset clears fonts, sounds, icons, strings, wallpaper and chrome, then republishes stock
+values. Removing one provider falls back to the provider below for each role or key.

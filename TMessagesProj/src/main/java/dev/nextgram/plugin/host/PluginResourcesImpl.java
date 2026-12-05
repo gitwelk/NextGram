@@ -134,6 +134,12 @@ public final class PluginResourcesImpl implements ResourcesHost {
                 future.completeExceptionally(new PluginFormatException(validation.code(), validation.message()));
                 return;
             }
+            if (!applier.validate(resources, pluginId)) {
+                audit(ACTION_APPLY, ResourceValidator.ERROR_CODE);
+                future.completeExceptionally(new PluginFormatException(
+                        ResourceValidator.ERROR_CODE, "Wallpaper asset is not readable"));
+                return;
+            }
             ResourceStateMachine.ApplyResult result = stateMachine.apply(
                     pluginId, resources, System.currentTimeMillis());
             if (!result.success()) {
@@ -141,7 +147,12 @@ public final class PluginResourcesImpl implements ResourcesHost {
                 future.completeExceptionally(failure(result));
                 return;
             }
-            applier.apply(stateMachine.activeResources(), stateMachine.active());
+            try {
+                applier.apply(stateMachine.activeResources(), stateMachine.active());
+            } catch (RuntimeException error) {
+                rollback();
+                throw error;
+            }
             audit(ACTION_APPLY, "ok");
             future.complete(null);
         } catch (RuntimeException error) {
@@ -150,6 +161,16 @@ public final class PluginResourcesImpl implements ResourcesHost {
                     ResourceValidator.ERROR_CODE, "Resource apply failed", error));
         } finally {
             pending.remove(future);
+        }
+    }
+
+    private void rollback() {
+        stateMachine.reset(pluginId);
+        AppResources below = stateMachine.activeResources();
+        if (below != null) {
+            applier.apply(below, stateMachine.active());
+        } else {
+            applier.reset();
         }
     }
 

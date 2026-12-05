@@ -19,6 +19,10 @@ public final class ResourceStateMachine {
     public static final String ERROR_STALE_SEQUENCE = "E_STALE_SEQUENCE";
     public static final String ERROR_INVALID_ARGUMENT = "E_INVALID_ARGUMENT";
 
+    public interface ChangeSink {
+        void onResourcesChanged(String providerPluginId, Set<ResourceKind> kinds);
+    }
+
     public static final class ApplyResult {
 
         private final boolean success;
@@ -111,6 +115,7 @@ public final class ResourceStateMachine {
     private final LongSupplier sequences;
     private final List<Entry> stack = new ArrayList<>();
     private long completedSequence;
+    private volatile ChangeSink changeSink;
 
     public ResourceStateMachine(ResourceValidator validator) {
         this(validator, counter());
@@ -138,47 +143,79 @@ public final class ResourceStateMachine {
         validators.remove(pluginId);
     }
 
+    public void setChangeSink(ChangeSink changeSink) {
+        this.changeSink = changeSink;
+    }
+
     private ResourceValidator validatorFor(String pluginId) {
         ResourceValidator pluginValidator = validators.get(pluginId);
         return pluginValidator != null ? pluginValidator : validator;
     }
 
-    public synchronized ApplyResult apply(String pluginId, AppResources resources, long now) {
-        if (pluginId == null || pluginId.isBlank() || resources == null) {
-            return ApplyResult.failure(0, ERROR_INVALID_ARGUMENT, "Plugin id and resources are required", null, "");
+    public ApplyResult apply(String pluginId, AppResources resources, long now) {
+        String providerId;
+        Set<ResourceKind> kinds;
+        long appliedSequence;
+        synchronized (this) {
+            if (pluginId == null || pluginId.isBlank() || resources == null) {
+                return ApplyResult.failure(0, ERROR_INVALID_ARGUMENT, "Plugin id and resources are required", null, "");
+            }
+            ResourceValidator.Result validation = validatorFor(pluginId).validate(resources);
+            if (!validation.ok()) {
+                return ApplyResult.failure(
+                        0,
+                        validation.code(),
+                        validation.message(),
+                        validation.kind(),
+                        validation.role()
+                );
+            }
+            long sequence = sequences.getAsLong();
+            if (sequence <= completedSequence) {
+                return ApplyResult.failure(
+                        sequence,
+                        ERROR_STALE_SEQUENCE,
+                        "A newer resource apply already completed",
+                        null,
+                        ""
+                );
+            }
+            Entry entry = new Entry(pluginId, resources, kindsOf(resources), now, sequence);
+            remove(pluginId);
+            stack.add(0, entry);
+            providerId = pluginId;
+            kinds = entry.kinds;
+            appliedSequence = sequence;
         }
-        ResourceValidator.Result validation = validatorFor(pluginId).validate(resources);
-        if (!validation.ok()) {
-            return ApplyResult.failure(
-                    0,
-                    validation.code(),
-                    validation.message(),
-                    validation.kind(),
-                    validation.role()
-            );
-        }
-        long sequence = sequences.getAsLong();
-        if (sequence <= completedSequence) {
-            return ApplyResult.failure(
-                    sequence,
-                    ERROR_STALE_SEQUENCE,
-                    "A newer resource apply already completed",
-                    null,
-                    ""
-            );
-        }
-        Entry entry = new Entry(pluginId, resources, kindsOf(resources), now, sequence);
-        remove(pluginId);
-        stack.add(0, entry);
-        return ApplyResult.success(sequence);
+        notifyChanged(providerId, kinds);
+        return ApplyResult.success(appliedSequence);
     }
 
-    public synchronized boolean reset(String pluginId) {
-        return remove(pluginId);
+    public boolean reset(String pluginId) {
+        Set<ResourceKind> kinds;
+        boolean removed;
+        synchronized (this) {
+            kinds = kindsOf(pluginId);
+            removed = remove(pluginId);
+        }
+        if (removed) {
+            notifyChanged(pluginId, kinds);
+        }
+        return removed;
     }
 
-    public synchronized void resetAll() {
-        stack.clear();
+    public void resetAll() {
+        List<Entry> removed;
+        synchronized (this) {
+            if (stack.isEmpty()) {
+                return;
+            }
+            removed = new ArrayList<>(stack);
+            stack.clear();
+        }
+        for (Entry entry : removed) {
+            notifyChanged(entry.pluginId, entry.kinds);
+        }
     }
 
     public synchronized ResourceState active() {
@@ -214,6 +251,18 @@ public final class ResourceStateMachine {
     public synchronized void complete(long sequence) {
         if (sequence > completedSequence) {
             completedSequence = sequence;
+        }
+    }
+
+    private Set<ResourceKind> kindsOf(String pluginId) {
+        int index = indexOf(pluginId);
+        return index >= 0 ? stack.get(index).kinds : Collections.emptySet();
+    }
+
+    private void notifyChanged(String providerPluginId, Set<ResourceKind> kinds) {
+        ChangeSink sink = changeSink;
+        if (sink != null) {
+            sink.onResourcesChanged(providerPluginId, kinds);
         }
     }
 

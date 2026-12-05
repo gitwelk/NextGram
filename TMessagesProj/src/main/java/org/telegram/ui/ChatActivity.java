@@ -9,7 +9,9 @@
 package org.telegram.ui;
 
 import dev.nextgram.plugin.ui.PluginMessageMenuView;
+import dev.nextgram.plugin.resources.HostResourceResolver;
 import dev.nextgram.plugin.ui.PluginScreenSeams;
+import dev.nextgram.plugin.host.PluginActionLinks;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuAction;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuSpec;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
@@ -10986,10 +10988,20 @@ public class ChatActivity extends BaseFragment implements
             actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
             actionModeViews.add(actionMode.addItemWithWidth(copy, R.drawable.msg_copy, dp(48), LocaleController.getString(R.string.Copy)));
             if (!isSavedMessages && getDialogId() != UserObject.VERIFY) {
-                actionModeViews.add(actionMode.addItemWithWidth(forward, R.drawable.msg_forward, dp(48), LocaleController.getString(R.string.Forward)));
+                Drawable pluginForward = HostResourceResolver.icon("chat.action.forward");
+                if (pluginForward != null) {
+                    actionModeViews.add(actionMode.addItemWithWidth(forward, pluginForward, dp(48), LocaleController.getString(R.string.Forward)));
+                } else {
+                    actionModeViews.add(actionMode.addItemWithWidth(forward, R.drawable.msg_forward, dp(48), LocaleController.getString(R.string.Forward)));
+                }
             }
             actionModeViews.add(actionMode.addItemWithWidth(share, R.drawable.msg_shareout, dp(48), LocaleController.getString(R.string.ShareFile)));
-            actionModeViews.add(actionMode.addItemWithWidth(delete, R.drawable.msg_delete, dp(48), LocaleController.getString(R.string.Delete)));
+            Drawable pluginDelete = HostResourceResolver.icon("chat.action.delete");
+            if (pluginDelete != null) {
+                actionModeViews.add(actionMode.addItemWithWidth(delete, pluginDelete, dp(48), LocaleController.getString(R.string.Delete)));
+            } else {
+                actionModeViews.add(actionMode.addItemWithWidth(delete, R.drawable.msg_delete, dp(48), LocaleController.getString(R.string.Delete)));
+            }
         } else {
             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
             actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
@@ -15890,7 +15902,10 @@ public class ChatActivity extends BaseFragment implements
                     replyIconImageView.setImageResource(R.drawable.filled_reply_quote);
                     nameText = AndroidUtilities.replaceCharSequence("%s", LocaleController.getString(R.string.ReplyToQuote), name == null ? "" : name);
                 } else {
-                    if (messagePreviewParams == null || messagePreviewParams.hasSecretMessages || isQuickRepliesOrWelcomeMessagesMode()) {
+                    Drawable pluginReplyIcon = HostResourceResolver.icon("chat.action.reply");
+                    if (pluginReplyIcon != null) {
+                        replyIconImageView.setImageDrawable(pluginReplyIcon);
+                    } else if (messagePreviewParams == null || messagePreviewParams.hasSecretMessages || isQuickRepliesOrWelcomeMessagesMode()) {
                         replyIconImageView.setImageResource(R.drawable.ic_ab_reply);
                     } else {
                         replyIconImageView.setImageResource(R.drawable.filled_reply_settings);
@@ -38288,6 +38303,17 @@ public class ChatActivity extends BaseFragment implements
     private void didPressMessageUrl(CharacterStyle url, boolean longPress, MessageObject messageObject, ChatMessageCell cell) {
         if (url == null || getParentActivity() == null) {
             return;
+        }
+        if (!longPress) {
+            String pluginUrl = url instanceof URLSpan
+                    ? ((URLSpan) url).getURL()
+                    : url instanceof URLSpanNoUnderline ? ((URLSpanNoUnderline) url).getURL() : null;
+            if (PluginActionLinks.handle(messageObject, pluginUrl)) {
+                if (cell != null) {
+                    cell.resetPressedLink(-1);
+                }
+                return;
+            }
         }
         boolean noforwards = isPeerNoForwards() || (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.noforwards);
         if (url instanceof URLSpanMono) {

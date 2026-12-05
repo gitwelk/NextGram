@@ -3,6 +3,8 @@
 # Plugin SDK: external DEX plugins link against these classes at runtime, names must not change.
 -keep class dev.nextgram.plugin.v1.** { *; }
 -keep class dev.nextgram.builtin.** { *; }
+# Internal facade: a compiled Java/hybrid DEX links to these names via context.require.
+-keep class dev.nextgram.plugin.internal.** { *; }
 # Gson-backed plugin state: field names and no-arg constructors survive R8.
 -keep class dev.nextgram.plugin.host.InstalledPlugin { *; }
 -keep class dev.nextgram.plugin.host.PluginRegistry$* { *; }

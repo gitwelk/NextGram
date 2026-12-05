@@ -56,3 +56,17 @@ test("accepts a tree at the documented limits", () => {
   assert.equal(result.ok, true);
   assert.equal(result.canvasOps, MAX_CANVAS_OPS);
 });
+
+test("P8 permissions are known and require a new host", async () => {
+  const { KNOWN_PERMISSIONS, NEW_PERMISSIONS } = await import("../dist/limits.js");
+  for (const permission of [
+    "files.read",
+    "files.write",
+    "clipboard.read",
+    "clipboard.write",
+    "location",
+  ]) {
+    assert.ok(KNOWN_PERMISSIONS.has(permission), permission);
+    assert.ok(NEW_PERMISSIONS.has(permission), permission);
+  }
+});

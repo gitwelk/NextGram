@@ -4,6 +4,19 @@ export type Justification = "start" | "center" | "end" | "spaceBetween" | "space
 export type FontWeight = "regular" | "medium" | "bold";
 export type TextAlignment = "start" | "center" | "end";
 export type Visibility = "visible" | "hidden" | "gone";
+export type MotionEffect = "fade" | "slide" | "scale";
+export type MotionDirection = "start" | "end" | "up" | "down";
+export type MotionEasing = "linear" | "decelerate" | "accelerate" | "overshoot";
+export type HapticFeedbackRole =
+  | "tap"
+  | "selection"
+  | "longPress"
+  | "success"
+  | "warning"
+  | "error";
+export type SwipeDirection = "start" | "end" | "up" | "down";
+export type TouchPhase = "down" | "move" | "up" | "cancel";
+export type GestureAction = TouchPhase | "swipe" | "doubleTap" | "longPress";
 export type AccessibilityRole =
   | "button"
   | "link"
@@ -45,6 +58,32 @@ export interface TextSpan {
   readonly onPress?: string;
 }
 
+export interface Motion {
+  readonly effect: MotionEffect;
+  readonly duration?: number;
+  readonly delay?: number;
+  readonly distance?: number;
+  readonly scale?: number;
+  readonly direction?: MotionDirection;
+  readonly repeat?: number;
+  readonly easing?: MotionEasing;
+}
+
+export interface PressFeedback {
+  readonly scale?: number;
+  readonly alpha?: number;
+  readonly duration?: number;
+}
+
+export interface GesturePayload {
+  readonly action: GestureAction;
+  readonly x: number;
+  readonly y: number;
+  readonly pressure: number;
+  readonly direction?: SwipeDirection;
+  readonly velocity?: number;
+}
+
 export interface Style {
   readonly width?: Dimension;
   readonly height?: Dimension;
@@ -69,6 +108,9 @@ export interface Style {
   readonly opacity?: number;
   readonly elevation?: number;
   readonly visibility?: Visibility;
+  readonly backdropBlur?: number;
+  readonly scrim?: string;
+  readonly dim?: number;
 }
 
 export interface A11y {
@@ -84,7 +126,16 @@ export interface NodeBase {
   readonly key?: string;
   readonly style?: Style;
   readonly a11y?: A11y;
+  readonly onPress?: string;
   readonly onLongPress?: string;
+  readonly onSwipe?: string;
+  readonly onDoubleTap?: string;
+  readonly onTouch?: string;
+  readonly enter?: Motion;
+  readonly animate?: Motion;
+  readonly press?: PressFeedback;
+  readonly haptic?: HapticFeedbackRole;
+  readonly longPressHaptic?: HapticFeedbackRole;
   readonly testId?: string;
 }
 
@@ -496,6 +547,19 @@ export function progress(value: number, options: NodeOptions = {}): ProgressNode
 
 export function canvas(ops: readonly CanvasOp[], options: CanvasOptions = {}): CanvasNode {
   return { type: "canvas", ops, ...options };
+}
+
+export function isGesturePayload(value: unknown): value is GesturePayload {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Partial<GesturePayload>;
+  return (
+    typeof candidate.action === "string" &&
+    typeof candidate.x === "number" &&
+    typeof candidate.y === "number" &&
+    typeof candidate.pressure === "number"
+  );
 }
 
 export function save(): SaveOp {

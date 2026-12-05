@@ -19,6 +19,7 @@ public final class PluginPermissionUi {
             case Permissions.UI_DRAWER: return R.string.NextGramPluginPermissionUiDrawer;
             case Permissions.UI_COMPOSER: return R.string.NextGramPluginPermissionUiComposer;
             case Permissions.UI_SCREENS: return R.string.NextGramPluginPermissionUiScreens;
+            case Permissions.UI_OVERLAY: return R.string.NextGramPluginPermissionUiOverlay;
             case Permissions.UI_CUSTOM_SCREENS: return R.string.NextGramPluginPermissionUiCustomScreens;
             case Permissions.UI_RESOURCES: return R.string.NextGramPluginPermissionUiResources;
             case Permissions.UI_STRINGS: return R.string.NextGramPluginPermissionUiStrings;
@@ -38,6 +39,10 @@ public final class PluginPermissionUi {
             case Permissions.CONTACTS_READ: return R.string.NextGramPluginPermissionContactsRead;
             case Permissions.MEDIA_READ: return R.string.NextGramPluginPermissionMediaRead;
             case Permissions.MEDIA_WRITE: return R.string.NextGramPluginPermissionMediaWrite;
+            case Permissions.MEDIA_PLAYBACK: return R.string.NextGramPluginPermissionMediaPlayback;
+            case Permissions.MEDIA_RECORD: return R.string.NextGramPluginPermissionMediaRecord;
+            case Permissions.MEDIA_CAMERA: return R.string.NextGramPluginPermissionMediaCamera;
+            case Permissions.MEDIA_TTS: return R.string.NextGramPluginPermissionMediaTts;
             case Permissions.NOTIFICATIONS_READ: return R.string.NextGramPluginPermissionNotificationsRead;
             case Permissions.NOTIFICATIONS_MANAGE: return R.string.NextGramPluginPermissionNotificationsManage;
             case Permissions.ACCOUNTS_LIST: return R.string.NextGramPluginPermissionAccountsList;
@@ -47,6 +52,8 @@ public final class PluginPermissionUi {
             case Permissions.CLIPBOARD_READ: return R.string.NextGramPluginPermissionClipboardRead;
             case Permissions.CLIPBOARD_WRITE: return R.string.NextGramPluginPermissionClipboardWrite;
             case Permissions.LOCATION: return R.string.NextGramPluginPermissionLocation;
+            case Permissions.FILES_READ: return R.string.NextGramPluginPermissionFilesRead;
+            case Permissions.FILES_WRITE: return R.string.NextGramPluginPermissionFilesWrite;
             case Permissions.BACKGROUND: return R.string.NextGramPluginPermissionBackground;
             default: return R.string.NextGramPluginsPermissions;
         }
@@ -62,6 +69,7 @@ public final class PluginPermissionUi {
             case Permissions.UI_DRAWER: return R.string.NextGramPluginPermissionUiDrawerDesc;
             case Permissions.UI_COMPOSER: return R.string.NextGramPluginPermissionUiComposerDesc;
             case Permissions.UI_SCREENS: return R.string.NextGramPluginPermissionUiScreensDesc;
+            case Permissions.UI_OVERLAY: return R.string.NextGramPluginPermissionUiOverlayDesc;
             case Permissions.UI_CUSTOM_SCREENS: return R.string.NextGramPluginPermissionUiCustomScreensDesc;
             case Permissions.UI_RESOURCES: return R.string.NextGramPluginPermissionUiResourcesDesc;
             case Permissions.UI_STRINGS: return R.string.NextGramPluginPermissionUiStringsDesc;
@@ -81,6 +89,10 @@ public final class PluginPermissionUi {
             case Permissions.CONTACTS_READ: return R.string.NextGramPluginPermissionContactsReadDesc;
             case Permissions.MEDIA_READ: return R.string.NextGramPluginPermissionMediaReadDesc;
             case Permissions.MEDIA_WRITE: return R.string.NextGramPluginPermissionMediaWriteDesc;
+            case Permissions.MEDIA_PLAYBACK: return R.string.NextGramPluginPermissionMediaPlaybackDesc;
+            case Permissions.MEDIA_RECORD: return R.string.NextGramPluginPermissionMediaRecordDesc;
+            case Permissions.MEDIA_CAMERA: return R.string.NextGramPluginPermissionMediaCameraDesc;
+            case Permissions.MEDIA_TTS: return R.string.NextGramPluginPermissionMediaTtsDesc;
             case Permissions.NOTIFICATIONS_READ: return R.string.NextGramPluginPermissionNotificationsReadDesc;
             case Permissions.NOTIFICATIONS_MANAGE: return R.string.NextGramPluginPermissionNotificationsManageDesc;
             case Permissions.ACCOUNTS_LIST: return R.string.NextGramPluginPermissionAccountsListDesc;
@@ -90,6 +102,8 @@ public final class PluginPermissionUi {
             case Permissions.CLIPBOARD_READ: return R.string.NextGramPluginPermissionClipboardReadDesc;
             case Permissions.CLIPBOARD_WRITE: return R.string.NextGramPluginPermissionClipboardWriteDesc;
             case Permissions.LOCATION: return R.string.NextGramPluginPermissionLocationDesc;
+            case Permissions.FILES_READ: return R.string.NextGramPluginPermissionFilesReadDesc;
+            case Permissions.FILES_WRITE: return R.string.NextGramPluginPermissionFilesWriteDesc;
             case Permissions.BACKGROUND: return R.string.NextGramPluginPermissionBackgroundDesc;
             default: return 0;
         }

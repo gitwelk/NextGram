@@ -23,6 +23,7 @@ public final class PluginScreenHostFragment extends BaseFragment {
 
     private final String pluginId;
     private final PluginScreen screen;
+    private final Runnable invalidator = this::requestInvalidate;
     private FrameLayout rootView;
     private View pluginView;
     private boolean viewCreated;
@@ -38,6 +39,20 @@ public final class PluginScreenHostFragment extends BaseFragment {
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         rootView = root;
         hideChrome();
+        attachPluginView();
+        PluginScreenSeams.trackHostScreen(this);
+        dev.nextgram.plugin.ui.PluginUiInvalidator.register(pluginId, invalidator);
+        if (!viewCreated) {
+            MAIN.post(this::finishFragment);
+        }
+        return root;
+    }
+
+    private void attachPluginView() {
+        FrameLayout root = rootView;
+        if (root == null) {
+            return;
+        }
         PluginScreenContextImpl screenContext =
                 new PluginScreenContextImpl(this, root, pluginId, null);
         long start = SystemClock.elapsedRealtime();
@@ -65,11 +80,6 @@ public final class PluginScreenHostFragment extends BaseFragment {
             Log.w("ngp/" + pluginId,
                     "Plugin screen view creation took " + elapsed + " ms");
         }
-        PluginScreenSeams.trackHostScreen(this);
-        if (!viewCreated) {
-            MAIN.post(this::finishFragment);
-        }
-        return root;
     }
 
     @Override
@@ -92,6 +102,7 @@ public final class PluginScreenHostFragment extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         PluginScreenSeams.untrackHostScreen(this);
+        dev.nextgram.plugin.ui.PluginUiInvalidator.unregister(pluginId, invalidator);
         if (viewCreated) {
             PluginGuard.call(pluginId, "screen destroy", screen::onDestroyView);
             viewCreated = false;
@@ -123,6 +134,37 @@ public final class PluginScreenHostFragment extends BaseFragment {
         }
         if (viewCreated) {
             PluginGuard.call(pluginId, "screen theme", screen::onThemeChanged);
+        }
+    }
+
+    public void onLocaleChanged() {
+        if (rootView == null) {
+            return;
+        }
+        if (viewCreated) {
+            PluginGuard.call(pluginId, "screen destroy", screen::onDestroyView);
+            rootView.removeView(pluginView);
+            pluginView = null;
+            viewCreated = false;
+        }
+        attachPluginView();
+    }
+
+    private void requestInvalidate() {
+        if (!viewCreated) {
+            return;
+        }
+        if (screen instanceof dev.nextgram.plugin.ui.DeclarativeScreenAdapter) {
+            PluginGuard.call(
+                    pluginId,
+                    "screen invalidate",
+                    ((dev.nextgram.plugin.ui.DeclarativeScreenAdapter) screen)::invalidate);
+            return;
+        }
+        View view = pluginView;
+        if (view != null) {
+            view.requestLayout();
+            view.invalidate();
         }
     }
 

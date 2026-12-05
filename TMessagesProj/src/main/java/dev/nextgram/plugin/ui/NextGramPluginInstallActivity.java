@@ -19,12 +19,14 @@ import org.telegram.ui.Components.UniversalFragment;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginConsentPolicy;
 import dev.nextgram.plugin.host.PluginManifest;
 import dev.nextgram.plugin.host.PluginPermissionDiff;
 import dev.nextgram.plugin.host.PluginRuntime;
@@ -36,6 +38,7 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
 
     private static final int ID_INSTALL = 1;
     private static final int ID_RETRY = 2;
+    private static final int ID_CONFIRM_CRITICAL = 3;
     private static final int ID_META_BASE = 1000;
 
     private final File file;
@@ -43,6 +46,8 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
     private VerifiedPackage verified;
     private InstalledPlugin existing;
     private PluginPermissionDiff permissionDiff;
+    private List<String> criticalRequired = Collections.emptyList();
+    private boolean criticalConfirmed;
     private Exception error;
     private boolean loading = true;
     private boolean installing;
@@ -119,6 +124,7 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
                             ? PluginPermissionDiff.between(existing, manifest)
                             : null;
                     applyDefaultGrants(manifest);
+                    refreshCriticalRequired();
                     headerRow = buildHeader();
                 }
                 if (simpleActionBar != null) {
@@ -140,6 +146,27 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
                 grants.add(permission);
             }
         }
+    }
+
+    private void refreshCriticalRequired() {
+        if (verified == null) {
+            criticalRequired = Collections.emptyList();
+            return;
+        }
+        Set<String> alreadyGranted = existing != null
+                ? existing.granted()
+                : Collections.emptySet();
+        criticalRequired = PluginConsentPolicy.sortedForDisplay(PluginConsentPolicy.explicitConfirmationRequired(
+                verified.manifest().permissions(),
+                alreadyGranted
+        ));
+        if (criticalRequired.isEmpty()) {
+            criticalConfirmed = false;
+        }
+    }
+
+    private boolean criticalGateSatisfied() {
+        return criticalRequired.isEmpty() || criticalConfirmed;
     }
 
     private View buildHeader() {
@@ -239,6 +266,10 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             permissionsMissing = hasMissingGrants(permissions);
         }
 
+        if (!criticalRequired.isEmpty()) {
+            addCriticalConsent(items);
+        }
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallTrustTitle)));
         if (manifest.kind().isTrustedCode()) {
             items.add(UItem.asShadow(LocaleController.getString(
@@ -258,17 +289,35 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
         }
         if (permissionsMissing) {
             items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginInstallPermissionsRequired)));
+        } else if (!criticalGateSatisfied()) {
+            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginConsentCriticalRequired)));
         }
         UItem installItem = UItem.asButton(
                 ID_INSTALL,
                 existing != null ? R.drawable.msg_check_s : R.drawable.msg_add,
                 LocaleController.getString(existing != null ? R.string.NextGramPluginUpdateButton : R.string.NextGramPluginInstallButton)
         );
-        installItem.setEnabled(!permissionsMissing);
-        if (!permissionsMissing) {
+        boolean enabled = !permissionsMissing && criticalGateSatisfied();
+        installItem.setEnabled(enabled);
+        if (enabled) {
             installItem.accent();
         }
         items.add(installItem);
+    }
+
+    private void addCriticalConsent(ArrayList<UItem> items) {
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginConsentCriticalTitle)));
+        items.add(UItem.asShadow(LocaleController.formatString(
+                existing != null
+                        ? R.string.NextGramPluginConsentCriticalUpdateInfo
+                        : R.string.NextGramPluginConsentCriticalInfo,
+                permissionNames(criticalRequired)
+        )));
+        items.add(UItem.asButtonCheck(
+                ID_CONFIRM_CRITICAL,
+                LocaleController.getString(R.string.NextGramPluginConsentCriticalCheck),
+                null
+        ).setChecked(criticalConfirmed));
     }
 
     private void addPermissionCells(ArrayList<UItem> items, List<String> permissions) {
@@ -277,6 +326,9 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             cell.set(permission, grants.contains(permission), false, (view, checked) -> {
                 if (checked) {
                     grants.add(permission);
+                    if (PluginConsentPolicy.requiresExplicitConfirmation(permission)) {
+                        criticalConfirmed = false;
+                    }
                 } else {
                     grants.remove(permission);
                 }
@@ -328,8 +380,20 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             finishFragment();
             return;
         }
+        if (item.id == ID_CONFIRM_CRITICAL) {
+            criticalConfirmed = !criticalConfirmed;
+            refresh();
+            return;
+        }
         if (item.id == ID_INSTALL && verified != null && !installing) {
-            install();
+            if (!criticalGateSatisfied()) {
+                return;
+            }
+            if (!criticalRequired.isEmpty()) {
+                showCriticalConfirmation();
+            } else {
+                install();
+            }
         }
     }
 
@@ -338,9 +402,29 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
         return false;
     }
 
+    private void showCriticalConfirmation() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(LocaleController.getString(R.string.NextGramPluginConsentCriticalAlertTitle));
+        builder.setMessage(LocaleController.formatString(
+                R.string.NextGramPluginConsentCriticalAlertMessage,
+                permissionNames(criticalRequired)
+        ));
+        builder.setPositiveButton(
+                LocaleController.getString(existing != null
+                        ? R.string.NextGramPluginConsentCriticalAlertUpdate
+                        : R.string.NextGramPluginConsentCriticalAlertInstall),
+                (dialog, which) -> install()
+        );
+        builder.setNegativeButton(LocaleController.getString(R.string.NextGramPluginsCancel), null);
+        showDialog(builder.create());
+    }
+
     private void install() {
         PluginRuntime runtime = PluginRuntime.peek();
-        if (runtime == null) {
+        if (runtime == null || !criticalGateSatisfied()) {
             return;
         }
         installing = true;

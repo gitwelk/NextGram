@@ -72,4 +72,102 @@ public class UiTreeValidatorTest {
                 UiNode.builder().type("canvas").ops(ops).build());
         assertFalse(result.valid());
     }
+
+    @Test
+    public void acceptsEffectProperties() {
+        UiNode node = UiNode.builder()
+                .type("card")
+                .key("demo")
+                .action("open")
+                .onSwipe("dismiss")
+                .onDoubleTap("like")
+                .onTouch("track")
+                .enter(NodeAnimation.builder()
+                        .effect(NodeAnimation.Effect.SLIDE)
+                        .direction(NodeAnimation.Direction.UP)
+                        .durationMs(240)
+                        .distanceDp(32)
+                        .build())
+                .animate(NodeAnimation.builder()
+                        .effect(NodeAnimation.Effect.SCALE)
+                        .scale(1.06)
+                        .repeat(2)
+                        .build())
+                .press(PressFeedback.builder().scale(0.97).alpha(0.9).durationMs(90).build())
+                .haptic(HapticEffect.TAP)
+                .longPressHaptic(HapticEffect.SUCCESS)
+                .style(Style.builder()
+                        .backdropBlur(24)
+                        .scrim("#33000000")
+                        .dim(0.2)
+                        .build())
+                .build();
+        UiTreeValidator.Result result = UiTreeValidator.validate(node);
+        assertTrue(result.valid());
+        assertEquals(1, result.nodeCount());
+    }
+
+    @Test
+    public void rejectsAnimationOverLimits() {
+        assertFalse(UiTreeValidator.validate(effectNode(NodeAnimation.builder()
+                .durationMs(NodeAnimation.MAX_DURATION_MS + 1).build())).valid());
+        assertFalse(UiTreeValidator.validate(effectNode(NodeAnimation.builder()
+                .delayMs(NodeAnimation.MAX_DELAY_MS + 1).build())).valid());
+        assertFalse(UiTreeValidator.validate(effectNode(NodeAnimation.builder()
+                .distanceDp(NodeAnimation.MAX_DISTANCE_DP + 1).build())).valid());
+        assertFalse(UiTreeValidator.validate(effectNode(NodeAnimation.builder()
+                .scale(NodeAnimation.MAX_SCALE + 1).build())).valid());
+        assertFalse(UiTreeValidator.validate(effectNode(NodeAnimation.builder()
+                .repeat(NodeAnimation.MAX_REPEAT + 1).build())).valid());
+    }
+
+    @Test
+    public void rejectsInvalidPressFeedback() {
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .press(PressFeedback.builder().scale(0.4).build())
+                .build()).valid());
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .press(PressFeedback.builder().alpha(0.1).build())
+                .build()).valid());
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .press(PressFeedback.builder()
+                        .durationMs(PressFeedback.MAX_DURATION_MS + 1).build())
+                .build()).valid());
+    }
+
+    @Test
+    public void rejectsInvalidBackdropSettings() {
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .style(Style.builder()
+                        .backdropBlur(UiTreeValidator.MAX_BACKDROP_BLUR_DP + 1).build())
+                .build()).valid());
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .style(Style.builder().backdropBlur(-1).build())
+                .build()).valid());
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .style(Style.builder().dim(1.5).build())
+                .build()).valid());
+    }
+
+    @Test
+    public void rejectsOversizedTouchAction() {
+        StringBuilder action = new StringBuilder();
+        for (int index = 0; index < UiTreeValidator.MAX_STRING_LENGTH + 1; index++) {
+            action.append('a');
+        }
+        assertFalse(UiTreeValidator.validate(UiNode.builder()
+                .type("card")
+                .onTouch(action.toString())
+                .build()).valid());
+    }
+
+    private static UiNode effectNode(NodeAnimation animation) {
+        return UiNode.builder().type("card").enter(animation).build();
+    }
 }

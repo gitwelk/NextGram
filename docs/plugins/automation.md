@@ -62,7 +62,8 @@ failure is logged and the next action runs unless `stopOnError` is set.
 Interval rules have a 60 s minimum. Wall-clock times use the device time zone and fire
 once at the local time across a DST change. A run missed while the process was dead is
 not replayed. Automation runs only while the app process is alive in v1; WorkManager is
-a separate future task.
+a separate future task. There is no foreground service, wake lock or alarm path that
+keeps rules alive after Android kills the process.
 
 ## 4. Safety
 
@@ -94,3 +95,30 @@ CompletableFuture<RuleRunResult> runRule(String ruleId);
 ```
 
 Rules are stored per plugin, survive a restart, and stay inert while disabled.
+
+## 7. Chat command routing
+
+A command router is an event listener, not a rule action. The TypeScript SDK exports
+`parseCommand`, `parseDuration`, `resolveCommandTarget`, `checkCommandRight`,
+`CommandRateLimiter` and `sendCommandReply` from `@nextgram/plugin`. A plugin listens to
+`message_received`, parses `.` or `/` commands, resolves the target from the reply,
+an explicit numeric id, a `@username` through `chats.getMembers`, or the command sender,
+checks `chats.permissions`, and calls `chatAdmin`.
+
+The host remains authoritative:
+
+- `chats.permissions` is advisory; `ChatAdmin` re-checks the account's current right
+  before the upstream call and rejects with `E_PERMISSION`.
+- `chatAdmin` still needs `chats.admin`; mention lookup needs `chats.members.read`.
+- Replies sent with `Origin.EVENT` need `messages.automation`.
+- Cooldowns and per-chat limits live in plugin storage and reset when the plugin data
+  is cleared. They are best-effort and do not replace host rate limits.
+
+Execution window: `message_received` is delivered only while the Telegram process is
+alive. If Android kills the process, a command is not received and not replayed. This
+release adds no foreground service, WorkManager job or other background guarantee for
+commands. The application process must be running for `.mute 5d` and the other example
+commands to execute.
+
+See `nextgram-plugin-ts/examples/ts-admin-commands` for the complete example and the
+required manifest permissions.

@@ -16,6 +16,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.resources.HostResourceResolver;
 import dev.nextgram.plugin.v1.ui.IconRef;
 
 public class PluginSettingsCell extends FrameLayout {
@@ -70,6 +71,8 @@ public class PluginSettingsCell extends FrameLayout {
             CharSequence subtitle,
             boolean divider
     ) {
+        title = HostResourceResolver.localized(title);
+        subtitle = HostResourceResolver.localized(subtitle);
         if (icon != null && icon.isAsset() && plugin != null) {
             String path = plugin.assetPath(icon.assetPath());
             if (path != null) {
@@ -78,7 +81,14 @@ public class PluginSettingsCell extends FrameLayout {
                 applyDefaultIcon(plugin, title);
             }
         } else if (icon != null && !icon.isAsset()) {
-            avatar.setStaticIcon(PluginIcons.resolve(icon));
+            String settingsIcon = "settings".equals(icon.hostName()) || "msg_settings".equals(icon.hostName())
+                    ? HostResourceResolver.iconPath("settings.icon")
+                    : null;
+            if (settingsIcon != null) {
+                avatar.setPlugin("host-settings", "S", settingsIcon);
+            } else {
+                avatar.setStaticIcon(PluginIcons.resolve(icon));
+            }
         } else {
             applyDefaultIcon(plugin, title);
         }

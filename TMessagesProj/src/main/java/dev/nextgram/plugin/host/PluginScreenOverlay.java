@@ -36,6 +36,7 @@ public final class PluginScreenOverlay extends FrameLayout {
     private int simpleActionBarVisibility = View.VISIBLE;
     private final Map<View, Integer> hiddenAccessibility = new IdentityHashMap<>();
     private final Map<View, Integer> hiddenVisibility = new IdentityHashMap<>();
+    private final Runnable invalidator = this::requestInvalidate;
 
     private PluginScreenOverlay(
             Context context,
@@ -127,6 +128,7 @@ public final class PluginScreenOverlay extends FrameLayout {
         overlay.pluginView = view;
         overlay.addView(view, new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        dev.nextgram.plugin.ui.PluginUiInvalidator.register(pluginId, overlay.invalidator);
         return overlay;
     }
 
@@ -182,6 +184,24 @@ public final class PluginScreenOverlay extends FrameLayout {
         }
     }
 
+    private void requestInvalidate() {
+        if (destroyed) {
+            return;
+        }
+        if (screen instanceof dev.nextgram.plugin.ui.DeclarativeScreenAdapter) {
+            PluginGuard.call(
+                    provider.pluginId(),
+                    "screen invalidate",
+                    ((dev.nextgram.plugin.ui.DeclarativeScreenAdapter) screen)::invalidate);
+            return;
+        }
+        View view = pluginView;
+        if (view != null) {
+            view.requestLayout();
+            view.invalidate();
+        }
+    }
+
     public boolean onBackPressed() {
         return !destroyed && screen != null && PluginGuard.callValue(
                 pluginId(), "screen back", screen::onBackPressed, false);
@@ -205,6 +225,7 @@ public final class PluginScreenOverlay extends FrameLayout {
             return;
         }
         destroyed = true;
+        dev.nextgram.plugin.ui.PluginUiInvalidator.unregister(provider.pluginId(), invalidator);
         if (screen != null) {
             PluginGuard.call(pluginId(), "screen destroy", screen::onDestroyView);
         }

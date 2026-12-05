@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 
 import dev.nextgram.plugin.v1.Event;
@@ -25,9 +26,19 @@ public final class EventBus {
             EventListener<T> listener,
             PluginSchedulerImpl scheduler
     ) {
+        return subscribe(pluginId, type, priority, listener, scheduler::runOnBackground);
+    }
+
+    synchronized <T extends Event> Subscription subscribe(
+            String pluginId,
+            Class<T> type,
+            EventPriority priority,
+            EventListener<T> listener,
+            Executor executor
+    ) {
         SubscriptionImpl<T> subscription = new SubscriptionImpl<>(
                 pluginId, type, priority != null ? priority : EventPriority.NORMAL,
-                sequence.incrementAndGet(), listener, scheduler
+                sequence.incrementAndGet(), listener, executor
         );
         subscriptions.computeIfAbsent(pluginId, key -> new CopyOnWriteArrayList<>()).add(subscription);
         return subscription;
@@ -45,6 +56,27 @@ public final class EventBus {
                 }
             }
         }
+        deliver(targets, event);
+    }
+
+    public void publishTo(String pluginId, Event event) {
+        if (pluginId == null || event == null) {
+            return;
+        }
+        CopyOnWriteArrayList<SubscriptionImpl<?>> list = subscriptions.get(pluginId);
+        if (list == null) {
+            return;
+        }
+        List<SubscriptionImpl<?>> targets = new ArrayList<>();
+        for (SubscriptionImpl<?> subscription : list) {
+            if (subscription.active && subscription.type.isInstance(event)) {
+                targets.add(subscription);
+            }
+        }
+        deliver(targets, event);
+    }
+
+    private void deliver(List<SubscriptionImpl<?>> targets, Event event) {
         targets.sort(Comparator
                 .comparingInt((SubscriptionImpl<?> subscription) -> subscription.priority.ordinal())
                 .thenComparingLong(subscription -> subscription.order));
@@ -76,7 +108,7 @@ public final class EventBus {
         private final EventPriority priority;
         private final long order;
         private final EventListener<T> listener;
-        private final PluginSchedulerImpl scheduler;
+        private final Executor executor;
         private volatile boolean active = true;
 
         SubscriptionImpl(
@@ -85,19 +117,19 @@ public final class EventBus {
                 EventPriority priority,
                 long order,
                 EventListener<T> listener,
-                PluginSchedulerImpl scheduler
+                Executor executor
         ) {
             this.pluginId = pluginId;
             this.type = type;
             this.priority = priority;
             this.order = order;
             this.listener = listener;
-            this.scheduler = scheduler;
+            this.executor = executor;
         }
 
         @SuppressWarnings("unchecked")
         void deliver(Event event) {
-            scheduler.runOnBackground(() -> {
+            executor.execute(() -> {
                 if (!active) {
                     return;
                 }

@@ -25,6 +25,9 @@ public final class Style {
     private final Double opacity;
     private final Double elevation;
     private final Visibility visibility;
+    private final Double backdropBlur;
+    private final String scrim;
+    private final Double dim;
 
     private Style(Builder builder) {
         this.width = builder.width;
@@ -50,6 +53,9 @@ public final class Style {
         this.opacity = builder.opacity;
         this.elevation = builder.elevation;
         this.visibility = builder.visibility;
+        this.backdropBlur = builder.backdropBlur;
+        this.scrim = builder.scrim != null ? builder.scrim : "";
+        this.dim = builder.dim;
     }
 
     public static Builder builder() {
@@ -148,6 +154,18 @@ public final class Style {
         return visibility;
     }
 
+    public Double backdropBlur() {
+        return backdropBlur;
+    }
+
+    public String scrim() {
+        return scrim;
+    }
+
+    public Double dim() {
+        return dim;
+    }
+
     public static final class Builder {
 
         private Dimension width;
@@ -173,6 +191,9 @@ public final class Style {
         private Double opacity;
         private Double elevation;
         private Visibility visibility;
+        private Double backdropBlur;
+        private String scrim;
+        private Double dim;
 
         private Builder() {
         }
@@ -309,6 +330,21 @@ public final class Style {
 
         public Builder visibility(Visibility visibility) {
             this.visibility = visibility;
+            return this;
+        }
+
+        public Builder backdropBlur(double backdropBlur) {
+            this.backdropBlur = backdropBlur;
+            return this;
+        }
+
+        public Builder scrim(String scrim) {
+            this.scrim = scrim;
+            return this;
+        }
+
+        public Builder dim(double dim) {
+            this.dim = dim;
             return this;
         }
 

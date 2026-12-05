@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginOverlayRuntime;
 import dev.nextgram.plugin.host.PluginRevocationStatus;
 import dev.nextgram.plugin.host.PluginRuntime;
 import dev.nextgram.plugin.theme.MappedTheme;
@@ -358,6 +359,7 @@ public final class AppearanceRuntime {
                     current.isDark(),
                     System.currentTimeMillis()
             ));
+            PluginOverlayRuntime.onThemeChanged();
             PluginScreenSeams.onThemeChanged();
         } catch (RuntimeException error) {
             Log.w(TAG, "Cannot publish the appearance change", error);

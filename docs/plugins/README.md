@@ -5,16 +5,19 @@ source of truth for the shipped runtime. It describes the `.ngp` package format,
 SDK, the permission model, the security stance, distribution and the remaining
 roadmap.
 
-Status: **code and repository paths implemented and device-tested**. The current Android
-client is Telegram for Android 13.4.3 with NextGram branding (`app.nextgram.dev`,
-Java 17, `minSdk 23`). The v1 path is implemented end to end: signed `.ngp`
-verification, atomic install/update/uninstall, DEX loading, declarative settings,
-message and chat toolbar actions, the plugin manager and install consent UI, code-plugin
-appearance, screen replacement and slots, the signed repository with updates and
-revocations, and JVM plus focused on-device tests. The appearance and screen replacement
-surfaces added in this release pass JVM and build verification; their on-device checks
-remain release gates. Plugin Manager is core and locked; Community is a normal feature
-plugin that can be disabled live.
+Status: **implemented; JVM- and build-verified; device-tested on focused surfaces**. The
+current Android client is Telegram for Android 13.4.3 with NextGram branding
+(`app.nextgram.dev`, Java 17, `minSdk 23`). The v1 path is implemented end to end:
+signed `.ngp` verification, atomic install/update/uninstall, DEX loading, declarative
+settings, message and chat toolbar actions, the plugin manager and install consent UI,
+code-plugin appearance, screen replacement and slots, the signed repository with updates
+and revocations, and the TypeScript/hybrid toolchain. The current acceptance matrix is
+8 verified, 23 partial and 1 unverified of 32 requirements
+(`tasks/acceptance-evidence.md`); canvas gestures, overlay, safe mode, the plugin
+manager details/debug panel and the install/consent sheet are device-verified, while
+live Telegram message/admin/automation flows, media flows and some resource/i18n device
+captures remain release gates. Plugin Manager is core and locked; Community is a normal
+feature plugin that can be disabled live.
 
 The release feature set is exactly:
 
@@ -179,11 +182,17 @@ See [security.md](security.md) for the full threat model.
 | [themes.md](themes.md) | Appearance API for code plugins: tokens, raw keys, custom colors, apply/reset, safe mode |
 | [typescript.md](typescript.md) | TypeScript as the primary plugin language: SDK, CLI, bundle, sandbox, hybrid packages |
 | [declarative-ui.md](declarative-ui.md) | Node model, styling tokens, Canvas, accessibility, screens and slots |
+| [effects.md](effects.md) | Declarative animations, haptics, blur, scrim and touch gestures |
 | [capabilities.md](capabilities.md) | Messages, chats, chat admin, HTTP, media, notifications, events and interceptors |
+| [media.md](media.md) | Playback, voice recording, camera capture, TTS, permission and lifecycle rules |
+| [integrations.md](integrations.md) | Sandbox files, clipboard, location, contacts and WebSocket streaming |
 | [resources.md](resources.md) | Fonts, sounds, wallpaper, icons, strings, haptics, motion and chrome |
 | [automation.md](automation.md) | Rules, triggers, filters, actions, rate limits, audit and confirmation |
 | [internal-api.md](internal-api.md) | Trusted Java/hybrid access to the unstable internal facade |
 | [screens.md](screens.md) | Screen replacement, catalogue keys, contexts, slots, protected surfaces, kill switch |
+| [overlay.md](overlay.md) | Floating `ui.overlay` layer: spec, gestures, position persistence, protected surfaces, TS example |
+| [message-actions.md](message-actions.md) | Deep links, host-rendered action links in messages, topics and scheduled sends |
+| [manager.md](manager.md) | Plugin manager and details screens, providers, native methods, bounded audit, consent gate |
 | [security.md](security.md) | Threat model, trust boundaries, protected surfaces, permissions, safe mode, plugin policy |
 | [distribution.md](distribution.md) | GitHub plugin repository, catalog index, artifact layout, moderation and updates |
 | [roadmap.md](roadmap.md) | Phases, deliverables, acceptance criteria, risks and open questions |

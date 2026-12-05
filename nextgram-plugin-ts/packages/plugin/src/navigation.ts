@@ -6,6 +6,7 @@ export interface Navigation {
   openChat(dialogId: number, account?: number): void;
   openProfile(userId: number, account?: number): void;
   openPluginSettings(): void;
+  openLink(url: string): void;
   openUrl(url: string): void;
   back(): boolean;
 }

@@ -17,6 +17,7 @@ public final class MessageSnapshot {
     private final String caption;
     private final List<MessageEntity> entities;
     private final boolean secret;
+    private final long replyToMessageId;
 
     public MessageSnapshot(
             int account,
@@ -32,6 +33,37 @@ public final class MessageSnapshot {
             List<MessageEntity> entities,
             boolean secret
     ) {
+        this(
+                account,
+                dialogId,
+                messageId,
+                date,
+                senderId,
+                senderName,
+                outgoing,
+                kind,
+                text,
+                caption,
+                entities,
+                secret,
+                0);
+    }
+
+    public MessageSnapshot(
+            int account,
+            long dialogId,
+            int messageId,
+            long date,
+            long senderId,
+            String senderName,
+            boolean outgoing,
+            MessageKind kind,
+            String text,
+            String caption,
+            List<MessageEntity> entities,
+            boolean secret,
+            long replyToMessageId
+    ) {
         this.account = account;
         this.dialogId = dialogId;
         this.messageId = messageId;
@@ -44,6 +76,7 @@ public final class MessageSnapshot {
         this.caption = caption;
         this.entities = entities != null ? Collections.unmodifiableList(entities) : Collections.emptyList();
         this.secret = secret;
+        this.replyToMessageId = Math.max(0, replyToMessageId);
     }
 
     public int account() {
@@ -92,5 +125,9 @@ public final class MessageSnapshot {
 
     public boolean secret() {
         return secret;
+    }
+
+    public long replyToMessageId() {
+        return replyToMessageId;
     }
 }

@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.PluginFatalException;
 import dev.nextgram.plugin.host.PluginFormatException;
 import dev.nextgram.plugin.host.PluginGuard;
 import dev.nextgram.plugin.v1.AppEvent;
@@ -30,6 +31,7 @@ import dev.nextgram.plugin.v1.NativeModuleContext;
 import dev.nextgram.plugin.v1.NextGramNativeModule;
 import dev.nextgram.plugin.v1.NextGramPlugin;
 import dev.nextgram.plugin.v1.PluginContext;
+import dev.nextgram.plugin.v1.capabilities.Origin;
 import org.telegram.widgetsandbox.HostReturn;
 import org.telegram.widgetsandbox.QuickJSContext;
 import org.telegram.widgetsandbox.QuickJSException;
@@ -49,6 +51,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
     private final InstalledPlugin descriptor;
     private final NextGramNativeModule nativeModule;
     private final Object nativeLock = new Object();
+    private final ThreadLocal<Origin> callbackOrigin = new ThreadLocal<>();
 
     private volatile PluginContext context;
     private volatile ScriptThread thread;
@@ -111,37 +114,80 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
 
     @Override
     public void onUnload() {
-        try {
-            lifecycle(UNLOAD_TIMEOUT_MS, "onUnload");
-        } catch (RuntimeException error) {
-            Log.w("ngp/" + descriptor.id(), "Plugin unload callback failed", error);
-        } finally {
-            ScriptThread current = thread;
-            thread = null;
-            if (current != null) {
-                try {
+        ScriptThread current = thread;
+        boolean onScriptThread = current != null && current.isCurrent();
+        if (!onScriptThread) {
+            try {
+                lifecycle(UNLOAD_TIMEOUT_MS, "onUnload");
+            } catch (RuntimeException error) {
+                Log.w("ngp/" + descriptor.id(), "Plugin unload callback failed", error);
+            }
+        }
+        thread = null;
+        if (current != null) {
+            try {
+                if (onScriptThread) {
+                    current.post(this::closeEngine);
+                } else {
                     current.sync(() -> {
-                        if (engine != null) {
-                            engine.close();
-                            engine = null;
-                        }
+                        closeEngine();
                         return null;
                     }, UNLOAD_TIMEOUT_MS);
-                } catch (RuntimeException error) {
-                    Log.w("ngp/" + descriptor.id(), "Plugin engine close failed", error);
-                } finally {
-                    current.stop();
                 }
+            } catch (RuntimeException error) {
+                Log.w("ngp/" + descriptor.id(), "Plugin engine close failed", error);
+            } finally {
+                current.stop();
             }
-            shutdownNativeExecutor();
-            ScriptBridge currentBridge = bridge;
-            bridge = null;
-            if (currentBridge != null) {
-                currentBridge.close();
-            }
-            if (nativeModule != null) {
-                nativeModule.onUnload();
-            }
+        }
+        shutdownNativeExecutor();
+        ScriptBridge currentBridge = bridge;
+        bridge = null;
+        if (currentBridge != null) {
+            currentBridge.close();
+        }
+        if (nativeModule != null) {
+            nativeModule.onUnload();
+        }
+    }
+
+    private void closeEngine() {
+        if (engine != null) {
+            engine.close();
+            engine = null;
+        }
+    }
+
+    public Origin currentOrigin() {
+        Origin origin = callbackOrigin.get();
+        return origin != null ? origin : ScriptOrigin.forUi();
+    }
+
+    private void enterOrigin(Origin origin, Runnable action) {
+        Origin previous = callbackOrigin.get();
+        callbackOrigin.set(origin);
+        try {
+            action.run();
+        } finally {
+            restoreOrigin(previous);
+        }
+    }
+
+    private <T> T callWithOrigin(Origin origin, ScriptThread.ScriptTask<T> action) throws Exception {
+        Origin previous = callbackOrigin.get();
+        callbackOrigin.set(origin);
+        try {
+            return action.run();
+        } finally {
+            restoreOrigin(previous);
+        }
+    }
+
+    private void restoreOrigin(Origin previous) {
+        if (previous != null) {
+            callbackOrigin.set(previous);
+        } else {
+            callbackOrigin.remove();
         }
     }
 
@@ -185,6 +231,10 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         return render("slot", id, contextJson);
     }
 
+    public String renderOverlay(String id, String contextJson) {
+        return render("overlay", id, contextJson);
+    }
+
     public String renderSettings(String id, String contextJson) {
         return render("settings", id, contextJson);
     }
@@ -194,7 +244,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         if (current == null) {
             return;
         }
-        current.post(() -> PluginGuard.call(descriptor.id(), "action callback", () -> {
+        current.post(() -> enterOrigin(ScriptOrigin.forUi(), () -> PluginGuard.call(descriptor.id(), "action callback", () -> {
             QuickJSContext running = engine;
             if (running == null) {
                 return;
@@ -213,7 +263,33 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
             } finally {
                 disarmDeadline(running);
             }
-        }));
+        })));
+    }
+
+    public void dispatchOverlayAction(String id, String action, String nodeKey, String valueJson) {
+        ScriptThread current = thread;
+        if (current == null) {
+            return;
+        }
+        current.post(() -> enterOrigin(ScriptOrigin.forUi(), () -> PluginGuard.call(descriptor.id(), "overlay action", () -> {
+            QuickJSContext running = engine;
+            if (running == null) {
+                return;
+            }
+            List<String> arguments = new ArrayList<>(4);
+            arguments.add(id);
+            arguments.add(action != null ? action : "");
+            arguments.add(nodeKey != null ? nodeKey : "");
+            arguments.add(valueJson != null ? valueJson : "");
+            armDeadline(running, CALLBACK_BUDGET_MS);
+            try {
+                running.call("__ngp_overlay_action", arguments);
+                running.executePendingJobs();
+                checkDeadline(running);
+            } finally {
+                disarmDeadline(running);
+            }
+        })));
     }
 
     public void dispatchEvent(String type, String payloadJson) {
@@ -221,7 +297,8 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         if (current == null) {
             return;
         }
-        current.post(() -> PluginGuard.call(descriptor.id(), "event callback", () -> {
+        Origin origin = ScriptOrigin.forEvent(type);
+        current.post(() -> enterOrigin(origin, () -> PluginGuard.call(descriptor.id(), "event callback", () -> {
             QuickJSContext running = engine;
             if (running == null) {
                 return;
@@ -240,7 +317,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 }
             } catch (JSONException ignored) {
             }
-        }));
+        })));
     }
 
     public Object callNative(String name, String argumentsJson) throws Exception {
@@ -266,12 +343,16 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         } catch (RejectedExecutionException error) {
             throw new PluginFormatException("E_TIMEOUT", "native.call is unavailable after unload", error);
         }
+        return awaitNative(future, NATIVE_CALL_TIMEOUT_MS);
+    }
+
+    static Object awaitNative(Future<Object> future, long timeoutMs) throws Exception {
         try {
-            return future.get(NATIVE_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException error) {
             future.cancel(true);
-            throw new PluginFormatException("E_TIMEOUT",
-                    "native.call timed out after " + NATIVE_CALL_TIMEOUT_MS + " ms");
+            throw PluginFatalException.nativeTimeout(
+                    "native.call timed out after " + timeoutMs + " ms");
         } catch (InterruptedException error) {
             future.cancel(true);
             Thread.currentThread().interrupt();
@@ -297,13 +378,6 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         return current != null ? current.navigation() : null;
     }
 
-    public void requestLayout() {
-        dev.nextgram.plugin.v1.android.ScreenContext current = screenContext;
-        if (current != null) {
-            current.requestLayout();
-        }
-    }
-
     public String interceptOutgoing(int account, long dialogId, String text) {
         ScriptThread current = thread;
         if (current == null) {
@@ -317,7 +391,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         } catch (JSONException ignored) {
             return null;
         }
-        return PluginGuard.callValue(descriptor.id(), "outgoing interceptor", () -> current.sync(() -> {
+        return PluginGuard.callValue(descriptor.id(), "outgoing interceptor", () -> current.sync(() -> callWithOrigin(ScriptOrigin.forUi(), () -> {
             QuickJSContext running = engine;
             if (running == null) {
                 return null;
@@ -332,7 +406,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 disarmDeadline(running);
             }
             return result.string();
-        }, INTERCEPTOR_TIMEOUT_MS), null);
+        }), INTERCEPTOR_TIMEOUT_MS), null);
     }
 
     public String interceptNotification(
@@ -356,7 +430,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         } catch (JSONException ignored) {
             return null;
         }
-        return PluginGuard.callValue(descriptor.id(), "notification interceptor", () -> current.sync(() -> {
+        return PluginGuard.callValue(descriptor.id(), "notification interceptor", () -> current.sync(() -> callWithOrigin(ScriptOrigin.forUi(), () -> {
             QuickJSContext running = engine;
             if (running == null) {
                 return null;
@@ -371,7 +445,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 disarmDeadline(running);
             }
             return result.string();
-        }, INTERCEPTOR_TIMEOUT_MS), null);
+        }), INTERCEPTOR_TIMEOUT_MS), null);
     }
 
     private ExecutorService nativeExecutor() {
@@ -421,7 +495,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
         if (current == null) {
             throw new IllegalStateException("E_UNSUPPORTED_API: the script runtime is not loaded");
         }
-        return current.sync(() -> {
+        return current.sync(() -> callWithOrigin(ScriptOrigin.forUi(), () -> {
             QuickJSContext running = engine;
             if (running == null) {
                 throw new IllegalStateException("E_UNSUPPORTED_API: the script runtime is not loaded");
@@ -446,7 +520,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 throw new IllegalStateException("E_INVALID_ARGUMENT: the screen returned no tree");
             }
             return result.string();
-        });
+        }));
     }
 
     private void lifecycleAsync(String name, Object... arguments) {
@@ -475,7 +549,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
     }
 
     private ScriptThread.ScriptTask<Void> lifecycleTask(String name, String json) {
-        return () -> {
+        return () -> callWithOrigin(ScriptOrigin.forUi(), () -> {
             QuickJSContext running = engine;
             if (running != null) {
                 armDeadline(running, CALLBACK_BUDGET_MS);
@@ -488,7 +562,7 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
                 }
             }
             return null;
-        };
+        });
     }
 
     private static String lifecycleArguments(Object[] arguments) {

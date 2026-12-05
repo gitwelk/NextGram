@@ -1,11 +1,16 @@
-import { readdirSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import ts from "typescript";
+
+function compareNames(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 const root = process.cwd();
 const declarationDirectory = join(root, "packages", "plugin", "dist");
 const files = readdirSync(declarationDirectory)
   .filter((name) => name.endsWith(".d.ts") && name !== "index.d.ts")
+  .sort()
   .map((name) => join(declarationDirectory, name));
 const program = ts.createProgram(files, {
   target: ts.ScriptTarget.ES2022,
@@ -48,7 +53,7 @@ for (const file of files) {
   if (source === undefined) {
     continue;
   }
-  const moduleName = file.split("/").pop().replace(/\.d\.ts$/, "");
+  const moduleName = basename(file).replace(/\.d\.ts$/, "");
   const exports = [];
   for (const statement of source.statements) {
     const exported = statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
@@ -89,7 +94,7 @@ for (const file of files) {
       exports.push({ name: statement.name.text, kind: "enum" });
     }
   }
-  namespaces[moduleName] = exports.sort((left, right) => left.name.localeCompare(right.name));
+  namespaces[moduleName] = exports.sort((left, right) => compareNames(left.name, right.name));
 }
 
 const contract = {
@@ -106,5 +111,17 @@ const contract = {
 };
 
 mkdirSync(join(root, "contracts"), { recursive: true });
-writeFileSync(join(root, "contracts", "sdk-contract.json"), `${JSON.stringify(contract, null, 2)}\n`);
-process.stdout.write(`wrote contracts/sdk-contract.json (${Object.keys(namespaces).length} modules)\n`);
+const target = join(root, "contracts", "sdk-contract.json");
+const output = `${JSON.stringify(contract, null, 2)}\n`;
+if (process.argv.includes("--check")) {
+  const existing = existsSync(target) ? readFileSync(target, "utf8") : "";
+  if (existing === output) {
+    process.stdout.write(`contract is up to date (${Object.keys(namespaces).length} modules)\n`);
+  } else {
+    process.stderr.write("contract drift: contracts/sdk-contract.json is stale; run pnpm contract\n");
+    process.exitCode = 1;
+  }
+} else {
+  writeFileSync(target, output);
+  process.stdout.write(`wrote contracts/sdk-contract.json (${Object.keys(namespaces).length} modules)\n`);
+}

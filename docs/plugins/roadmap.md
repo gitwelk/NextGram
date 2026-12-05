@@ -226,7 +226,8 @@ Deliverables:
 - `@nextgram/plugin` TypeScript SDK and `@nextgram/cli`.
 - Script lifecycle, declarative settings, message actions, toolbar actions, events,
   storage, HTTP bridge, logging.
-- Sandbox limits: 32 MB heap, 2 s background callback, 50 ms UI callback, bounded queue.
+- Sandbox limits: 32 MB heap, 1.5 s startup pass, 1 s callback deadline, 50 ms
+  interceptor, bounded queue.
 - Install-time script compilation check.
 - A TypeScript sample plugin.
 

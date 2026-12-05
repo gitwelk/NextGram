@@ -315,6 +315,16 @@ public final class PluginScreenContextImpl implements ScreenContext, ChatListScr
     }
 
     @Override
+    public void openLink(String url) {
+        String error = PluginLinkLauncher.validate(url);
+        if (error != null) {
+            throw new IllegalArgumentException("E_INVALID_ARGUMENT: " + error);
+        }
+        Context hostContext = context();
+        runOnMain(() -> PluginLinkLauncher.open(hostContext, url));
+    }
+
+    @Override
     public void openProfile() {
         if (screenKey == ScreenKey.CHAT) {
             navigation().openProfile(chatDialogId());

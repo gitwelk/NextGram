@@ -10,6 +10,7 @@ import org.junit.Test;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import dev.nextgram.plugin.v1.Permissions;
 import dev.nextgram.plugin.v1.PluginKind;
 
 public class PluginManifestTest {
@@ -271,6 +272,57 @@ public class PluginManifestTest {
     @Test
     public void rejectsUnknownResourceKind() throws Exception {
         String json = VALID.replace("\"license\"", "\"resources\":[\"shaders\"],\"license\"");
+        assertCode("E_MANIFEST", json);
+    }
+
+    @Test
+    public void rejectsScriptInternalAccess() {
+        Set<String> entries = entries();
+        entries.add("script/main.js");
+        entries.remove("android/dex/classes.dex");
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"script\"")
+                .replace("\"platforms\":[\"android\"],", "\"platforms\":[\"android\"],\"minHost\":\">=13.4.0\",")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\",")
+                .replace(
+                        "\"permissions\":[\"ui.settings\",\"messages.read\"]",
+                        "\"permissions\":[\"ui.settings\",\"internal.access\"]");
+
+        assertCode("E_PERMISSION", json, entries);
+    }
+
+    @Test
+    public void acceptsHybridInternalAccess() throws Exception {
+        Set<String> entries = entries();
+        entries.add("script/main.js");
+        String json = VALID
+                .replace("\"kind\":\"code\"", "\"kind\":\"hybrid\"")
+                .replace("\"platforms\":[\"android\"],", "\"platforms\":[\"android\"],\"minHost\":\">=13.4.0\",")
+                .replace(
+                        "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},",
+                        "\"script\":\"script/main.js\","
+                                + "\"entrypoints\":{\"android\":\"dev.example.hello.HelloPlugin\"},")
+                .replace(
+                        "\"permissions\":[\"ui.settings\",\"messages.read\"]",
+                        "\"permissions\":[\"ui.settings\",\"internal.access\"]");
+
+        PluginManifest manifest = PluginManifest.parse(json, entries, "13.4.0");
+        assertTrue(manifest.permissions().contains(Permissions.INTERNAL_ACCESS));
+    }
+
+    @Test
+    public void rejectsBlockedPermission() {
+        String json = VALID.replace("\"ui.settings\"", "\"secret_chats\"");
+        assertCode("E_PERMISSION", json);
+    }
+
+    @Test
+    public void rejectsDuplicatePermission() {
+        String json = VALID.replace(
+                "\"permissions\":[\"ui.settings\",\"messages.read\"]",
+                "\"permissions\":[\"ui.settings\",\"ui.settings\"]");
         assertCode("E_MANIFEST", json);
     }
 

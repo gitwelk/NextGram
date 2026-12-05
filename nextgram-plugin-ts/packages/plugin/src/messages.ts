@@ -8,6 +8,8 @@ import type {
   SendTextRequest,
 } from "./value-objects.js";
 
+export * from "./actions.js";
+
 export interface Messages {
   getMessage(account: number, dialogId: number, messageId: number): Promise<MessageSnapshot | null>;
   getMessages(

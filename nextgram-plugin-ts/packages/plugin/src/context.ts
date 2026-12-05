@@ -5,6 +5,13 @@ import type { Chats } from "./chats.js";
 import type { Contributions } from "./contributions.js";
 import type { Events } from "./events.js";
 import type { Http } from "./http.js";
+import type {
+  Clipboard,
+  Contacts,
+  Files,
+  Location,
+  WebSockets,
+} from "./integrations.js";
 import type { Interceptors } from "./interceptors.js";
 import type { Logger } from "./logger.js";
 import type { Media } from "./media.js";
@@ -12,6 +19,7 @@ import type { Messages } from "./messages.js";
 import type { NativeBridge } from "./native.js";
 import type { Navigation } from "./navigation.js";
 import type { Notifications } from "./notifications.js";
+import type { Overlays } from "./overlay.js";
 import type { PluginInfo } from "./plugin.js";
 import type { Resources } from "./resources.js";
 import type { Scheduler } from "./scheduler.js";
@@ -46,6 +54,7 @@ export interface PluginContext {
   readonly navigation: Navigation;
   readonly ui: Ui;
   readonly screens: Screens;
+  readonly overlays: Overlays;
   readonly appearance: Appearance;
   readonly resources: Resources;
   readonly permissions: PluginPermissions;
@@ -54,6 +63,11 @@ export interface PluginContext {
   readonly http: Http;
   readonly media: Media;
   readonly notifications: Notifications;
+  readonly files: Files;
+  readonly clipboard: Clipboard;
+  readonly location: Location;
+  readonly contacts: Contacts;
+  readonly webSockets: WebSockets;
   readonly native: NativeBridge;
   messages(): Promise<Messages>;
   chats(): Promise<Chats>;

@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import dev.nextgram.plugin.v1.android.DeclarativeScreenAdapter;
 import dev.nextgram.plugin.v1.android.ScreenContext;
+import dev.nextgram.plugin.v1.ui.declarative.TouchEvent;
 import dev.nextgram.plugin.v1.ui.declarative.UiNode;
 import dev.nextgram.plugin.v1.ui.declarative.UiTreeValidator;
 
@@ -67,6 +68,9 @@ final class ScriptScreen extends DeclarativeScreenAdapter {
         if (value instanceof Number || value instanceof Boolean) {
             return String.valueOf(value);
         }
+        if (value instanceof TouchEvent) {
+            return ((TouchEvent) value).toJson();
+        }
         return org.json.JSONObject.quote(String.valueOf(value));
     }
 
@@ -79,7 +83,11 @@ final class ScriptScreen extends DeclarativeScreenAdapter {
             }
             return root;
         } catch (JSONException error) {
-            throw new IllegalStateException("E_INVALID_ARGUMENT: invalid UI tree", error);
+            String detail = error.getMessage();
+            throw new IllegalStateException(
+                    detail != null ? "E_INVALID_ARGUMENT: invalid UI tree: " + detail
+                            : "E_INVALID_ARGUMENT: invalid UI tree",
+                    error);
         }
     }
 }
