@@ -330,6 +330,8 @@ import org.telegram.ui.bots.SetupEmojiStatusSheet;
 import org.telegram.ui.community.CommunitySheet;
 import org.telegram.ui.QrShare.QrShareActivity;
 
+import dev.nextgram.plugin.host.PluginPrivacyGate;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -11788,7 +11790,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        newString2 = selfStatusText();
                     }
                 }
             } else if (user.id == UserObject.VERIFY) {
@@ -11944,7 +11946,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        newString2 = selfStatusText();
                     }
                 }
                 photoDescriptionText = LocaleController.getString(R.string.FallbackTooltip);
@@ -16078,6 +16080,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     /** Shown instead of the status while the expanded avatar is a custom or a fallback photo. */
     private CharSequence photoDescriptionText;
     private boolean showPhotoDescription;
+
+    private String selfStatusText() {
+        return PluginPrivacyGate.presenceMode() == PluginPrivacyGate.PRESENCE_INVISIBLE
+                ? getString(R.string.NextGramPrivacyOffline)
+                : getString(R.string.Online);
+    }
 
     private void updateOnlineText(boolean animated) {
         if (onlineTextView == null) {

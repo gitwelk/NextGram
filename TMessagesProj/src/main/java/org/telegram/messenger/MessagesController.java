@@ -400,9 +400,10 @@ public class MessagesController extends BaseController implements NotificationCe
     private Runnable passwordCheckRunnable = () -> getUserConfig().checkSavedPassword();
 
     private long lastStatusUpdateTime;
+    private volatile long lastOfflineUpdateTime;
     private int statusRequest;
     private int statusSettingState;
-    private boolean offlineSent;
+    private volatile boolean offlineSent;
     private String uploadingAvatar;
     private final LongSparseArray<ArrayList<MessageObject>> welcomeMessages = new LongSparseArray<>();
 
@@ -4538,6 +4539,7 @@ public class MessagesController extends BaseController implements NotificationCe
         updatingState = false;
         resetingDialogs = false;
         lastStatusUpdateTime = 0;
+        lastOfflineUpdateTime = 0;
         offlineSent = false;
         registeringForPush = false;
         getDifferenceFirstSync = true;
@@ -8606,10 +8608,12 @@ public class MessagesController extends BaseController implements NotificationCe
             req.offline = offline;
             statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
+                    long now = System.currentTimeMillis();
                     if (offline) {
                         offlineSent = true;
+                        lastOfflineUpdateTime = now;
                     } else {
-                        lastStatusUpdateTime = System.currentTimeMillis();
+                        lastStatusUpdateTime = now;
                         offlineSent = false;
                     }
                 } else if (!offline && lastStatusUpdateTime != 0) {
@@ -8619,6 +8623,13 @@ public class MessagesController extends BaseController implements NotificationCe
                 statusRequest = 0;
             });
         });
+    }
+
+    public void reassertOfflinePresence() {
+        if (PluginPrivacyGate.presenceMode() == PluginPrivacyGate.PRESENCE_INVISIBLE
+                && (!offlineSent || System.currentTimeMillis() - lastOfflineUpdateTime >= 5000)) {
+            updateStatusNow(true);
+        }
     }
 
     public void updateTimerProc() {
@@ -8659,8 +8670,10 @@ public class MessagesController extends BaseController implements NotificationCe
                         });
                     }
                 }
-            } else if (!forceOnline && statusSettingState != 2 && !offlineSent
-                    && (forceOffline || Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000)) {
+            } else if (!forceOnline && statusSettingState != 2
+                    && (forceOffline
+                    ? System.currentTimeMillis() - lastOfflineUpdateTime >= 60000
+                    : !offlineSent && Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000)) {
                 statusSettingState = 2;
                 if (statusRequest != 0) {
                     getConnectionsManager().cancelRequest(statusRequest, true);
@@ -8670,6 +8683,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (error == null) {
                         offlineSent = true;
+                        lastOfflineUpdateTime = System.currentTimeMillis();
                     } else {
                         if (lastStatusUpdateTime != 0) {
                             lastStatusUpdateTime += 5000;

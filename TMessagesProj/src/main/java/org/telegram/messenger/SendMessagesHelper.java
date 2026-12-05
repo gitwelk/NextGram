@@ -109,6 +109,7 @@ import org.telegram.ui.TwoStepVerificationSetupActivity;
 
 import dev.nextgram.plugin.host.PluginMessageEvents;
 import dev.nextgram.plugin.host.PluginOutgoingDelay;
+import dev.nextgram.plugin.host.PluginPrivacyGate;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -1785,6 +1786,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     protected void processSentMessage(int id) {
+        if (PluginPrivacyGate.presenceMode() == PluginPrivacyGate.PRESENCE_INVISIBLE) {
+            getMessagesController().reassertOfflinePresence();
+        }
         int prevSize = unsentMessages.size();
         unsentMessages.remove(id);
         if (prevSize != 0 && unsentMessages.size() == 0) {
