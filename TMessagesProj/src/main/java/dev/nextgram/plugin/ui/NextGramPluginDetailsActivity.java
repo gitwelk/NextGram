@@ -657,7 +657,8 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
             try {
                 runtime.setEnabled(plugin.id(), !item.checked);
                 listView.adapter.update(true);
-                if (!plugin.builtIn() && plugin.kind() != null && plugin.kind().isTrustedCode()) {
+                InstalledPlugin updated = runtime.installedPlugin(plugin.id());
+                if (updated != null && updated.pendingRestart()) {
                     showRestartDialog();
                 }
             } catch (Exception error) {

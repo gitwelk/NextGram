@@ -299,27 +299,29 @@ public final class PluginRuntime {
                         unload(plugin.id());
                         continue;
                     }
-                    notifyDeferredStart(plugin.id());
+                    schedulePluginStart(plugin.id());
                 }
             }
         }, "nextgram-plugin-deferred");
         loader.start();
     }
 
-    private void notifyDeferredStart(String pluginId) {
-        mainHandler.post(() -> {
-            LoadedPlugin plugin;
-            synchronized (loadedLock) {
-                plugin = loaded.get(pluginId);
-            }
-            if (plugin == null || !bootFinished) {
-                return;
-            }
-            PluginGuard.call(pluginId, "onStart", () -> plugin.plugin.onStart());
-            for (int account : PluginAccountEvents.activeAccounts()) {
-                PluginGuard.call(pluginId, "onAccountStart", () -> plugin.plugin.onAccountStart(account));
-            }
-        });
+    private void schedulePluginStart(String pluginId) {
+        mainHandler.post(() -> notifyPluginStarted(pluginId));
+    }
+
+    private void notifyPluginStarted(String pluginId) {
+        LoadedPlugin plugin;
+        synchronized (loadedLock) {
+            plugin = loaded.get(pluginId);
+        }
+        if (plugin == null || !bootFinished || !lifecycleGate.isStarted()) {
+            return;
+        }
+        PluginGuard.call(pluginId, "onStart", () -> plugin.plugin.onStart());
+        for (int account : PluginAccountEvents.activeAccounts()) {
+            PluginGuard.call(pluginId, "onAccountStart", () -> plugin.plugin.onAccountStart(account));
+        }
     }
 
     private void enforceCriticalRevocations() {
@@ -777,14 +779,36 @@ public final class PluginRuntime {
             }
             PluginRevocationStatus status = revocationStore.status(installed);
             if (status != null && status.critical()) {
-                installed = setRevokedState(installed, false);
+                installed = persistEnabled(installed, false);
                 Log.w("ngp/" + pluginId, "Installed version is revoked: " + status.revocation().reason());
             } else if (wasCritical) {
-                installed = setRevokedState(installed, true);
+                installed = persistEnabled(installed, true);
                 Log.w("ngp/" + pluginId, "Revocation cleared by the updated version");
+            }
+            if (canLoadLive(installed)) {
+                try {
+                    loadPlugin(installed);
+                    schedulePluginStart(pluginId);
+                } catch (Throwable error) {
+                    if (error instanceof OutOfMemoryError) {
+                        throw (OutOfMemoryError) error;
+                    }
+                    reportLoadFailure(installed, error);
+                    unload(pluginId);
+                    installed = persistEnabled(installed, false);
+                }
             }
             return installed;
         }
+    }
+
+    private boolean canLoadLive(InstalledPlugin plugin) {
+        return plugin != null
+                && plugin.enabled()
+                && !plugin.builtIn()
+                && !safeMode
+                && isExternalCodeEnabled()
+                && !isCriticalRevoked(plugin);
     }
 
     private void reloadAfterFailedInstall(InstalledPlugin previous, boolean wasLoaded) {
@@ -803,7 +827,9 @@ public final class PluginRuntime {
             }
             reportLoadFailure(current, error);
             unload(current.id());
+            return;
         }
+        schedulePluginStart(current.id());
     }
 
     public PluginReloadResult reload(String pluginId) {
@@ -830,6 +856,7 @@ public final class PluginRuntime {
                 return PluginReloadResult.failed(
                         detail != null ? detail : error.getClass().getSimpleName());
             }
+            schedulePluginStart(pluginId);
             return PluginReloadResult.reloaded();
         }
     }
@@ -843,11 +870,11 @@ public final class PluginRuntime {
         );
     }
 
-    private InstalledPlugin setRevokedState(InstalledPlugin plugin, boolean enabled) {
+    private InstalledPlugin persistEnabled(InstalledPlugin plugin, boolean enabled) {
         try {
             return installer.setEnabled(plugin.id(), enabled);
         } catch (Exception error) {
-            Log.e("ngp/" + plugin.id(), "Cannot persist the revocation state", error);
+            Log.e("ngp/" + plugin.id(), "Cannot persist the enabled state", error);
             return registry.get(plugin.id());
         }
     }
@@ -884,6 +911,7 @@ public final class PluginRuntime {
                     throw new PluginFormatException("E_LOAD",
                             message != null ? message : "Plugin failed to load");
                 }
+                schedulePluginStart(pluginId);
             }
         }
         publish(new PluginStateEvent(pluginId, enabled, System.currentTimeMillis()));

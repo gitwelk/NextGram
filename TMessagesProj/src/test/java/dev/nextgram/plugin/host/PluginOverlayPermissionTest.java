@@ -43,7 +43,7 @@ public class PluginOverlayPermissionTest {
     @Test
     public void manifestRequiresMinHostForOverlayPackages() {
         try {
-            PluginManifest.parse(MANIFEST, entries(), "13.4.3");
+            PluginManifest.parse(MANIFEST, entries(), "13.4.4");
             fail("Expected a minHost requirement");
         } catch (PluginFormatException exception) {
             assertEquals("E_UNSUPPORTED_API", exception.code());
@@ -54,7 +54,7 @@ public class PluginOverlayPermissionTest {
     public void manifestAcceptsOverlayWithMinHost() throws Exception {
         String json = MANIFEST.replace(
                 "\"license\"", "\"minHost\":\">=13.4.0\",\"license\"");
-        PluginManifest manifest = PluginManifest.parse(json, entries(), "13.4.3");
+        PluginManifest manifest = PluginManifest.parse(json, entries(), "13.4.4");
         assertTrue(manifest.permissions().contains(Permissions.UI_OVERLAY));
     }
 

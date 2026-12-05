@@ -331,7 +331,8 @@ public final class PluginInstaller {
             throw new PluginFormatException("E_PERMISSION", "Core system plugins cannot be disabled");
         }
         plugin.enabled = enabled;
-        plugin.pendingRestart = !plugin.builtIn()
+        plugin.pendingRestart = enabled
+                && !plugin.builtIn()
                 && plugin.kind() != null
                 && plugin.kind().isTrustedCode();
         if (enabled) {

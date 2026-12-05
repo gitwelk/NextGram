@@ -271,6 +271,24 @@ public class PluginInstallerTest {
     }
 
     @Test
+    public void enableMarksCodePluginPendingUntilLoadedAndDisableClearsIt() throws Exception {
+        File packageFile = writePackage("dev.example.code", 1, "1.0.0", "code");
+        VerifiedPackage verified = installer.preview(
+                packageFile,
+                new NgpVerifier.VerifyOptions(true, "13.4.0")
+        );
+        InstalledPlugin installed = installer.install(
+                verified, new InstallRequest(new LinkedHashSet<>(), "test", true));
+        assertTrue(installed.pendingRestart());
+
+        InstalledPlugin disabled = installer.setEnabled(installed.id(), false);
+        assertFalse(disabled.pendingRestart());
+
+        InstalledPlugin enabled = installer.setEnabled(installed.id(), true);
+        assertTrue(enabled.pendingRestart());
+    }
+
+    @Test
     public void rejectsScriptAndHybridInstallOnApi25() throws Exception {
         File data = new File(temporaryFolder.getRoot(), "legacy-data");
         PluginInstaller legacy = new PluginInstaller(

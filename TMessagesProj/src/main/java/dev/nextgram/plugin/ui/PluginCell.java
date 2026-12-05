@@ -129,7 +129,8 @@ public class PluginCell extends FrameLayout {
         }
         try {
             PluginRuntime.get().setEnabled(plugin.id(), enabled);
-            if (!plugin.builtIn()) {
+            InstalledPlugin updated = PluginRuntime.get().installedPlugin(plugin.id());
+            if (updated != null && updated.pendingRestart()) {
                 Toast.makeText(getContext(), LocaleController.getString(R.string.NextGramPluginsRestartMessage),
                         Toast.LENGTH_SHORT).show();
             }

@@ -10999,7 +10999,7 @@
     <string name="NextGramPluginsSource">Source</string>
     <string name="NextGramPluginsSourceFile">File</string>
     <string name="NextGramPluginsSourceChat">Chat</string>
-    <string name="NextGramPluginsRestartNeeded">A restart is needed for code plugins</string>
+    <string name="NextGramPluginsRestartNeeded">Some plugins need a restart to load</string>
     <string name="NextGramPluginsOpenSettings">Open settings</string>
     <string name="NextGramPluginsRepository">Repository</string>
     <string name="NextGramPluginRepositoryUrl">Repository URL</string>
@@ -11065,8 +11065,8 @@
     <string name="NextGramPluginInternalAccessToggle">Allow internal API access</string>
     <string name="NextGramPluginResetResources">Reset resources</string>
     <string name="NextGramPluginInstallFailed">Install failed</string>
-    <string name="NextGramPluginInstallDone">Plugin installed. Restart NextGram to load it.</string>
-    <string name="NextGramPluginInstallDoneUpdate">Plugin updated. Restart NextGram to load it.</string>
+    <string name="NextGramPluginInstallDone">Plugin installed.</string>
+    <string name="NextGramPluginInstallDoneUpdate">Plugin updated.</string>
     <string name="NextGramPluginFailureTitle">Plugin %1$s stopped unexpectedly</string>
     <string name="NextGramPluginFailureBody">Something went wrong while the plugin was running. The rest of NextGram keeps working. You can try enabling the plugin again later or check its logs in plugin settings.</string>
     <string name="NextGramPluginFailureDisabled">The plugin was turned off after repeated failures.</string>
