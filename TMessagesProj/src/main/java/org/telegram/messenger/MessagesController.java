@@ -8626,8 +8626,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void reassertOfflinePresence() {
-        if (PluginPrivacyGate.presenceMode() == PluginPrivacyGate.PRESENCE_INVISIBLE
-                && (!offlineSent || System.currentTimeMillis() - lastOfflineUpdateTime >= 5000)) {
+        if (PluginPrivacyGate.presenceMode() == PluginPrivacyGate.PRESENCE_INVISIBLE) {
             updateStatusNow(true);
         }
     }
