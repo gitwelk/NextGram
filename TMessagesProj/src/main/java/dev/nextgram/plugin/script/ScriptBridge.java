@@ -1991,7 +1991,9 @@ final class ScriptBridge {
                         .put("widthDp", style.widthDp())
                         .put("heightDp", style.heightDp())
                         .put("placement", style.placement() == MainNavigationStyle.Placement.DOCKED ? "docked" : "floating")
-                        .put("dragSelectedTab", style.dragSelectedTab());
+                        .put("dragSelectedTab", style.dragSelectedTab())
+                        .put("visualStyle", style.visualStyle() == MainNavigationStyle.VisualStyle.MATERIAL_3 ? "material3" : "liquidGlass")
+                        .put("floatingMarginDp", style.floatingMarginDp());
             }
             case "appearance.setMainNavigation":
                 host.setMainNavigation(parseMainNavigationStyle(request));
@@ -2028,11 +2030,24 @@ final class ScriptBridge {
         if (!(drag instanceof Boolean)) {
             throw new IllegalArgumentException("dragSelectedTab must be a boolean");
         }
+        MainNavigationStyle.VisualStyle visualStyle;
+        switch (request.has("visualStyle") ? request.getString("visualStyle") : "liquidGlass") {
+            case "liquidGlass":
+                visualStyle = MainNavigationStyle.VisualStyle.LIQUID_GLASS;
+                break;
+            case "material3":
+                visualStyle = MainNavigationStyle.VisualStyle.MATERIAL_3;
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown main navigation visual style");
+        }
         return new MainNavigationStyle(
                 mainNavigationDp(request, "widthDp", MainNavigationStyle.WIDTH_AUTO),
                 mainNavigationDp(request, "heightDp", MainNavigationStyle.DEFAULT_HEIGHT_DP),
                 placement,
-                (boolean) drag);
+                (boolean) drag,
+                visualStyle,
+                mainNavigationDp(request, "floatingMarginDp", MainNavigationStyle.DEFAULT_FLOATING_MARGIN_DP));
     }
 
     private static int mainNavigationDp(JSONObject request, String key, int fallback) throws JSONException {

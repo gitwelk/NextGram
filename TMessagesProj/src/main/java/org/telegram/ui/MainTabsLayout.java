@@ -69,14 +69,17 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     private boolean fillWidth;
     private boolean dragSelectedTab;
+    private boolean materialNavigation;
 
-    void setNavigationStyle(int maxWidthPx, boolean fillWidth, boolean dragSelectedTab) {
+    void setNavigationStyle(int maxWidthPx, boolean fillWidth, boolean dragSelectedTab, boolean materialNavigation) {
         setMaxWidth(maxWidthPx);
         if (this.fillWidth != fillWidth) {
             this.fillWidth = fillWidth;
             requestLayout();
         }
         this.dragSelectedTab = dragSelectedTab;
+        this.materialNavigation = materialNavigation;
+        invalidate();
     }
 
     @Override
@@ -341,10 +344,15 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             final float sWidth = getInterpolatedWidthByX(x, this);
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
 
-            canvas.drawRoundRect(
-                    x - sWidth / 2f, getPaddingTop(),
-                    x + sWidth / 2f, getHeight() - getPaddingBottom(),
-                    sHeight / 2f, sHeight / 2f, selectorPaint);
+            if (materialNavigation) {
+                GlassTabView.drawMaterialIndicator(canvas, selectorPaint, resourcesProvider,
+                        x, sWidth, getPaddingTop(), sHeight, 1f);
+            } else {
+                canvas.drawRoundRect(
+                        x - sWidth / 2f, getPaddingTop(),
+                        x + sWidth / 2f, getHeight() - getPaddingBottom(),
+                        sHeight / 2f, sHeight / 2f, selectorPaint);
+            }
         }
 
         super.dispatchDraw(canvas);

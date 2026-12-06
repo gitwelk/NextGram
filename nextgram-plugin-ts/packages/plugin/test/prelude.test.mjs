@@ -62,7 +62,14 @@ test("prelude chatAdmin maps positional arguments to bridge requests", async () 
 test("prelude sends main navigation style through the appearance bridge", async () => {
   const calls = [];
   const { appearance } = loadPrelude(calls);
-  const style = { widthDp: -1, heightDp: 64, placement: "docked", dragSelectedTab: true };
+  const style = {
+    widthDp: 320,
+    heightDp: 80,
+    placement: "floating",
+    dragSelectedTab: true,
+    visualStyle: "material3",
+    floatingMarginDp: 12,
+  };
 
   await appearance.setMainNavigation(style);
   await appearance.mainNavigation();

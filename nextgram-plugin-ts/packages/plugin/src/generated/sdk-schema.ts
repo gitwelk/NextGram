@@ -424,6 +424,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "floatingMarginDp",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
             "name": "heightDp",
             "kind": "property",
             "type": "number",
@@ -433,6 +439,12 @@ export const SDK_SCHEMA = {
             "name": "placement",
             "kind": "property",
             "type": "\"floating\" | \"docked\"",
+            "optional": false
+          },
+          {
+            "name": "visualStyle",
+            "kind": "property",
+            "type": "\"liquidGlass\" | \"material3\"",
             "optional": false
           },
           {

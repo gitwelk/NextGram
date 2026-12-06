@@ -439,6 +439,18 @@
             "kind": "property",
             "type": "boolean",
             "optional": false
+          },
+          {
+            "name": "visualStyle",
+            "kind": "property",
+            "type": "\"liquidGlass\" | \"material3\"",
+            "optional": false
+          },
+          {
+            "name": "floatingMarginDp",
+            "kind": "property",
+            "type": "number",
+            "optional": false
           }
         ]
       }

@@ -50,6 +50,8 @@ export interface MainNavigationStyle {
   readonly heightDp: number;
   readonly placement: "floating" | "docked";
   readonly dragSelectedTab: boolean;
+  readonly visualStyle: "liquidGlass" | "material3";
+  readonly floatingMarginDp: number;
 }
 
 export interface Appearance {

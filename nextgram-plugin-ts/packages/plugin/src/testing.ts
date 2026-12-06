@@ -455,6 +455,8 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
     heightDp: 56,
     placement: "floating",
     dragSelectedTab: false,
+    visualStyle: "liquidGlass",
+    floatingMarginDp: 8,
   };
   let mainNavigation = defaultMainNavigation;
   let appearanceState: AppearanceState = { active: false, providerPluginId: null, appliedAt: 0 };
@@ -475,7 +477,14 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
         return { ...mainNavigation };
       },
       async setMainNavigation(style: Partial<MainNavigationStyle>) {
-        const { widthDp = 0, heightDp = 56, placement = "floating", dragSelectedTab = false } = style;
+        const {
+          widthDp = defaultMainNavigation.widthDp,
+          heightDp = defaultMainNavigation.heightDp,
+          placement = defaultMainNavigation.placement,
+          dragSelectedTab = defaultMainNavigation.dragSelectedTab,
+          visualStyle = defaultMainNavigation.visualStyle,
+          floatingMarginDp = defaultMainNavigation.floatingMarginDp,
+        } = style;
         if (widthDp !== 0 && widthDp !== -1 && (!Number.isInteger(widthDp) || widthDp < 200 || widthDp > 4096)) {
           throw new RangeError("Main navigation width must be -1, 0, or 200 to 4096 dp");
         }
@@ -488,7 +497,13 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
         if (typeof dragSelectedTab !== "boolean") {
           throw new TypeError("dragSelectedTab must be a boolean");
         }
-        mainNavigation = { widthDp, heightDp, placement, dragSelectedTab };
+        if (visualStyle !== "liquidGlass" && visualStyle !== "material3") {
+          throw new RangeError("Unknown main navigation visual style");
+        }
+        if (!Number.isInteger(floatingMarginDp) || floatingMarginDp < 0 || floatingMarginDp > 24) {
+          throw new RangeError("Main navigation floating margin must be 0 to 24 dp");
+        }
+        mainNavigation = { widthDp, heightDp, placement, dragSelectedTab, visualStyle, floatingMarginDp };
       },
       async resetMainNavigation() {
         mainNavigation = defaultMainNavigation;

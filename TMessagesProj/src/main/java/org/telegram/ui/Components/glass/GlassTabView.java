@@ -135,6 +135,58 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean hasGestureSelectedOverride;
     private float gestureSelectedOverride;
     private boolean skipDrawSelector;
+    private boolean materialNavigation;
+
+    public void setMaterialNavigation(boolean materialNavigation) {
+        if (this.materialNavigation != materialNavigation) {
+            this.materialNavigation = materialNavigation;
+            textView.setIncludeFontPadding(!materialNavigation);
+            if (!materialNavigation) {
+                positionMaterialContents(0, 0);
+            }
+            requestLayout();
+            invalidate();
+        }
+    }
+
+    private static float materialIndicatorTop(float height) {
+        return Math.max(0, (height - dp(52)) / 2f);
+    }
+
+    private static float materialIndicatorHeight(float height) {
+        return Math.min(dp(32), height - dp(16));
+    }
+
+    public static void drawMaterialIndicator(Canvas canvas, Paint paint, Theme.ResourcesProvider resources,
+                                             float centerX, float width, float top, float height, float factor) {
+        float indicatorHeight = materialIndicatorHeight(height);
+        float halfWidth = Math.min(dp(64), width) * lerp(0.6f, 1f, factor) / 2f;
+        float indicatorTop = top + materialIndicatorTop(height);
+        paint.setColor(Theme.multAlpha(ColorUtils.blendARGB(
+                Theme.getColor(Theme.key_windowBackgroundWhite, resources),
+                Theme.getColor(Theme.key_glass_tabSelected, resources), 0.24f), factor));
+        canvas.drawRoundRect(centerX - halfWidth, indicatorTop, centerX + halfWidth,
+                indicatorTop + indicatorHeight, indicatorHeight / 2f, indicatorHeight / 2f, paint);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (materialNavigation) {
+            float indicatorTop = materialIndicatorTop(getHeight());
+            float indicatorHeight = materialIndicatorHeight(getHeight());
+            positionMaterialContents(indicatorTop + indicatorHeight / 2f - dp(16),
+                    indicatorTop + indicatorHeight + dp(2) - textView.getTop());
+        }
+    }
+
+    private void positionMaterialContents(float iconOffset, float labelOffset) {
+        imageView.setTranslationY(iconOffset);
+        if (backupImageView != null) {
+            backupImageView.setTranslationY(iconOffset);
+        }
+        textView.setTranslationY(labelOffset);
+    }
 
     public void setGestureSelectedOverride(float gestureSelectedOverride, boolean allow) {
         this.gestureSelectedOverride = gestureSelectedOverride;
@@ -154,16 +206,21 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
         if (selectedFactor > 0 && !skipDrawSelector) {
-            final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
+            if (materialNavigation) {
+                drawMaterialIndicator(canvas, paintCounterBackground, resourcesProvider,
+                        viewWidth / 2f, viewWidth, 0, getHeight(), selectedFactor);
+            } else {
+                final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
 
-            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
-            tmpRectF.set(0, 0, viewWidth, getHeight());
-            final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
-            final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
-            canvas.save();
-            canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());
-            canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
-            canvas.restore();
+                paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
+                tmpRectF.set(0, 0, viewWidth, getHeight());
+                final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
+                final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
+                canvas.save();
+                canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());
+                canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
+                canvas.restore();
+            }
         }
 
         final float hasCounter = (usePremiumCounter ? 1f : isHasCounterAnimator.getFloatValue()) * attachScale;
@@ -179,7 +236,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
             final float gap = dpf2(1.33f);
             final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = dpf2(10);
+            final float cy = dpf2(10) + (materialNavigation ? imageView.getTranslationY() : 0f);
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -521,6 +578,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.resourcesProvider = resourcesProvider;
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 

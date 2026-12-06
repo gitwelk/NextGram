@@ -12,6 +12,7 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -157,11 +158,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
+    private final GradientDrawable materialNavigationBackground = new GradientDrawable();
     private View fadeView;
     private MainNavigationStyle navigationStyle = MainNavigationStyle.DEFAULT;
 
     private static int navigationMarginDp(MainNavigationStyle style) {
-        return style.placement() == MainNavigationStyle.Placement.DOCKED ? 0 : DialogsActivity.MAIN_TABS_MARGIN;
+        return style.placement() == MainNavigationStyle.Placement.DOCKED ? 0 : style.floatingMarginDp();
     }
 
     private static int navigationHeightPx(MainNavigationStyle style) {
@@ -1029,26 +1031,44 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private void applyNavigationAppearance() {
         navigationStyle = MainNavigationAppearance.style();
         final boolean docked = navigationStyle.placement() == MainNavigationStyle.Placement.DOCKED;
+        final boolean material = navigationStyle.visualStyle() == MainNavigationStyle.VisualStyle.MATERIAL_3;
         final int margin = navigationMarginDp(navigationStyle);
-        final int backgroundPadding = docked ? 0 : dp(margin - 0.334f);
+        final int backgroundPadding = material || docked ? 0 : Math.max(0, dp(margin - 0.334f));
         final int width = navigationStyle.widthDp();
-        final boolean fillWidth = width != MainNavigationStyle.WIDTH_AUTO || docked;
+        final boolean fillWidth = width != MainNavigationStyle.WIDTH_AUTO || docked || material;
         final int maxWidthPx = width > 0 ? dp(width) + 2 * backgroundPadding
                 : fillWidth ? 0 : dp(328 + margin * 2);
-        tabsView.setNavigationStyle(maxWidthPx, fillWidth, navigationStyle.dragSelectedTab());
+        tabsView.setNavigationStyle(maxWidthPx, fillWidth, navigationStyle.dragSelectedTab(), material);
         tabsViewBackground.setPadding(backgroundPadding);
         tabsViewBackground.setRadius(docked ? 0 : dp(navigationStyle.heightDp() / 2f));
+        materialNavigationBackground.setCornerRadius(docked ? 0 : dp(24));
+        updateMaterialNavigationColor();
+        tabsView.setBackground(material ? materialNavigationBackground : tabsViewBackground);
+        for (GlassTabView tab : tabs) {
+            tab.setMaterialNavigation(material);
+        }
         updateNavigationInsets();
+    }
+
+    private void updateMaterialNavigationColor() {
+        materialNavigationBackground.setColor(ColorUtils.blendARGB(
+                getThemedColor(Theme.key_windowBackgroundWhite),
+                getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.05f));
     }
 
     private void updateNavigationInsets() {
         final boolean docked = navigationStyle.placement() == MainNavigationStyle.Placement.DOCKED;
-        final int padding = dp(navigationMarginDp(navigationStyle) + 4);
+        final boolean material = navigationStyle.visualStyle() == MainNavigationStyle.VisualStyle.MATERIAL_3;
+        final int margin = dp(navigationMarginDp(navigationStyle));
+        final int padding = dp(material ? 4 : navigationMarginDp(navigationStyle) + 4);
         final int bottomExtension = docked ? navigationBarHeight : 0;
-        tabsViewWrapper.setPadding(insetLeft, 0, insetRight, navigationBarHeight - bottomExtension);
+        final int outerMargin = material ? margin : 0;
+        tabsViewWrapper.setPadding(insetLeft + outerMargin, outerMargin,
+                insetRight + outerMargin, navigationBarHeight - bottomExtension + outerMargin);
         tabsView.setPadding(padding, padding, padding, padding + bottomExtension);
 
-        final int height = navigationHeightPx(navigationStyle) + bottomExtension;
+        final int height = (material ? dp(navigationStyle.heightDp()) : navigationHeightPx(navigationStyle))
+                + bottomExtension;
         if (tabsView.getLayoutParams().height != height) {
             tabsView.getLayoutParams().height = height;
             tabsView.requestLayout();
@@ -1502,6 +1522,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void blur3_updateColors() {
         blur3_updateFadeColors();
+        updateMaterialNavigationColor();
         if (tabsViewBackground != null) {
             tabsViewBackground.updateColors();
         }

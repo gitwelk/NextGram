@@ -817,31 +817,37 @@ uninstalling the plugin restores the default.
 #### Main navigation bar
 
 With `ui.appearance`, a plugin can resize and reposition the built-in bottom bar
-on the main screen. Both placements use the host's glass and blur effects.
+on the main screen and choose between Liquid Glass and Material Design 3.
 
 ```java
 AppearanceHost host = context.require(AppearanceHost.class);
 host.setMainNavigation(new MainNavigationStyle(
-        MainNavigationStyle.WIDTH_FULL, 64, MainNavigationStyle.Placement.DOCKED, true));
+        MainNavigationStyle.WIDTH_FULL, 80, MainNavigationStyle.Placement.DOCKED, true,
+        MainNavigationStyle.VisualStyle.MATERIAL_3, MainNavigationStyle.DEFAULT_FLOATING_MARGIN_DP));
 ```
 
 ```ts
 await context.appearance.setMainNavigation({
   widthDp: -1,
-  heightDp: 64,
+  heightDp: 80,
   placement: "docked",
   dragSelectedTab: true,
+  visualStyle: "material3",
 });
 ```
 
 - `widthDp` is the horizontal width. Use `-1` for the full safe width, `0` for
   automatic sizing, or an integer from 200 to 4096 dp. The host caps the requested
   width at the available space. Automatic sizing follows the tabs in floating mode
-  and fills the safe width in docked mode.
+  with floating Liquid Glass and fills the safe width in the other configurations.
 - `heightDp` is an integer from 48 to 120 dp, with a default of 56 dp. It
   excludes the floating margins and the system navigation inset.
 - `placement` defaults to `"floating"`. In `"docked"` mode, the bar sits flush
-  with the bottom and its glass extends behind the system navigation area.
+  with the bottom and its background extends behind the system navigation area.
+- `visualStyle` is `"liquidGlass"` by default. Use `"material3"` for a solid
+  surface with a compact indicator behind the active tab icon.
+- `floatingMarginDp` is an integer from 0 to 24 dp, with a default of 8 dp.
+  It applies in floating mode.
 - `dragSelectedTab` defaults to `false`. When enabled, hold the active tab and
   drag its selection pill horizontally. Releasing over another tab opens it.
   Long-press menus remain available on inactive tabs.
