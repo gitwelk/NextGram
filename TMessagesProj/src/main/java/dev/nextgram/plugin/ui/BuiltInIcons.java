@@ -6,7 +6,7 @@ final class BuiltInIcons {
 
     static int resolve(String pluginId) {
         if ("app.nextgram.builtin.pluginmanager".equals(pluginId)) {
-            return R.drawable.msg_settings_old;
+            return R.drawable.next_plugin_manager;
         }
         if ("app.nextgram.builtin.community".equals(pluginId)) {
             return R.drawable.msg_share;

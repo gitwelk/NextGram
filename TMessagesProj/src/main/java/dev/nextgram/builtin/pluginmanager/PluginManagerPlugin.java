@@ -18,7 +18,7 @@ public final class PluginManagerPlugin extends AbstractNextGramPlugin {
         context.contributions().addSettingsEntry(
                 SettingsEntry.builder("plugin-manager")
                         .title(LocalizedText.of(LocaleController.getString(R.string.NextGramPluginsTitle)))
-                        .icon(IconRef.host("settings"))
+                        .icon(IconRef.host("next_plugin_manager"))
                         .action(settings -> {
                             LaunchActivity activity = LaunchActivity.instance;
                             if (activity != null) {
