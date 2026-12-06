@@ -38,7 +38,7 @@ public final class NextWsProxySettings extends AbstractSettingsScreen {
                         LocaleController.getString(R.string.NextWsProxyEnabled),
                         LocaleController.getString(R.string.NextWsProxyEnabledInfo),
                         NextWsProxy.isEnabled(),
-                        IconRef.host("msg_settings_old")
+                        IconRef.host("next_ws_proxy")
                 )
                 .switchRow(
                         WEB_FIRST_KEY,

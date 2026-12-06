@@ -17,7 +17,7 @@ public final class NextWsProxyPlugin extends AbstractNextGramPlugin {
                 SettingsEntry.builder("next-ws-proxy")
                         .title(LocalizedText.of(LocaleController.getString(R.string.NextWsProxyTitle)))
                         .subtitle(LocalizedText.of(LocaleController.getString(R.string.NextWsProxySettingsSubtitle)))
-                        .icon(IconRef.host("msg_settings_old"))
+                        .icon(IconRef.host("next_ws_proxy"))
                         .screen(NextWsProxySettings::new)
                         .build()
         );

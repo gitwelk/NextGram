@@ -77,6 +77,8 @@ public final class PluginIcons {
             case "msg_help":
             case "msg_question":
                 return R.drawable.msg_help;
+            case "next_ws_proxy":
+                return R.drawable.next_ws_proxy;
             case "msg_translate":
                 return R.drawable.msg_translate;
             case "msg_premium_translate":
