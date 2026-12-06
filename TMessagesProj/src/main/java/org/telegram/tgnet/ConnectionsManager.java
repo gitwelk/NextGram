@@ -47,6 +47,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.StatsController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.utils.proxy.NextWsProxy;
 import org.telegram.utils.proxy.WebProxyConnectionTester;
 import org.telegram.utils.proxy.WebProxyTransport;
 import org.telegram.utils.proxy.ProxySettings;
@@ -721,7 +722,8 @@ public class ConnectionsManager extends BaseController {
     }
 
     private static boolean isMtprotoEngineEnabled(int account) {
-        return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account);
+        return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account)
+                || (NextWsProxy.isEnabledForStartup() && NextWsProxy.isAvailable());
     }
 
     public static void setLangCode(String langCode) {
@@ -1059,6 +1061,9 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);
     public static native void native_setJava(boolean useJavaByteBuffers);
+    public static native void native_setNextWsProxyEnabled(boolean enabled);
+    public static native void native_setNextWsRelayDomain(String domain);
+    public static native void native_setNextWsProxyWebFirst(boolean webFirst);
     public static native void native_setRustEngine(int currentAccount, boolean value);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);
     public static native void native_applyDnsConfig(int currentAccount, long address, String phone, int date);

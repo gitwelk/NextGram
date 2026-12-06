@@ -87,6 +87,18 @@ final class BuiltInPlugins {
                     Permissions.MESSAGES_READ,
                     Permissions.CHATS_READ,
                     Permissions.CLIPBOARD_WRITE
+            ),
+            new Definition(
+                    "app.nextgram.builtin.nextwsproxy",
+                    "Next-WS-Proxy",
+                    "1.0.0",
+                    1,
+                    "NextGram",
+                    "WebSocket transport that bypasses Telegram blocks without a VPN.",
+                    "GPL-3.0",
+                    "dev.nextgram.builtin.nextwsproxy.NextWsProxyPlugin",
+                    false,
+                    Permissions.UI_SETTINGS
             )
     );
 

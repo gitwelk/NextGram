@@ -351,6 +351,9 @@ enum {
    when it is 0. Auto stays on TCP while TCP answers and moves to HTTP while it does not. */
 void mt_session_set_transport(MTEngine *engine, MTSessionHandle session, uint8_t transport, uint16_t http_port);
 
+/* Auto probes the WebSocket endpoint at once instead of waiting for TCP to stay silent. */
+void mt_session_set_web_first(MTEngine *engine, MTSessionHandle session, uint8_t web_first);
+
 /* Telegram Web's endpoints on one front, through host streams; used only while a stream host is set
    and no proxy is. When TCP gets no answer, Auto tries the WebSocket endpoint (ws_path, carrying the
    stream transport) beside plain HTTP, and the HTTPS endpoint (path) once the WebSocket one fails or

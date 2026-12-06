@@ -44,11 +44,29 @@ struct EngineEvent {
     size_t payloadLength() const;
 };
 
+struct EngineWebSession {
+    int32_t datacenterId = 0;
+    uint8_t role = 0;
+    bool test = false;
+    // The datacenter's own address, the destination a Cloudflare Worker relay connects to.
+    std::string address;
+};
+
 class EngineHost {
 
 public:
     // The process-wide engine; null when it could not start or its ABI is not the one the header describes.
     static EngineHost *getInstance();
+    // The instance getInstance made, without making one: null before the engine's first use.
+    static EngineHost *peekInstance();
+    // The next-ws route (Telegram Web's endpoints through NextWsStreamHost): off by default, applied to the sessions
+    // this host recorded.
+    static void setNextWsProxyEnabled(bool value);
+    // A Cloudflare relay domain, empty for Telegram's own web fronts: kws{dc}.<domain> fronts the datacenter, or a
+    // *.workers.dev Worker that pipes the stream to the datacenter's address.
+    static void setNextWsRelayDomain(const std::string &domain);
+    // Auto probes the WebSocket endpoint at once instead of waiting for TCP to stay silent.
+    static void setNextWsProxyWebFirst(bool value);
 
     MTEngine *engine() { return mtEngine; }
     // Registers the session to the account before the engine can report on it.
@@ -62,10 +80,13 @@ private:
     EngineHost();
     static void onEvent(void *context, MTSessionHandle session, const MTEvent *event);
     static void onLog(void *context, int32_t level, MTString message);
+    void applyWebEndpoint(uint64_t handle, int32_t datacenterId, uint8_t role, bool test, const std::string &address, bool enable);
 
     MTEngine *mtEngine = nullptr;
     std::recursive_mutex mutex;
     std::unordered_map<uint64_t, int32_t> owners;
+    // session handle -> what its web endpoint depends on
+    std::map<uint64_t, EngineWebSession> webSessions;
     bool networkKnown = false;
     bool networkAvailable = false;
     int32_t networkType = -1;

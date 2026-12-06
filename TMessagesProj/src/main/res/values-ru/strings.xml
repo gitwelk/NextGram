@@ -271,6 +271,28 @@
     <string name="NextGramSourceCode">Исходный код</string>
     <string name="NextGramAbout">NextGram — неофициальный Telegram-клиент с открытым исходным кодом. Он не связан с Telegram Messenger LLP.</string>
 
+    <string name="NextWsProxyTitle">Next-WS-Proxy</string>
+    <string name="NextWsProxySettingsSubtitle">WebSocket-транспорт для обхода блокировок Telegram</string>
+    <string name="NextWsProxySettingsInfo">Подключается к Telegram через WebSocket, поэтому трафик выглядит как обычное браузерное соединение. Шифрование MTProto сохраняется. VPN и отдельное приложение не нужны.</string>
+    <string name="NextWsProxyEnabled">Использовать Next-WS-Proxy</string>
+    <string name="NextWsProxyEnabledInfo">Применяется после перезапуска приложения. При первой установке включается автоматически.</string>
+    <string name="NextWsProxyRelayTitle">Домен релея или Worker</string>
+    <string name="NextWsProxyWebFirst">Сразу подключаться через прокси</string>
+    <string name="NextWsProxyWebFirstInfo">Начинает с WebSocket-транспорта, не пробуя прямое соединение. Если выключено, сначала пробуется прямое соединение, а прокси подключается, когда оно не отвечает.</string>
+    <string name="NextWsProxyDownload">Загрузить домены релея</string>
+    <string name="NextWsProxyDownloading">Загрузка и проверка доменов релея…</string>
+    <string name="NextWsProxyDownloadDone">Домен релея: %1$s</string>
+    <string name="NextWsProxyDownloadFailed">Рабочий домен релея не найден</string>    <string name="NextWsProxyRelayInfo">Telegram Web часто блокируется по IP. Тогда Next-WS-Proxy идёт через Cloudflare: оставьте поле пустым для автоматического выбора публичного домена, укажите свой домен с записями kws1-kws5 на дата-центры или адрес своего Cloudflare Worker (заканчивается на .workers.dev).</string>
+    <string name="NextWsProxyStatus">Состояние</string>
+    <string name="NextWsProxyStatusOn">Включён</string>
+    <string name="NextWsProxyStatusOff">Выключен</string>
+    <string name="NextWsProxyUnavailable">Недоступно на этом устройстве</string>
+    <string name="NextWsProxyIntroOn">Next-WS-Proxy: включён</string>
+    <string name="NextWsProxyIntroOff">Next-WS-Proxy: выключен</string>
+    <string name="NextWsProxySheetTitle">Next-WS-Proxy</string>
+    <string name="NextWsProxySheetInfo">Обход блокировок через WebSocket-подключение к Telegram. Трафик остаётся зашифрованным MTProto, VPN не используется.</string>
+    <string name="NextWsProxyOpenProxySettings">Настройки прокси</string>
+
     <string name="NextGramPluginsTitle">Плагины</string>
     <string name="NextGramPluginsNotLoaded">Перезапустите NextGram, чтобы загрузить плагин и открыть его настройки.</string>
     <string name="NextGramPluginsKind">Тип</string>

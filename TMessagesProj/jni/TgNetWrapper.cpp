@@ -1,8 +1,10 @@
 #include <jni.h>
+#include <string>
 #include "tgnet/ApiScheme.h"
 #include "tgnet/BuffersStorage.h"
 #include "tgnet/NativeByteBuffer.h"
 #include "tgnet/ConnectionsManager.h"
+#include "tgnet/EngineHost.h"
 #include "tgnet/MTProtoScheme.h"
 #include "tgnet/ConnectionSocket.h"
 #include "tgnet/FileLog.h"
@@ -515,6 +517,25 @@ void setRustEngine(JNIEnv *env, jclass c, jint instanceNum, jboolean value) {
     ConnectionsManager::getInstance(instanceNum).setRustEngineRequested(value);
 }
 
+void setNextWsProxyEnabled(JNIEnv *env, jclass c, jboolean value) {
+    EngineHost::setNextWsProxyEnabled(value == JNI_TRUE);
+}
+
+void setNextWsProxyWebFirst(JNIEnv *env, jclass c, jboolean value) {
+    EngineHost::setNextWsProxyWebFirst(value == JNI_TRUE);
+}
+
+void setNextWsRelayDomain(JNIEnv *env, jclass c, jstring domain) {    std::string value;
+    if (domain != nullptr) {
+        const char *chars = env->GetStringUTFChars(domain, 0);
+        if (chars != nullptr) {
+            value.assign(chars);
+            env->ReleaseStringUTFChars(domain, chars);
+        }
+    }
+    EngineHost::setNextWsRelayDomain(value);
+}
+
 void setJava(JNIEnv *env, jclass c, jboolean useJavaByteBuffers) {
     ConnectionsManager::useJavaVM(java, useJavaByteBuffers);
     for (int a = 0; a < MAX_ACCOUNT_COUNT; a++) {
@@ -554,6 +575,9 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setPushConnectionEnabled", "(IZ)V", (void *) setPushConnectionEnabled},
         {"native_setJava", "(Z)V", (void *) setJava},
         {"native_setRustEngine", "(IZ)V", (void *) setRustEngine},
+        {"native_setNextWsProxyEnabled", "(Z)V", (void *) setNextWsProxyEnabled},
+        {"native_setNextWsRelayDomain", "(Ljava/lang/String;)V", (void *) setNextWsRelayDomain},
+        {"native_setNextWsProxyWebFirst", "(Z)V", (void *) setNextWsProxyWebFirst},
         {"native_applyDnsConfig", "(IJLjava/lang/String;I)V", (void *) applyDnsConfig},
         {"native_checkProxy", "(ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/telegram/tgnet/RequestTimeDelegate;)J", (void *) checkProxy},
         {"native_onHostNameResolved", "(Ljava/lang/String;JLjava/lang/String;)V", (void *) onHostNameResolved},

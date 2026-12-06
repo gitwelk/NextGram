@@ -136,6 +136,7 @@ add_library(tgnet STATIC
         tgnet/Handshake.cpp
         tgnet/Config.cpp
         tgnet/EngineHost.cpp
+        tgnet/NextWsStreamHost.cpp
         tgnet/ConnectionsManagerEngine.cpp)
 target_compile_options(tgnet PUBLIC
         -Wall -frtti -finline-functions -ffast-math -Oz)
@@ -154,6 +155,7 @@ add_library(tgrust STATIC IMPORTED)
 set_target_properties(tgrust PROPERTIES
         IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtgrust.a)
 target_link_libraries(tgnet
+        ssl
         crypto
         tgrust)
 

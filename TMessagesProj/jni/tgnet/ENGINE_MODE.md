@@ -82,6 +82,7 @@ SOCKS5 and MTProxy (with a wrong secret too) and proxy checks, legacy mode on th
 ## Not done
 
 - 32-bit builds link but have not run on a device.
-- The engine's HTTP and Telegram Web transports (`mt_session_set_transport`, `mt_session_use_telegram_web`) and its
-  route memory are not used; tgnet's sessions stay on TCP.
+- The engine's Telegram Web transport (`mt_session_use_telegram_web`, through `NextWsStreamHost`) runs for the sessions
+  the built-in Next-WS-Proxy enables; the plain HTTP transport (`mt_session_set_transport`) and the route memory are
+  still unused on their own, and TCP stays the first choice.
 - No live switch between backends (the engine's drain); the switch needs a restart.

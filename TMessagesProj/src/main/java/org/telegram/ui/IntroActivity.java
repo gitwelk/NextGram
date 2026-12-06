@@ -77,11 +77,13 @@ import org.telegram.ui.ActionBar.ThemeColors;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Components.BottomPagesView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.NextWsProxySheet;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.SimpleThemeDescription;
 import org.telegram.ui.Components.voip.CellFlickerDrawable;
+import org.telegram.utils.proxy.NextWsProxy;
 
 import java.util.ArrayList;
 
@@ -94,6 +96,7 @@ import javax.microedition.khronos.opengles.GL10;
 
 public class IntroActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
     private final static int ICON_WIDTH_DP = 200, ICON_HEIGHT_DP = 150;
+    private final static int NEXT_WS_PROXY_ROW_HEIGHT_DP = 28;
 
     private final Object pagerHeaderTag = new Object(),
             pagerMessageTag = new Object();
@@ -103,6 +106,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     private ViewPager viewPager;
     private BottomPagesView bottomPages;
     private TextView switchLanguageTextView;
+    private TextView nextWsProxyRow;
+    private GradientDrawable nextWsProxyDot;
+    private boolean nextWsProxyRowAvailable;
     private GradientDrawable startMessagingButtonBackground;
     private TextView startMessagingButton;
     private FrameLayout frameLayout2;
@@ -193,6 +199,25 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 y -= dp(30);
                 x = (getMeasuredWidth() - switchLanguageTextView.getMeasuredWidth()) / 2;
                 switchLanguageTextView.layout(x, y - switchLanguageTextView.getMeasuredHeight(), x + switchLanguageTextView.getMeasuredWidth(), y);
+
+                if (nextWsProxyRow != null && nextWsProxyRowAvailable) {
+                    int languageTop = y - switchLanguageTextView.getMeasuredHeight();
+                    int rowHeight = dp(NEXT_WS_PROXY_ROW_HEIGHT_DP);
+                    int rowBottom = languageTop - dp(18);
+                    int rowTop = rowBottom - rowHeight;
+                    int pagerBottom = bottomPages.getTop() + bottomPages.getMeasuredHeight();
+                    if (rowTop < pagerBottom) {
+                        rowBottom = languageTop - dp(6);
+                        rowTop = rowBottom - rowHeight;
+                    }
+                    if (rowTop >= pagerBottom) {
+                        nextWsProxyRow.setVisibility(View.VISIBLE);
+                        x = (getMeasuredWidth() - nextWsProxyRow.getMeasuredWidth()) / 2;
+                        nextWsProxyRow.layout(x, rowTop, x + nextWsProxyRow.getMeasuredWidth(), rowBottom);
+                    } else {
+                        nextWsProxyRow.setVisibility(View.GONE);
+                    }
+                }
 
                 MarginLayoutParams marginLayoutParams = (MarginLayoutParams) themeFrameLayout.getLayoutParams();
                 int newTopMargin = dp(themeMargin) + (AndroidUtilities.isTablet() ? 0 : AndroidUtilities.statusBarHeight);
@@ -425,6 +450,15 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
 
+        nextWsProxyRow = new TextView(context);
+        nextWsProxyRow.setGravity(Gravity.CENTER);
+        nextWsProxyRow.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        nextWsProxyRow.setPadding(dp(10), 0, dp(10), 0);
+        nextWsProxyRow.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1));
+        nextWsProxyRow.setOnClickListener(v -> new NextWsProxySheet(getParentActivity(), this::updateNextWsProxyRow).show());
+        frameContainerView.addView(nextWsProxyRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, NEXT_WS_PROXY_ROW_HEIGHT_DP, Gravity.CENTER_HORIZONTAL));
+        updateNextWsProxyRow();
+
         fragmentView = scrollView;
 
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.suggestedLangpack);
@@ -454,6 +488,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             justCreated = false;
         }
         AndroidUtilities.lockOrientation(getParentActivity(), ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        updateNextWsProxyRow();
     }
 
     @Override
@@ -475,6 +510,33 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.suggestedLangpack);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.configLoaded);
         MessagesController.getGlobalMainSettings().edit().putLong("intro_crashed_time", 0).apply();
+    }
+
+    private void updateNextWsProxyRow() {
+        if (nextWsProxyRow == null) {
+            return;
+        }
+        nextWsProxyRowAvailable = NextWsProxy.isAvailable();
+        if (!nextWsProxyRowAvailable) {
+            nextWsProxyRow.setVisibility(View.GONE);
+            return;
+        }
+        final boolean enabled = NextWsProxy.isEnabled();
+        final CharSequence text = LocaleController.getString(enabled ? R.string.NextWsProxyIntroOn : R.string.NextWsProxyIntroOff);
+        if (!text.equals(nextWsProxyRow.getText())) {
+            nextWsProxyRow.setText(text);
+        }
+        final int color = getThemedColor(enabled ? Theme.key_windowBackgroundWhiteGreenText : Theme.key_windowBackgroundWhiteGrayText2);
+        nextWsProxyRow.setTextColor(color);
+        if (nextWsProxyDot == null) {
+            nextWsProxyDot = new GradientDrawable();
+            nextWsProxyDot.setShape(GradientDrawable.OVAL);
+            nextWsProxyDot.setBounds(0, 0, dp(8), dp(8));
+            nextWsProxyRow.setCompoundDrawablePadding(dp(6));
+        }
+        nextWsProxyDot.setColor(color);
+        nextWsProxyRow.setCompoundDrawablesRelative(nextWsProxyDot, null, null, null);
+        nextWsProxyRow.setVisibility(View.VISIBLE);
     }
 
     private void checkContinueText() {
@@ -969,6 +1031,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
         startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
         startMessagingButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Color.TRANSPARENT, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+        if (nextWsProxyRow != null) {
+            nextWsProxyRow.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1));
+            updateNextWsProxyRow();
+        }
         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN));
         bottomPages.invalidate();
         glTexturesColor = Theme.getColor(Theme.key_windowBackgroundWhite);
@@ -1026,6 +1092,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             if (switchLanguageTextView != null) {
                 switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            }
+            if (nextWsProxyRow != null) {
+                updateNextWsProxyRow();
             }
             if (startMessagingButton != null) {
                 startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));

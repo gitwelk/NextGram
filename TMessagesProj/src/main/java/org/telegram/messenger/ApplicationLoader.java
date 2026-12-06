@@ -45,6 +45,7 @@ import org.telegram.ui.Components.ForegroundDetector;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.IUpdateLayout;
 import org.telegram.ui.LauncherIconController;
+import org.telegram.utils.proxy.NextWsProxy;
 
 import java.io.File;
 import java.util.Locale;
@@ -344,6 +345,7 @@ public class ApplicationLoader extends Application {
         } catch (UnsatisfiedLinkError error) {
             throw new RuntimeException("can't load native libraries " +  Build.CPU_ABI + " lookup folder " + NativeLoader.getAbiFolder());
         }
+        NextWsProxy.init();
         new ForegroundDetector(this) {
             @Override
             public void onActivityStarted(Activity activity) {
