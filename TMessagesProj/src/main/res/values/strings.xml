@@ -10976,9 +10976,7 @@
     <string name="NextGramPluginsProviderAutomationNotGranted">Not granted</string>
     <string name="NextGramPluginsGrantedCount">%1$d of %2$d granted</string>
     <string name="NextGramPluginsNativeMethods">Native methods</string>
-    <string name="NextGramPluginsNativeMethodsNone">No native methods.</string>
     <string name="NextGramPluginsAudit">Recent activity</string>
-    <string name="NextGramPluginsAuditEmpty">No audited actions yet.</string>
     <string name="NextGramPluginsAuditEntry">%1$s · account %2$d · %3$s</string>
     <string name="NextGramPluginsGlobalControls">Global controls</string>
     <string name="NextGramPluginsGlobalControlsInfo">These switches apply to every plugin. Changes take effect immediately where the host can unload or gate the capability.</string>

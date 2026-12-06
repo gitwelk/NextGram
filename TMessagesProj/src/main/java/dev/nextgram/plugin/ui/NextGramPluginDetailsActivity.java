@@ -404,12 +404,11 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     }
 
     private void fillNativeMethods(ArrayList<UItem> items, InstalledPlugin plugin) {
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsNativeMethods)));
         List<String> methods = plugin.nativeMethods();
         if (methods.isEmpty()) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsNativeMethodsNone)));
             return;
         }
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsNativeMethods)));
         for (int index = 0; index < methods.size(); index++) {
             items.add(UItem.asSettingsCell(
                     ID_NATIVE_BASE + index,
@@ -420,12 +419,11 @@ public class NextGramPluginDetailsActivity extends UniversalFragment {
     }
 
     private void fillAudit(ArrayList<UItem> items, PluginRuntime runtime, InstalledPlugin plugin) {
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsAudit)));
         List<PluginAuditPresentation.Row> rows = PluginAuditPresentation.recent(runtime.auditEntries(plugin.id()));
         if (rows.isEmpty()) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsAuditEmpty)));
             return;
         }
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsAudit)));
         SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.getDefault());
         for (int index = 0; index < rows.size(); index++) {
             PluginAuditPresentation.Row row = rows.get(index);

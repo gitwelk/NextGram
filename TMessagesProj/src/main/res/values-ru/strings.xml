@@ -370,9 +370,7 @@
     <string name="NextGramPluginsProviderAutomationNotGranted">Не выдано</string>
     <string name="NextGramPluginsGrantedCount">Выдано %1$d из %2$d</string>
     <string name="NextGramPluginsNativeMethods">Нативные методы</string>
-    <string name="NextGramPluginsNativeMethodsNone">Нативных методов нет.</string>
     <string name="NextGramPluginsAudit">Недавние действия</string>
-    <string name="NextGramPluginsAuditEmpty">Аудированных действий пока нет.</string>
     <string name="NextGramPluginsAuditEntry">%1$s · аккаунт %2$d · %3$s</string>
     <string name="NextGramPluginsGlobalControls">Глобальные переключатели</string>
     <string name="NextGramPluginsGlobalControlsInfo">Эти переключатели действуют на все плагины. Изменения применяются сразу, когда хост может выгрузить плагин или закрыть возможность.</string>
