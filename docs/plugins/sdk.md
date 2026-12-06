@@ -19,7 +19,7 @@ the tree:
   contacts and WebSocket;
 - `require(AppearanceHost.class)`, `require(PrivacyHost.class)`,
   `require(ResourcesHost.class)`, `require(WallpaperHost.class)`,
-  `require(AndroidHost.class)` and, for trusted kinds only,
+  `require(FontHost.class)`, `require(AndroidHost.class)` and, for trusted kinds only,
   `require(InternalHost.class)`;
 - declarative UI trees, Canvas, screens, slots and the expanded screen catalogue;
 - outgoing message and notification interceptors;
@@ -183,8 +183,8 @@ public interface PluginContext {
 `accounts()`, `chats()` and `messages()` expose both reads and the mutating methods
 documented in [capabilities.md](capabilities.md). `Files` and `Integrations` are
 described in [integrations.md](integrations.md). `require(...)` supports
-`AppearanceHost`, `AndroidHost`, `ResourcesHost`, `WallpaperHost` and, for trusted
-kinds, `InternalHost`; any other platform host throws
+`AppearanceHost`, `AndroidHost`, `ResourcesHost`, `WallpaperHost`, `FontHost` and, for
+trusted kinds, `InternalHost`; any other platform host throws
 `UnsupportedOperationException`.
 
 `PluginContext` is valid until `onUnload`. Do not store it in static fields of the

@@ -15,7 +15,8 @@ on Telegram 13.4.4. It is the changelog and the verification checklist for the r
 - Resource overrides for fonts, sounds, wallpaper, icons, allowlisted strings, haptics,
   motion and chrome colors, with an atomic provider stack and reset. `WallpaperHost`
   imports a picked device image, stores it privately and applies wallpaper-only blur
-  from 1 to 100 independently of the global blur strength.
+  from 1 to 100 independently of the global blur strength. `FontHost` imports a picked
+  TTF/OTF up to 8 MB, persists it, applies it to every font role and can clear it.
 - Message send, edit, delete, forward, reaction, typing, draft and mark-read; chat
   members, join/leave, group/channel creation and the chat-admin surface except invite
   link creation.

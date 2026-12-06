@@ -69,6 +69,42 @@ Stock body text is the framework default `Typeface`, not a path passed through
 regular text but does not replace the default body font of every `TextView`; `medium`,
 `bold`, `italic` and `mono` are the roles with broad UI coverage.
 
+### 3.1 Font from a picked file
+
+`FontHost` imports one font file chosen through `Media.pickFile`, keeps a private copy in
+the plugin data directory and applies it to every font role:
+
+```java
+FontHost font = context.require(FontHost.class);
+context.media().pickFile(PickFileRequest.builder()
+        .kind(MediaKind.DOCUMENT)
+        .maxBytes(FontHost.MAX_FONT_BYTES)
+        .mimeTypes(new String[]{"font/*", "application/octet-stream"})
+        .build())
+    .thenCompose(picked -> font.applyFromUri(picked.contentUri()));
+
+font.restore();
+font.clear();
+```
+
+- `applyFromUri` accepts a `content://` or `file://` TTF/OTF/TTC up to 8 MB, checks the
+  `sfnt`, `OTTO`, `true` or `ttcf` magic and loads the file before replacing the stored
+  copy.
+- `restore` re-applies the stored copy after a restart. `hasStoredFont` reports whether
+  it exists.
+- `clear` deletes the stored copy and restores stock typefaces. Disabling, unloading or
+  revoking `ui.resources` clears the applied font; uninstall removes the stored copy.
+- One plugin can own the picked font at a time. A newer apply replaces the previous
+  file. A second font provider that applies later takes the process-wide roles; the
+  first provider's reset does not clear the second.
+- The font is applied to `regular`, `medium`, `bold`, `italic`, `mono` and `code`.
+  Synthetic bold and italic come from `Typeface.create`; `medium` uses the regular
+  weight because a single picked file does not provide separate weights.
+- `ResourcesHost` remains the path for packaged font assets. `FontHost` is the path for
+  a user-picked file. Both paths write the same process-wide roles, so do not mix them
+  in one setup: a later `ResourcesHost` apply or reset can replace or clear the picked
+  font. Call `restore()` afterwards when the picked font should stay active.
+
 ## 4. Sounds
 
 The applier copies sounds into the plugin cache and publishes the notification sound to

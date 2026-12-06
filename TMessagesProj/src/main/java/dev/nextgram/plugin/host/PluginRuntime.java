@@ -1177,6 +1177,7 @@ public final class PluginRuntime {
     public void resetAllResources() {
         resourceStateMachine.resetAll();
         resourceApplier.reset();
+        PluginFontImpl.resetAll();
         HostResourceResolver.clearIconCache();
     }
 

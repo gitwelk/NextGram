@@ -52,6 +52,7 @@ import dev.nextgram.plugin.v1.capabilities.ForwardRequest;
 import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
+import dev.nextgram.plugin.v1.host.FontHost;
 import dev.nextgram.plugin.v1.host.PrivacyHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.host.WallpaperHost;
@@ -87,6 +88,7 @@ final class PluginContextImpl implements PluginContext {
     private final Notifications notifications;
     private final PluginResourcesImpl resources;
     private final PluginWallpaperImpl wallpaper;
+    private final PluginFontImpl font;
     private final PluginFilesImpl files;
     private final PluginLocationImpl location;
     private final PluginContactsImpl contacts;
@@ -158,6 +160,8 @@ final class PluginContextImpl implements PluginContext {
                 runtime.resourceApplier(),
                 runtime.auditLog());
         this.wallpaper = new PluginWallpaperImpl(
+                appContext, descriptor.id(), permissions, runtime.auditLog());
+        this.font = new PluginFontImpl(
                 appContext, descriptor.id(), permissions, runtime.auditLog());
         this.automation = new PluginAutomationImpl(
                 descriptor.id(),
@@ -334,6 +338,10 @@ final class PluginContextImpl implements PluginContext {
             permissions.require(Permissions.UI_RESOURCES);
             return type.cast(wallpaper);
         }
+        if (type == FontHost.class) {
+            permissions.require(Permissions.UI_RESOURCES);
+            return type.cast(font);
+        }
         if (type == dev.nextgram.plugin.internal.InternalHost.class) {
             if (descriptor.kind() == null || !descriptor.kind().isTrustedCode()) {
                 throw new SecurityException("E_PERMISSION: internal access requires a Java or hybrid package");
@@ -356,6 +364,7 @@ final class PluginContextImpl implements PluginContext {
         media.close();
         resources.close();
         wallpaper.close();
+        font.close();
         internalHost.close();
         files.close();
         location.close();
@@ -372,6 +381,7 @@ final class PluginContextImpl implements PluginContext {
         media.onPermissionRevoked(permission);
         if (Permissions.UI_RESOURCES.equals(permission)) {
             wallpaper.reset();
+            font.reset();
         }
         ((PluginIntegrationsImpl) integrations).onPermissionRevoked(permission);
         PluginGuard.call(descriptor.id(), "onPermissionRevoked", () -> plugin.onPermissionRevoked(permission));
