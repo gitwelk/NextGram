@@ -2,6 +2,7 @@ package dev.nextgram.plugin.v1.ui;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public final class SettingsRow {
 
@@ -119,5 +120,41 @@ public final class SettingsRow {
 
     public SettingsScreenFactory screenFactory() {
         return screenFactory;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof SettingsRow)) {
+            return false;
+        }
+        SettingsRow row = (SettingsRow) other;
+        return type == row.type
+                && Objects.equals(key, row.key)
+                && sameText(title, row.title)
+                && sameText(subtitle, row.subtitle)
+                && defaultValue == row.defaultValue
+                && Objects.equals(defaultText, row.defaultText)
+                && defaultNumber == row.defaultNumber
+                && minNumber == row.minNumber
+                && maxNumber == row.maxNumber
+                && options.equals(row.options)
+                && multiline == row.multiline;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(type, key, textHash(title), textHash(subtitle), defaultValue, defaultText,
+                defaultNumber, minNumber, maxNumber, options, multiline);
+    }
+
+    private static boolean sameText(CharSequence first, CharSequence second) {
+        return first == second || (first != null && second != null && first.toString().equals(second.toString()));
+    }
+
+    private static int textHash(CharSequence text) {
+        return text != null ? text.toString().hashCode() : 0;
     }
 }

@@ -15,7 +15,7 @@ final class BuiltInIcons {
             return R.drawable.msg_help;
         }
         if ("app.nextgram.builtin.nextwsproxy".equals(pluginId)) {
-            return R.drawable.msg_settings_old;
+            return R.drawable.next_ws_proxy;
         }
         return 0;
     }

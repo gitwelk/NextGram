@@ -331,7 +331,6 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
 
     private void invalidateSpec() {
         spec = null;
-        icons.clear();
     }
 
     @Override
