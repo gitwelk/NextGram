@@ -221,6 +221,9 @@
     avatarShape: function () { return call("appearance.avatarShape", {}); },
     setAvatarShape: function (value) { return call("appearance.setAvatarShape", { value: value }); },
     resetAvatarShape: function () { return call("appearance.resetAvatarShape", {}); },
+    mainNavigation: function () { return call("appearance.mainNavigation", {}); },
+    setMainNavigation: function (style) { return call("appearance.setMainNavigation", style); },
+    resetMainNavigation: function () { return call("appearance.resetMainNavigation", {}); },
     applyTheme: function (theme) { return call("appearance.applyTheme", theme); },
     resetTheme: function () { return call("appearance.resetTheme", {}); },
     themeColor: function (token, fallback) { return syncCall("appearance.themeColor", { token: token, fallback: fallback }); }

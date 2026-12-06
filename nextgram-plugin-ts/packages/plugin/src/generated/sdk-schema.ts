@@ -260,6 +260,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "mainNavigation",
+            "kind": "method",
+            "signature": "mainNavigation(): Promise<MainNavigationStyle>;",
+            "optional": false
+          },
+          {
             "name": "reset",
             "kind": "method",
             "signature": "reset(): Promise<void>;",
@@ -272,9 +278,21 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "resetMainNavigation",
+            "kind": "method",
+            "signature": "resetMainNavigation(): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "setAvatarShape",
             "kind": "method",
             "signature": "setAvatarShape(shape: AvatarShape): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setMainNavigation",
+            "kind": "method",
+            "signature": "setMainNavigation(style: Partial<MainNavigationStyle>): Promise<void>;",
             "optional": false
           },
           {
@@ -394,6 +412,36 @@ export const SDK_SCHEMA = {
         "name": "AvatarShape",
         "kind": "type",
         "type": "(typeof AvatarShape)[keyof typeof AvatarShape]"
+      },
+      {
+        "name": "MainNavigationStyle",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "dragSelectedTab",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "heightDp",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "placement",
+            "kind": "property",
+            "type": "\"floating\" | \"docked\"",
+            "optional": false
+          },
+          {
+            "name": "widthDp",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          }
+        ]
       }
     ],
     "automation": [
@@ -3457,7 +3505,7 @@ export const SDK_SCHEMA = {
       {
         "name": "Permission",
         "kind": "type",
-        "type": "\"ui.settings\" | \"ui.appearance\" | \"ui.resources\" | \"ui.strings\" | \"ui.chat\" | \"ui.chatlist\" | \"ui.profile\" | \"ui.drawer\" | \"ui.composer\" | \"ui.screens\" | \"ui.overlay\" | \"ui.custom_screens\" | \"messages.read\" | \"messages.send\" | \"messages.modify\" | \"messages.react\" | \"messages.automation\" | \"messages.background\" | \"chats.read\" | \"chats.members.read\" | \"chats.create\" | \"chats.join\" | \"chats.admin\" | \"users.read\" | \"contacts.read\" | \"media.read\" | \"media.write\" | \"media.playback\" | \"media.record\" | \"media.camera\" | \"media.tts\" | \"notifications.read\" | \"notifications.manage\" | \"accounts.list\" | \"accounts.switch\" | \"telegram.actions\" | \"network\" | \"clipboard.read\" | \"clipboard.write\" | \"location\" | \"files.read\" | \"files.write\" | \"background\" | \"internal.access\""
+        "type": "\"ui.settings\" | \"ui.appearance\" | \"ui.resources\" | \"ui.strings\" | \"ui.chat\" | \"ui.chatlist\" | \"ui.profile\" | \"ui.drawer\" | \"ui.composer\" | \"ui.screens\" | \"ui.overlay\" | \"ui.custom_screens\" | \"messages.read\" | \"messages.send\" | \"messages.modify\" | \"messages.react\" | \"messages.automation\" | \"messages.background\" | \"chats.read\" | \"chats.members.read\" | \"chats.create\" | \"chats.join\" | \"chats.admin\" | \"users.read\" | \"contacts.read\" | \"media.read\" | \"media.write\" | \"media.playback\" | \"media.record\" | \"media.camera\" | \"media.tts\" | \"notifications.read\" | \"notifications.manage\" | \"accounts.list\" | \"accounts.switch\" | \"telegram.actions\" | \"privacy.control\" | \"network\" | \"clipboard.read\" | \"clipboard.write\" | \"location\" | \"files.read\" | \"files.write\" | \"background\" | \"internal.access\""
       },
       {
         "name": "PermissionRisk",

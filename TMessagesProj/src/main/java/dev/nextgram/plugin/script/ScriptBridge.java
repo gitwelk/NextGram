@@ -70,6 +70,8 @@ import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
 import dev.nextgram.plugin.v1.capabilities.SendMediaRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.capabilities.ChatMemberSnapshot;
+import dev.nextgram.plugin.v1.host.AppearanceHost;
+import dev.nextgram.plugin.v1.host.MainNavigationStyle;
 import dev.nextgram.plugin.v1.media.CapturePhotoRequest;
 import dev.nextgram.plugin.v1.media.MediaLimits;
 import dev.nextgram.plugin.v1.media.MediaPlayerHandle;
@@ -1964,8 +1966,8 @@ final class ScriptBridge {
         return json;
     }
 
-    private Object appearance(String method, JSONObject request) throws Exception {        dev.nextgram.plugin.v1.host.AppearanceHost host = context.require(
-                dev.nextgram.plugin.v1.host.AppearanceHost.class);
+    private Object appearance(String method, JSONObject request) throws Exception {
+        AppearanceHost host = context.require(AppearanceHost.class);
         switch (method) {
             case "appearance.blurStrength":
                 return host.blurStrength();
@@ -1983,6 +1985,20 @@ final class ScriptBridge {
             case "appearance.resetAvatarShape":
                 host.resetAvatarShape();
                 return null;
+            case "appearance.mainNavigation": {
+                MainNavigationStyle style = host.mainNavigation();
+                return new JSONObject()
+                        .put("widthDp", style.widthDp())
+                        .put("heightDp", style.heightDp())
+                        .put("placement", style.placement() == MainNavigationStyle.Placement.DOCKED ? "docked" : "floating")
+                        .put("dragSelectedTab", style.dragSelectedTab());
+            }
+            case "appearance.setMainNavigation":
+                host.setMainNavigation(parseMainNavigationStyle(request));
+                return null;
+            case "appearance.resetMainNavigation":
+                host.resetMainNavigation();
+                return null;
             case "appearance.applyTheme":
                 await(host.applyTheme(theme(request)));
                 return null;
@@ -1994,6 +2010,43 @@ final class ScriptBridge {
             default:
                 throw new IllegalArgumentException("E_UNSUPPORTED_API: Appearance method is not available: " + method);
         }
+    }
+
+    private static MainNavigationStyle parseMainNavigationStyle(JSONObject request) throws JSONException {
+        MainNavigationStyle.Placement placement;
+        switch (request.has("placement") ? request.getString("placement") : "floating") {
+            case "floating":
+                placement = MainNavigationStyle.Placement.FLOATING;
+                break;
+            case "docked":
+                placement = MainNavigationStyle.Placement.DOCKED;
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown main navigation placement");
+        }
+        Object drag = request.has("dragSelectedTab") ? request.get("dragSelectedTab") : false;
+        if (!(drag instanceof Boolean)) {
+            throw new IllegalArgumentException("dragSelectedTab must be a boolean");
+        }
+        return new MainNavigationStyle(
+                mainNavigationDp(request, "widthDp", MainNavigationStyle.WIDTH_AUTO),
+                mainNavigationDp(request, "heightDp", MainNavigationStyle.DEFAULT_HEIGHT_DP),
+                placement,
+                (boolean) drag);
+    }
+
+    private static int mainNavigationDp(JSONObject request, String key, int fallback) throws JSONException {
+        if (!request.has(key)) {
+            return fallback;
+        }
+        Object value = request.get(key);
+        if (value instanceof Number) {
+            double dp = ((Number) value).doubleValue();
+            if (dp == (int) dp) {
+                return (int) dp;
+            }
+        }
+        throw new IllegalArgumentException(key + " must be an integer");
     }
 
     private static dev.nextgram.plugin.v1.host.AppearanceTheme theme(JSONObject request) {

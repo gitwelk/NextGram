@@ -152,6 +152,29 @@ public final class PluginScreenSeams {
         attachedAny = true;
     }
 
+    public static void updateMainNavigationHeight(MainTabsActivity activity, int heightPx) {
+        if (!attachedAny) {
+            return;
+        }
+        Attachment attachment = state().attachments.get(activity);
+        if (attachment == null || !attachment.mainNavigation || attachment.heightPx == heightPx) {
+            return;
+        }
+        attachment.heightPx = heightPx;
+        if (attachment.overlay != null) {
+            ViewGroup.LayoutParams params = attachment.overlay.getLayoutParams();
+            params.height = heightPx;
+            attachment.overlay.setLayoutParams(params);
+        }
+        if (attachment.slots != null) {
+            for (PluginSlotHost slot : attachment.slots.values()) {
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) slot.getLayoutParams();
+                params.bottomMargin = heightPx + AndroidUtilities.dp(8);
+                slot.setLayoutParams(params);
+            }
+        }
+    }
+
     public static void onResume(BaseFragment fragment) {
         PluginOverlayRuntime.onFragmentResumed(fragment);
         if (!attachedAny) {
@@ -578,7 +601,7 @@ public final class PluginScreenSeams {
                 || (fragment instanceof SettingsActivity
                 && ((SettingsActivity) fragment).hasMainTabs);
         return mainTabs
-                ? AndroidUtilities.dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS)
+                ? MainTabsActivity.mainNavigationHeightPx()
                         + navigationBarInset(root)
                 : 0;
     }

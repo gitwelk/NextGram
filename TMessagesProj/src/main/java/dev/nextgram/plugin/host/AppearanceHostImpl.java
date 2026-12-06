@@ -3,10 +3,12 @@ package dev.nextgram.plugin.host;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
+import org.telegram.messenger.MainNavigationAppearance;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.PhonePrivacy;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 import dev.nextgram.plugin.v1.Permissions;
@@ -14,12 +16,14 @@ import dev.nextgram.plugin.v1.PluginPermissions;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.AppearancePalette;
 import dev.nextgram.plugin.v1.host.AppearanceTheme;
+import dev.nextgram.plugin.v1.host.MainNavigationStyle;
 
 final class AppearanceHostImpl implements AppearanceHost {
 
     private final PluginRuntime runtime;
     private final String pluginId;
     private final PluginPermissions permissions;
+    private boolean closed;
 
     AppearanceHostImpl(PluginRuntime runtime, String pluginId, PluginPermissions permissions) {
         this.runtime = runtime;
@@ -67,6 +71,38 @@ final class AppearanceHostImpl implements AppearanceHost {
 
     private static void refreshAvatarShape() {
         AndroidUtilities.runOnUIThread(() -> ThemeBind.updateAll(true, null));
+    }
+
+    @Override
+    public MainNavigationStyle mainNavigation() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        return MainNavigationAppearance.style();
+    }
+
+    @Override
+    public synchronized void setMainNavigation(MainNavigationStyle style) {
+        permissions.require(Permissions.UI_APPEARANCE);
+        if (closed) {
+            throw new IllegalStateException("Plugin context is closed");
+        }
+        MainNavigationAppearance.apply(pluginId, Objects.requireNonNull(style));
+    }
+
+    @Override
+    public synchronized void resetMainNavigation() {
+        permissions.require(Permissions.UI_APPEARANCE);
+        if (!closed) {
+            clearMainNavigation();
+        }
+    }
+
+    synchronized void clearMainNavigation() {
+        MainNavigationAppearance.reset(pluginId);
+    }
+
+    synchronized void close() {
+        closed = true;
+        clearMainNavigation();
     }
 
     @Override

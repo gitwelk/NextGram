@@ -2309,8 +2309,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         setActionsMode();
 
-        additionNavigationBarHeight = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = hasMainTabs ? MainTabsActivity.mainNavigationHeightPx() : 0;
+        additionFloatingButtonOffset = hasMainTabs ? MainTabsActivity.mainNavigationTopOffsetPx() : 0;
 
         return true;
     }
@@ -17132,6 +17132,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @NonNull
     private WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
+        additionNavigationBarHeight = hasMainTabs ? MainTabsActivity.mainNavigationHeightPx() : 0;
+        additionFloatingButtonOffset = hasMainTabs ? MainTabsActivity.mainNavigationTopOffsetPx() : 0;
         navigationBarHeight = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
 
         ViewGroup.MarginLayoutParams lp;

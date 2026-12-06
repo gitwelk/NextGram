@@ -77,7 +77,7 @@ final class PluginContextImpl implements PluginContext {
     private final PluginInfo info;
     private final HostInfo hostInfo;
     private final Services services;
-    private final AppearanceHost appearance;
+    private final AppearanceHostImpl appearance;
     private final PrivacyHost privacy;
     private final AndroidHost androidHost;
     private final InternalHostImpl internalHost;
@@ -359,6 +359,7 @@ final class PluginContextImpl implements PluginContext {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        appearance.close();
         scheduler.cancelAll();
         http.close();
         media.close();
@@ -379,6 +380,9 @@ final class PluginContextImpl implements PluginContext {
     void onPermissionRevoked(String permission) {
         ((PluginPermissionsImpl) permissions).revoke(permission);
         media.onPermissionRevoked(permission);
+        if (Permissions.UI_APPEARANCE.equals(permission)) {
+            appearance.clearMainNavigation();
+        }
         if (Permissions.UI_RESOURCES.equals(permission)) {
             wallpaper.reset();
             font.reset();

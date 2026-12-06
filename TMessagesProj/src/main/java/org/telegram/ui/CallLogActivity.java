@@ -704,8 +704,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			hasMainTabs = arguments.getBoolean("hasMainTabs", false);
 		}
 
-		additionNavigationBarHeight = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-		additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+		additionNavigationBarHeight = hasMainTabs ? MainTabsActivity.mainNavigationHeightPx() : 0;
+		additionFloatingButtonOffset = hasMainTabs ? MainTabsActivity.mainNavigationTopOffsetPx() : 0;
 
 		return true;
 	}
@@ -1411,6 +1411,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 	@Override
 	public void onInsets(int left, int top, int right, int bottom) {
+		additionNavigationBarHeight = hasMainTabs ? MainTabsActivity.mainNavigationHeightPx() : 0;
+		additionFloatingButtonOffset = hasMainTabs ? MainTabsActivity.mainNavigationTopOffsetPx() : 0;
 		navigationBarHeight = bottom;
 
 		checkUi_listViewPadding();

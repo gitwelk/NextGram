@@ -36,6 +36,7 @@ import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.math.MathUtils;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -46,6 +47,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MainNavigationAppearance;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -91,6 +93,7 @@ import java.util.HashSet;
 import java.util.Collections;
 
 import dev.nextgram.plugin.ui.PluginScreenSeams;
+import dev.nextgram.plugin.v1.host.MainNavigationStyle;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -155,6 +158,30 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
+    private MainNavigationStyle navigationStyle = MainNavigationStyle.DEFAULT;
+
+    private static int navigationMarginDp(MainNavigationStyle style) {
+        return style.placement() == MainNavigationStyle.Placement.DOCKED ? 0 : DialogsActivity.MAIN_TABS_MARGIN;
+    }
+
+    private static int navigationHeightPx(MainNavigationStyle style) {
+        return dp(style.heightDp() + navigationMarginDp(style) * 2);
+    }
+
+    public static int mainNavigationHeightPx() {
+        return navigationHeightPx(MainNavigationAppearance.style());
+    }
+
+    public static int mainNavigationTopOffsetPx() {
+        final MainNavigationStyle style = MainNavigationAppearance.style();
+        return dp(style.heightDp() + navigationMarginDp(style));
+    }
+
+    static int mainNavigationBottomOffsetPx(int systemBottom) {
+        final MainNavigationStyle style = MainNavigationAppearance.style();
+        return style.placement() == MainNavigationStyle.Placement.DOCKED
+                ? 0 : systemBottom + dp(navigationMarginDp(style));
+    }
 
     public MainTabsActivity() {
         super();
@@ -175,7 +202,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN);
+                return navigationBarHeight + mainNavigationTopOffsetPx();
             }
         };
 
@@ -372,8 +399,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsView = new MainTabsLayout(context, resourceProvider);
         tabsView.setClipChildren(false);
-        tabsView.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4));
-        tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
         tabs = new GlassTabView[INDEX_PROFILE + 1];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
@@ -434,8 +459,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         iBlur3FactoryGlass.setLiquidGlassEffectAllowed(true);
 
         tabsViewBackground = iBlur3FactoryGlass.create(tabsView, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
-        tabsViewBackground.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
-        tabsViewBackground.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
         tabsView.setBackground(tabsViewBackground);
 
         BlurredBackgroundDrawableViewFactory iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
@@ -450,11 +473,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsViewWrapper = new FrameLayout(context);
         tabsViewWrapper.setOnClickListener(v -> {});
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
-        PluginScreenSeams.attachMainNavigation(this, tabsViewWrapper,
-                dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
         contentView.addView(updateLayoutWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -464,6 +486,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             updateLayout.updateAppUpdateViews(currentAccount, false);
         }
 
+        applyNavigationAppearance();
+        PluginScreenSeams.attachMainNavigation(this, tabsViewWrapper, tabsView.getLayoutParams().height);
         updateLayout();
         checkUnreadCount(false);
         return contentView;
@@ -1002,6 +1026,36 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private int insetLeft;
     private int insetRight;
 
+    private void applyNavigationAppearance() {
+        navigationStyle = MainNavigationAppearance.style();
+        final boolean docked = navigationStyle.placement() == MainNavigationStyle.Placement.DOCKED;
+        final int margin = navigationMarginDp(navigationStyle);
+        final int backgroundPadding = docked ? 0 : dp(margin - 0.334f);
+        final int width = navigationStyle.widthDp();
+        final boolean fillWidth = width != MainNavigationStyle.WIDTH_AUTO || docked;
+        final int maxWidthPx = width > 0 ? dp(width) + 2 * backgroundPadding
+                : fillWidth ? 0 : dp(328 + margin * 2);
+        tabsView.setNavigationStyle(maxWidthPx, fillWidth, navigationStyle.dragSelectedTab());
+        tabsViewBackground.setPadding(backgroundPadding);
+        tabsViewBackground.setRadius(docked ? 0 : dp(navigationStyle.heightDp() / 2f));
+        updateNavigationInsets();
+    }
+
+    private void updateNavigationInsets() {
+        final boolean docked = navigationStyle.placement() == MainNavigationStyle.Placement.DOCKED;
+        final int padding = dp(navigationMarginDp(navigationStyle) + 4);
+        final int bottomExtension = docked ? navigationBarHeight : 0;
+        tabsViewWrapper.setPadding(insetLeft, 0, insetRight, navigationBarHeight - bottomExtension);
+        tabsView.setPadding(padding, padding, padding, padding + bottomExtension);
+
+        final int height = navigationHeightPx(navigationStyle) + bottomExtension;
+        if (tabsView.getLayoutParams().height != height) {
+            tabsView.getLayoutParams().height = height;
+            tabsView.requestLayout();
+        }
+        PluginScreenSeams.updateMainNavigationHeight(this, height);
+    }
+
     @NonNull
     @Override
     protected WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
@@ -1017,7 +1071,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         ViewGroup.MarginLayoutParams lp;
         {
-            final int height = navigationBarHeight + updateLayoutHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            final int height = navigationBarHeight + updateLayoutHeight + navigationHeightPx(navigationStyle);
             lp = (ViewGroup.MarginLayoutParams) fadeView.getLayoutParams();
             if (lp.height != height) {
                 lp.height = height;
@@ -1027,7 +1081,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         {
             int bottomMargin = isUpdateLayoutVisible ? (navigationBarHeight + updateLayoutHeight) : 0;
             if (tabletLayout) {
-                bottomMargin = Math.max(bottomMargin, navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
+                bottomMargin = Math.max(bottomMargin, navigationBarHeight + navigationHeightPx(navigationStyle));
             }
             lp = (ViewGroup.MarginLayoutParams) viewPager.getLayoutParams();
             if (lp.bottomMargin != bottomMargin || lp.leftMargin != systemInsets.left || lp.rightMargin != systemInsets.right) {
@@ -1038,7 +1092,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
 
-        tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        updateNavigationInsets();
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
@@ -1081,6 +1135,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.appUpdateAvailable) {
             if (updateLayout != null && LaunchActivity.instance != null) {
                 updateLayout.updateAppUpdateViews(currentAccount, LaunchActivity.instance.getMainFragmentsStackSize() == 1);
+            }
+        } else if (id == NotificationCenter.mainNavigationAppearanceChanged) {
+            if (tabsView != null && navigationStyle != MainNavigationAppearance.style()) {
+                applyNavigationAppearance();
+                ViewCompat.requestApplyInsets(contentView);
+                blur3_invalidateBlur();
+                if (accountSwitchHint != null) {
+                    accountSwitchHint.hide();
+                }
             }
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
@@ -1196,6 +1259,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.callTabsVisibleToggled)
             .addGlobal(NotificationCenter.appUpdateAvailable)
             .addGlobal(NotificationCenter.appUpdateLoading)
+            .addGlobal(NotificationCenter.mainNavigationAppearanceChanged)
             .addGlobal(NotificationCenter.needSetDayNightTheme);
 
         // newsTabShown and callsTabShown are set in the constructor (Chats may already be placed); a change since then
@@ -1342,7 +1406,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 accountSwitchHint.setCloseButton(true);
                 accountSwitchHint.setText(getString(R.string.SwitchAccountHint));
                 accountSwitchHint.setJoint(1, -translate + 7.33f);
-                contentView.addView(accountSwitchHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 0, 0, 0, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
+                final FrameLayout.LayoutParams hintParams = LayoutHelper.createFrame(
+                        LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+                hintParams.bottomMargin = navigationHeightPx(navigationStyle);
+                contentView.addView(accountSwitchHint, hintParams);
                 accountSwitchHint.setOnHiddenListener(() -> AndroidUtilities.removeFromParent(accountSwitchHint));
                 accountSwitchHint.setDuration(8000);
                 accountSwitchHint.show();
@@ -1390,8 +1457,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         final int updateLayoutHeight = updateLayoutWrapper != null && updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
-        final int bottom = contentView.getHeight() - navigationBarHeight - updateLayoutHeight - dp(DialogsActivity.MAIN_TABS_MARGIN);
-        final int top = bottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
+        final int safeBottom = contentView.getHeight() - navigationBarHeight - updateLayoutHeight;
+        final int bottom = navigationStyle.placement() == MainNavigationStyle.Placement.DOCKED
+                ? contentView.getHeight() - updateLayoutHeight : safeBottom - dp(navigationMarginDp(navigationStyle));
+        final int top = safeBottom - dp(navigationStyle.heightDp() + navigationMarginDp(navigationStyle));
 
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;

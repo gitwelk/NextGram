@@ -2905,8 +2905,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         BirthdayController.getInstance(currentAccount).check();
-        additionNavigationBarHeight = hasMainTabs ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = hasMainTabs ? MainTabsActivity.mainNavigationHeightPx() : 0;
+        additionFloatingButtonOffset = hasMainTabs ? MainTabsActivity.mainNavigationTopOffsetPx() : 0;
 
         return true;
     }
@@ -13756,6 +13756,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @NonNull
     private WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
+        additionNavigationBarHeight = hasMainTabs ? MainTabsActivity.mainNavigationHeightPx() : 0;
+        additionFloatingButtonOffset = hasMainTabs ? MainTabsActivity.mainNavigationTopOffsetPx() : 0;
         windowInsetsStateHolder.setInsets(insets);
 
         final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(insets, false);
@@ -13768,6 +13770,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         dialogsActivityStatusLayout.setPadding(0, statusBarHeight, 0, 0);
+        if (hasMainTabs) {
+            invalidateBlurCaptures(GlassEngine.FLAG_INVALIDATED_POSITIONS);
+        }
 
         updateFloatingButtonOffset();
 
@@ -14127,8 +14132,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_POSITIONS)) {
             final int additionalList = dp(48);
-            final int mainTabBottom = fragmentView.getMeasuredHeight() - navigationBarHeight - dp(DialogsActivity.MAIN_TABS_MARGIN);
-            final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
+            final int mainTabBottom = fragmentView.getMeasuredHeight() - MainTabsActivity.mainNavigationBottomOffsetPx(navigationBarHeight);
+            final int mainTabTop = fragmentView.getMeasuredHeight() - navigationBarHeight
+                    - MainTabsActivity.mainNavigationTopOffsetPx();
 
             final int actionBarHeight = actionBar.getMeasuredHeight()
                 + dp(DialogsActivity.SEARCH_FIELD_HEIGHT)

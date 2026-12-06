@@ -45,10 +45,20 @@ export interface AppearanceState {
   readonly appliedAt: number;
 }
 
+export interface MainNavigationStyle {
+  readonly widthDp: number;
+  readonly heightDp: number;
+  readonly placement: "floating" | "docked";
+  readonly dragSelectedTab: boolean;
+}
+
 export interface Appearance {
   avatarShape(): Promise<AvatarShape>;
   setAvatarShape(shape: AvatarShape): Promise<void>;
   resetAvatarShape(): Promise<void>;
+  mainNavigation(): Promise<MainNavigationStyle>;
+  setMainNavigation(style: Partial<MainNavigationStyle>): Promise<void>;
+  resetMainNavigation(): Promise<void>;
   theme(): AppearanceTheme;
   subscribe(listener: () => void): Unsubscribe;
   apply(spec: AppearanceSpec): Promise<void>;

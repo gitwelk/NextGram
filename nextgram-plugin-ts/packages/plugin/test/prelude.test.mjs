@@ -58,3 +58,19 @@ test("prelude chatAdmin maps positional arguments to bridge requests", async () 
     { account: 1, dialogId: -100, title: "join", usageLimit: 10 },
   ]);
 });
+
+test("prelude sends main navigation style through the appearance bridge", async () => {
+  const calls = [];
+  const { appearance } = loadPrelude(calls);
+  const style = { widthDp: -1, heightDp: 64, placement: "docked", dragSelectedTab: true };
+
+  await appearance.setMainNavigation(style);
+  await appearance.mainNavigation();
+  await appearance.resetMainNavigation();
+
+  assert.deepEqual(calls, [
+    ["appearance.setMainNavigation", style],
+    ["appearance.mainNavigation", {}],
+    ["appearance.resetMainNavigation", {}],
+  ]);
+});

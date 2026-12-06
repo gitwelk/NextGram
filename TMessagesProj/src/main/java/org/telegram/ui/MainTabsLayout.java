@@ -8,6 +8,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -66,6 +67,18 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
     }
 
+    private boolean fillWidth;
+    private boolean dragSelectedTab;
+
+    void setNavigationStyle(int maxWidthPx, boolean fillWidth, boolean dragSelectedTab) {
+        setMaxWidth(maxWidthPx);
+        if (this.fillWidth != fillWidth) {
+            this.fillWidth = fillWidth;
+            requestLayout();
+        }
+        this.dragSelectedTab = dragSelectedTab;
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
@@ -76,8 +89,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             width = maxWidthPx;
         }
 
-        final int maxTotalWidthForTabs = width - getPaddingLeft() - getPaddingRight();
-        final int minTotalWidthForTabs = Math.min(dp(320), maxTotalWidthForTabs);
+        final int maxTotalWidthForTabs = Math.max(0, width - getPaddingLeft() - getPaddingRight());
+        final int minTotalWidthForTabs = fillWidth ? maxTotalWidthForTabs : Math.min(dp(320), maxTotalWidthForTabs);
 
         int chosenPass = PASS_TEXT_SIZES_DP.length - 1;
         float lastMeasuredTextSize = -1;
@@ -134,7 +147,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             for (int a = 0, N = getChildCount(); a < N; a++) {
                 tabsTextWidthWithMargin[a] *= m;
             }
-        } else if (totalWidth < minTotalWidthForTabs) {
+        } else if (totalWidth < minTotalWidthForTabs && totalWeight > 0) {
             final float growW = minTotalWidthForTabs - totalWidth;
             final float growP = growW / totalWeight;
 
@@ -143,17 +156,20 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             }
         }
 
+        float offset = 0;
         int l = 0;
         for (int a = 0, N = getChildCount(); a < N; a++) {
             if (!isViewVisible(getChildAt(a))) {
                 continue;
             }
 
-            tabsWidth[a] = Math.round(tabsTextWidthWithMargin[a]);
             tabsLeftPos[a] = l;
-            l += tabsWidth[a];
+            offset += tabsTextWidthWithMargin[a];
+            final int right = fillWidth ? Math.round(offset) : l + Math.round(tabsTextWidthWithMargin[a]);
+            tabsWidth[a] = right - l;
+            l = right;
         }
-        setMeasuredDimension(l + getPaddingLeft() + getPaddingRight(), height);
+        setMeasuredDimension(fillWidth ? width : l + getPaddingLeft() + getPaddingRight(), height);
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
             child.measure(
@@ -326,8 +342,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
 
             canvas.drawRoundRect(
-                    x - sWidth / 2f, (getHeight() - sHeight) / 2f,
-                    x + sWidth / 2f, (getHeight() + sHeight) / 2f,
+                    x - sWidth / 2f, getPaddingTop(),
+                    x + sWidth / 2f, getHeight() - getPaddingBottom(),
                     sHeight / 2f, sHeight / 2f, selectorPaint);
         }
 
@@ -382,7 +398,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private float animatedLongSelectedViewCenterX;
     private float animatedLongSelectedViewOffsetX;
 
-    private boolean isInLongPress;
+    private View dragStartTab;
+    private boolean dragFromSelectedTab;
+    private boolean cancelDrag;
+    private long gestureDownTime;
     private float lastLongSelectedViewCenterX;
     private float lastLongSelectedViewWidth;
     private View lastLongSelectedView;
@@ -454,7 +473,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         public boolean needClickAt(View view, float x, float y) {
             lastLongSelectedView = null;
             final View found = findChildUnder(MainTabsLayout.this, x, y);
-            return found != null && !tabsWithIgnoreClick.contains(found);
+            dragFromSelectedTab = dragSelectedTab && found != null && found == findSelectedTab();
+            return found != null && (dragFromSelectedTab || !tabsWithIgnoreClick.contains(found));
         }
 
         @Override
@@ -468,14 +488,26 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         @Override
         public boolean needCancelTouchBySlopMove() {
-            return false;
+            return dragFromSelectedTab;
         }
 
 
         @Override
         public boolean onLongPressRequestedAt(View view, float x, float y) {
+            if (dragFromSelectedTab) {
+                dragStartTab = findSelectedTab();
+                if (!isAttachedToWindow() || dragStartTab == null
+                        || findChildUnder(MainTabsLayout.this, x, y) != dragStartTab) {
+                    dragStartTab = null;
+                    return false;
+                }
+                MotionEvent cancel = MotionEvent.obtain(gestureDownTime, SystemClock.uptimeMillis(),
+                        MotionEvent.ACTION_CANCEL, x, y, 0);
+                MainTabsLayout.super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+                requestDisallowInterceptTouchEvent(true);
+            }
             checkPivot(view, x, y);
-            isInLongPress = true;
             AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
             setSkipDrawSelector(true);
             checkLongMove(x, y, true, false);
@@ -499,12 +531,17 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         @Override
         public void onLongPressFinish(View view, float x, float y) {
             checkPivot(view, x, y);
-            checkLongMove(x, y, false, true);
-            isInLongPress = false;
-            AndroidUtilities.runOnUIThread(restoreDrawSelector, 450);
-            if (lastLongSelectedView != null) {
-                lastLongSelectedView.performClick();
+            if (cancelDrag && dragStartTab != null) {
+                setTabSelected(dragStartTab, false);
+                setSkipDrawSelector(false);
+            } else {
+                checkLongMove(x, y, false, true);
+                AndroidUtilities.runOnUIThread(restoreDrawSelector, 450);
+                if (lastLongSelectedView != null && lastLongSelectedView != dragStartTab) {
+                    lastLongSelectedView.performClick();
+                }
             }
+            dragStartTab = null;
             lastLongSelectedView = null;
             invalidate();
             longTouchEnd();
@@ -512,13 +549,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         @Override
         public void onLongPressCancelled(View view, float x, float y) {
-            checkPivot(view, x, y);
-            checkLongMove(x, y, false, true);
-            isInLongPress = false;
-            AndroidUtilities.runOnUIThread(restoreDrawSelector, 450);
             lastLongSelectedView = null;
-            invalidate();
-            longTouchEnd();
         }
 
         private void longTouchStart() {
@@ -616,8 +647,15 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            gestureDownTime = ev.getDownTime();
+        }
+        final boolean dragging = dragStartTab != null;
+        cancelDrag = action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_DOWN;
         clickHelper.onTouchEvent(this, ev);
-        return super.dispatchTouchEvent(ev);
+        cancelDrag = false;
+        return (dragging && action != MotionEvent.ACTION_DOWN) || super.dispatchTouchEvent(ev);
     }
 
 

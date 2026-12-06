@@ -814,6 +814,46 @@ context.require(AppearanceHost.class).setBlurStrength(strength);
 use the new value, and the main panels refresh after the next app restart. Disabling or
 uninstalling the plugin restores the default.
 
+#### Main navigation bar
+
+With `ui.appearance`, a plugin can resize and reposition the built-in bottom bar
+on the main screen. Both placements use the host's glass and blur effects.
+
+```java
+AppearanceHost host = context.require(AppearanceHost.class);
+host.setMainNavigation(new MainNavigationStyle(
+        MainNavigationStyle.WIDTH_FULL, 64, MainNavigationStyle.Placement.DOCKED, true));
+```
+
+```ts
+await context.appearance.setMainNavigation({
+  widthDp: -1,
+  heightDp: 64,
+  placement: "docked",
+  dragSelectedTab: true,
+});
+```
+
+- `widthDp` is the horizontal width. Use `-1` for the full safe width, `0` for
+  automatic sizing, or an integer from 200 to 4096 dp. The host caps the requested
+  width at the available space. Automatic sizing follows the tabs in floating mode
+  and fills the safe width in docked mode.
+- `heightDp` is an integer from 48 to 120 dp, with a default of 56 dp. It
+  excludes the floating margins and the system navigation inset.
+- `placement` defaults to `"floating"`. In `"docked"` mode, the bar sits flush
+  with the bottom and its glass extends behind the system navigation area.
+- `dragSelectedTab` defaults to `false`. When enabled, hold the active tab and
+  drag its selection pill horizontally. Releasing over another tab opens it.
+  Long-press menus remain available on inactive tabs.
+
+`mainNavigation()` returns the effective style. Each call to `setMainNavigation`
+replaces the full style. Omitted TypeScript fields use the defaults. The last plugin
+to set the style owns it. `resetMainNavigation()`, unloading the owner, or revoking
+its appearance permission restores the default. Plugins can store preferences in
+plugin storage and reapply them after startup.
+
+#### Avatar shape and phone masking
+
 Avatar shape is global. Corner tokens use `AVATAR_SHAPE_CIRCLE`, `AVATAR_SHAPE_SQUIRCLE`,
 `AVATAR_SHAPE_ROUNDED`, `AVATAR_SHAPE_SQUARE`, `AVATAR_SHAPE_EXTRA_SMALL`,
 `AVATAR_SHAPE_SMALL`, `AVATAR_SHAPE_MEDIUM`, `AVATAR_SHAPE_LARGE` and

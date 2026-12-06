@@ -11,6 +11,7 @@ import android.util.Log;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AvatarShape;
 import org.telegram.messenger.BlurIntensity;
+import org.telegram.messenger.MainNavigationAppearance;
 import org.telegram.messenger.BuildVars;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.PhonePrivacy;
@@ -1011,6 +1012,7 @@ public final class PluginRuntime {
                 }
             }
             BlurIntensity.resetAll();
+            MainNavigationAppearance.resetAll();
             AvatarShape.resetAll();
             PhonePrivacy.resetAll();
             refreshAvatarShape();

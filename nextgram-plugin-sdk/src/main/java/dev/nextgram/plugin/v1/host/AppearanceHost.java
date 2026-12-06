@@ -56,6 +56,12 @@ public interface AppearanceHost extends PlatformHost {
 
     void resetAvatarShape();
 
+    MainNavigationStyle mainNavigation();
+
+    void setMainNavigation(MainNavigationStyle style);
+
+    void resetMainNavigation();
+
     int phoneDisplayMode();
 
     int phoneDisplayScope();

@@ -1,5 +1,5 @@
 import type { ChatAdmin } from "./admin.js";
-import type { Appearance, AppearanceSpec, AppearanceState, AppearanceTheme, AvatarShape } from "./appearance.js";
+import type { Appearance, AppearanceSpec, AppearanceState, AppearanceTheme, AvatarShape, MainNavigationStyle } from "./appearance.js";
 import type { Automation } from "./automation.js";
 import { BridgeError } from "./bridge.js";
 import type { Chats } from "./chats.js";
@@ -450,6 +450,13 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
   };
 
   let avatarShape: AvatarShape = 0;
+  const defaultMainNavigation: MainNavigationStyle = {
+    widthDp: 0,
+    heightDp: 56,
+    placement: "floating",
+    dragSelectedTab: false,
+  };
+  let mainNavigation = defaultMainNavigation;
   let appearanceState: AppearanceState = { active: false, providerPluginId: null, appliedAt: 0 };
   let theme: AppearanceTheme = { base: "light", colors: {}, rawColors: {}, customColors: {} };
   const appearanceListeners = new Set<() => void>();
@@ -463,6 +470,28 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
       },
       async resetAvatarShape() {
         avatarShape = 0;
+      },
+      async mainNavigation() {
+        return { ...mainNavigation };
+      },
+      async setMainNavigation(style: Partial<MainNavigationStyle>) {
+        const { widthDp = 0, heightDp = 56, placement = "floating", dragSelectedTab = false } = style;
+        if (widthDp !== 0 && widthDp !== -1 && (!Number.isInteger(widthDp) || widthDp < 200 || widthDp > 4096)) {
+          throw new RangeError("Main navigation width must be -1, 0, or 200 to 4096 dp");
+        }
+        if (!Number.isInteger(heightDp) || heightDp < 48 || heightDp > 120) {
+          throw new RangeError("Main navigation height must be 48 to 120 dp");
+        }
+        if (placement !== "floating" && placement !== "docked") {
+          throw new RangeError("Unknown main navigation placement");
+        }
+        if (typeof dragSelectedTab !== "boolean") {
+          throw new TypeError("dragSelectedTab must be a boolean");
+        }
+        mainNavigation = { widthDp, heightDp, placement, dragSelectedTab };
+      },
+      async resetMainNavigation() {
+        mainNavigation = defaultMainNavigation;
       },
       theme() {
         return theme;
