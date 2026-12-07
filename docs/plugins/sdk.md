@@ -1409,11 +1409,13 @@ Manifest compatibility:
 
 ### License
 
-The app and the Java SDK are distributed under GPL-2.0, matching the repository
-`LICENSE`. A plugin-linking exception that would let a plugin which only links against
-the public SDK choose another license is under review; the exact wording is not final.
-The TypeScript packages declare Apache-2.0 in their `package.json` files. Plugins that
-copy or modify GPL-covered app code remain subject to the GPL.
+The app and the Java SDK are distributed under GPL-2.0-or-later, matching the
+repository `LICENSE`. `LICENSE-EXCEPTION` adds a plugin-linking exception under section 7
+of the GPL: a plugin that uses only the documented public API, the Android host contracts
+or the TypeScript bridge may be distributed under any license, including a proprietary
+one. A plugin that copies or modifies GPL-covered app code, or accesses internals outside
+the public API such as `org.telegram.*`, remains subject to the GPL. The TypeScript
+packages declare Apache-2.0 in their `package.json` files.
 
 ## 20. SDK test kit
 

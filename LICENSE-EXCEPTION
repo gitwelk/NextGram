@@ -1,0 +1,39 @@
+NextGram Plugin-Linking Exception, version 1.0
+
+This exception is an additional permission granted by the authors of the NextGram
+Plugin SDK. It applies to the NextGram Android application (the "Program") and to the
+NextGram Plugin SDK modules distributed with it: nextgram-plugin-sdk,
+nextgram-plugin-sdk-android and nextgram-plugin-sdk-internal.
+
+As a special exception, you may link, combine and distribute the Program with a plugin
+that interacts with the Program only through the documented public plugin interfaces and
+the documented host bridge (the "Plugin API"), and distribute the resulting
+combination, without the plugin being required to be licensed under the GNU General
+Public License. The plugin may be distributed under terms of your choice, including a
+proprietary license.
+
+"Documented public plugin interfaces" means the public API packages
+dev.nextgram.plugin.v1.*, the Android host contracts in
+dev.nextgram.plugin.v1.android.*, the internal facade in dev.nextgram.plugin.internal.*
+when the package declares internal.access, and the TypeScript bridge contract documented
+in docs/plugins/typescript.md.
+
+This exception does not apply to a plugin that:
+
+  a) copies, modifies or is otherwise derived from source code of the Program other
+     than the Plugin API;
+  b) accesses Program internals outside the Plugin API, including classes in
+     org.telegram.* or any other non-public package; or
+  c) is combined with the Program in a way that forms a single work with the Program's
+     own code beyond the Plugin API boundary.
+
+Such a plugin remains subject to the GNU General Public License.
+
+This exception is an additional permission under section 7 of the GNU General Public
+License, version 3. It does not grant any patent license, warranty or other right beyond
+the permission described above, and it does not alter the license of any third-party
+component. It is irrevocable for versions of the Program that have already been
+distributed under it.
+
+The Program itself remains licensed under the GNU General Public License, version 2 or
+later. See LICENSE.

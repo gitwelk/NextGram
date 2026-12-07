@@ -155,7 +155,7 @@ The client does not ship a TypeScript compiler.
 | Sandbox | Script plugins are sandboxed; DEX plugins are trusted code, not sandboxed |
 | DEX default | Code plugins are allowed by default with an explicit trusted-code warning |
 | Secret chats | API-filtered and excluded from screen providers; a malicious DEX plugin can still reflect |
-| SDK license | App GPL-2.0 per `LICENSE`; plugin-linking exception wording under review; TypeScript packages Apache-2.0 |
+| SDK license | App and Java SDK GPL-2.0-or-later per `LICENSE`; `LICENSE-EXCEPTION` lets a plugin that uses only the public API choose any license, including proprietary; TypeScript packages Apache-2.0 |
 | Install/update | Loaded immediately when external code is allowed and safe mode is off; pending restart is the fallback |
 | Distribution | GitHub repository with a signed index; chat and file install remain supported |
 | Updates | Opt-in manual or daily check against the index; never silent |
@@ -239,7 +239,6 @@ See [security.md](security.md) for the full threat model.
 
 ## Open questions
 
-- The exact legal wording of the plugin-linking exception to the GPL-2.0 app license.
 - Catalog governance: who reviews "verified" plugins and how takedowns are handled.
 - Custom repositories: trust-on-first-use or an explicit key import flow. Deferred to
   the next release; v1 uses the official catalog only.

@@ -632,7 +632,7 @@ Still requires a specific device or account:
 | Screen spoofing of unprotected UI | High | `ui.screens` high risk and off by default, protected resolver, kill switch, consent warning |
 | Stock screen layout under the overlay | Medium | Opaque overlay hides stock siblings, zero-provider fast path, measure 0/10 plugins, future child detaching |
 | Global appearance tints protected surfaces | Medium | Documented residual; no data access; reset and safe mode; per-screen isolation is a follow-up |
-| GPL licensing ambiguity | Medium | Decide SDK linking exception before public SDK release |
+| GPL licensing ambiguity | Low | `LICENSE-EXCEPTION` permits proprietary plugins that use only the public API; plugins that reach outside it remain GPL |
 | User confusion about permissions | Medium | Plain-language explanations and the trusted-code warning |
 | Plugin abandonment | Low | Compatibility policy, source links, uninstall |
 
@@ -648,9 +648,11 @@ Decided:
   keys (5 wired in this build) and protected surfaces excluded.
 - The TypeScript runtime ships in this tree, on top of the core
   code/installer/appearance work.
-- The app and the Java SDK are distributed under GPL-2.0, matching the repository
-  `LICENSE`; a plugin-linking exception is subject to legal review. The TypeScript
-  packages declare Apache-2.0.
+- The app and the Java SDK are distributed under GPL-2.0-or-later, matching the
+  repository `LICENSE`. `LICENSE-EXCEPTION` is an additional permission that lets a
+  plugin which uses only the public API be distributed under any license, including a
+  proprietary one; plugins that copy app code or reach outside the public API remain
+  subject to the GPL. The TypeScript packages declare Apache-2.0.
 - Distribution uses a GitHub repository with a signed index; GitHub is transport, not
   the trust anchor.
 - The default repository is `gitwelk/nextgram-plugins`.
@@ -660,15 +662,14 @@ Decided:
 
 Still open:
 
-1. The exact legal wording of the plugin-linking exception.
-2. Repository governance and who can mark plugins verified.
-3. The custom repository trust model. Custom repositories are deferred to the next
+1. Repository governance and who can mark plugins verified.
+2. The custom repository trust model. Custom repositories are deferred to the next
    release and use trust-on-first-use or an explicit key import when added.
-4. Whether plugin-to-plugin typed services are worth the shared-class complexity.
-5. Per-screen theme isolation for login, passcode and payment surfaces.
-6. Whether chat media, calls and payments should ever be exposed to a replaced `CHAT`
+3. Whether plugin-to-plugin typed services are worth the shared-class complexity.
+4. Per-screen theme isolation for login, passcode and payment surfaces.
+5. Whether chat media, calls and payments should ever be exposed to a replaced `CHAT`
    screen. The current default is no.
-7. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
+6. Minimum Android version for the script runtime; QuickJS ABI coverage must be checked
    against the app's supported ABIs.
 
 ## 9. Suggested pull request sequence

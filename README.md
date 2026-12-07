@@ -86,6 +86,8 @@ Pull requests are welcome. For anything bigger than a fix, start a thread in the
 
 NextGram is built on the open-source [Telegram for Android](https://github.com/DrKLO/Telegram) client by DrKLO and contributors, used under the terms of the GNU GPLv2. See [LICENSE](LICENSE).
 
+The NextGram Plugin SDK follows the same license with a plugin-linking exception: a plugin that uses only the public plugin API may be distributed under any license, including a proprietary one. See [LICENSE-EXCEPTION](LICENSE-EXCEPTION). Plugins that copy app code or use internals outside the public API remain subject to the GPL.
+
 ---
 
 <a name="russian"></a>
@@ -171,3 +173,5 @@ Pull request'ы приветствуются. Для всего, что круп
 ## Основа и лицензия
 
 NextGram основан на клиенте [Telegram для Android](https://github.com/DrKLO/Telegram) с открытым исходным кодом от DrKLO и контрибьюторов и используется на условиях GNU GPLv2. См. [LICENSE](LICENSE).
+
+SDK плагинов использует ту же лицензию с исключением для плагинов: плагин, который использует только публичный API, может распространяться под любой лицензией, включая проприетарную. См. [LICENSE-EXCEPTION](LICENSE-EXCEPTION). Плагины, которые копируют код приложения или используют внутренности вне публичного API, остаются под GPL.
