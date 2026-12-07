@@ -16,6 +16,7 @@ export type Permission =
   | "messages.modify"
   | "messages.react"
   | "messages.automation"
+  | "messages.deleted"
   | "messages.background"
   | "chats.read"
   | "chats.members.read"
@@ -65,6 +66,7 @@ export const PERMISSION_RISK: Readonly<Record<Permission, PermissionRisk>> = {
   "messages.modify": "high",
   "messages.react": "medium",
   "messages.automation": "critical",
+  "messages.deleted": "high",
   "messages.background": "critical",
   "chats.read": "medium",
   "chats.members.read": "high",

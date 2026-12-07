@@ -22,6 +22,7 @@ public class PermissionsTest {
                 Permissions.UI_STRINGS,
                 Permissions.MESSAGES_REACT,
                 Permissions.MESSAGES_AUTOMATION,
+                Permissions.MESSAGES_DELETED,
                 Permissions.CHATS_MEMBERS_READ,
                 Permissions.CHATS_CREATE,
                 Permissions.CHATS_JOIN,
@@ -57,6 +58,7 @@ public class PermissionsTest {
         assertEquals(Permissions.Risk.LOW, Permissions.risk(Permissions.MEDIA_TTS));
         assertEquals(Permissions.Risk.CRITICAL, Permissions.risk(Permissions.CHATS_ADMIN));
         assertEquals(Permissions.Risk.CRITICAL, Permissions.risk(Permissions.MESSAGES_AUTOMATION));
+        assertEquals(Permissions.Risk.HIGH, Permissions.risk(Permissions.MESSAGES_DELETED));
         assertEquals(Permissions.Risk.CRITICAL, Permissions.risk(Permissions.INTERNAL_ACCESS));
         assertFalse(Permissions.isDefaultGranted(Permissions.CHATS_ADMIN));
         assertFalse(Permissions.isDefaultGranted(Permissions.MESSAGES_AUTOMATION));

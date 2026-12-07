@@ -256,6 +256,9 @@ import org.telegram.ui.Stories.StoryViewer;
 import org.telegram.ui.Stories.recorder.CaptionContainerView;
 import org.telegram.ui.Stories.recorder.DominantColors;
 
+import dev.nextgram.plugin.host.GhostRuntime;
+import dev.nextgram.plugin.v1.host.GhostConfig;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17631,7 +17634,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         }
 
-        if (alphaInternal != 1.0f) {
+        final float ghostAlpha = ghostAlpha();
+        final float drawAlpha = alphaInternal * ghostAlpha;
+        if (drawAlpha != 1.0f) {
             int top = 0;
             int left = 0;
             int bottom = getMeasuredHeight();
@@ -17658,7 +17663,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 bottom = (int) (parentHeight - getY());
             }
             rect.set(left, top, right, bottom);
-            canvas.saveLayerAlpha(rect, (int) (255 * alphaInternal), Canvas.ALL_SAVE_FLAG);
+            canvas.saveLayerAlpha(rect, (int) (255 * drawAlpha), Canvas.ALL_SAVE_FLAG);
         }
         boolean clipContent = false;
         if (transitionParams.animateBackgroundBoundsInner && currentBackgroundDrawable != null && (!isRoundVideo || isCompactLayout()) && (currentMessageObject == null || !currentMessageObject.sendPreview)) {
@@ -17800,6 +17805,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (delegate == null || delegate.canDrawOutboundsContent() || transitionParams.messageEntering || getAlpha() != 1f) {
             drawOutboundsContent(canvas);
         }
+        drawGhostBadge(canvas);
         updateSelectionTextPosition();
 
         if (restoreToSponosoredAlpha != -1) {
@@ -18169,7 +18175,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         if ((drawBackground || transitionParams.animateDrawBackground) && currentBackgroundDrawable != null && (currentPosition == null || isDrawSelectionBackground() && (currentMessageObject.isMusic() || currentMessageObject.isDocument())) && !(enterTransitionInProgress && !currentMessageObject.isVoice())) {
-            float alphaInternal = this.alphaInternal;
+            float alphaInternal = this.alphaInternal * ghostAlpha();
             if (fromParent) {
                 alphaInternal *= getAlpha();
             }
@@ -24048,6 +24054,55 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public void setImageCoords(RectF rect) {
         setImageCoords(rect.left, rect.top, rect.width(), rect.height());
+    }
+
+    private float ghostAlpha() {
+        if (currentMessageObject == null || !currentMessageObject.ghost) {
+            return 1f;
+        }
+        GhostConfig config = GhostRuntime.style();
+        int percent = config != null
+                ? config.opacityPercent()
+                : currentMessageObject.ghostOpacityPercent;
+        return Math.max(5, Math.min(100, percent)) / 100f;
+    }
+
+    private void drawGhostBadge(Canvas canvas) {
+        if (currentMessageObject == null || !currentMessageObject.ghost
+                || currentBackgroundDrawable == null) {
+            return;
+        }
+        GhostConfig config = GhostRuntime.style();
+        int icon = config != null ? config.icon().ordinal() : currentMessageObject.ghostIcon;
+        int resource;
+        switch (icon) {
+            case 1:
+                resource = R.drawable.msg_views;
+                break;
+            case 2:
+                resource = R.drawable.msg_delete;
+                break;
+            default:
+                resource = R.drawable.msg_close;
+                break;
+        }
+        Drawable drawable;
+        try {
+            drawable = getContext().getResources().getDrawable(resource, getContext().getTheme());
+        } catch (RuntimeException error) {
+            return;
+        }
+        int size = dp(18);
+        Rect bounds = currentBackgroundDrawable.getBounds();
+        int x = currentMessageObject.isOutOwner()
+                ? bounds.right - size + dp(3)
+                : bounds.left - dp(3);
+        int y = bounds.top - dp(3);
+        drawable.setBounds(x, y, x + size, y + size);
+        drawable.setAlpha(230);
+        drawable.setColorFilter(new PorterDuffColorFilter(
+                getThemedColor(Theme.key_chat_messagePanelSend), PorterDuff.Mode.SRC_IN));
+        drawable.draw(canvas);
     }
 
     public void setImageCoords(float x, float y, float w, float h) {

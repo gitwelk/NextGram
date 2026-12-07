@@ -52,6 +52,7 @@ import dev.nextgram.plugin.v1.capabilities.ForwardRequest;
 import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
+import dev.nextgram.plugin.v1.host.DeletedMessagesHost;
 import dev.nextgram.plugin.v1.host.FontHost;
 import dev.nextgram.plugin.v1.host.PrivacyHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
@@ -94,6 +95,7 @@ final class PluginContextImpl implements PluginContext {
     private final PluginContactsImpl contacts;
     private final PluginWebSocketImpl webSockets;
     private final Integrations integrations;
+    private final DeletedMessagesHostImpl deletedMessages;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     PluginContextImpl(
@@ -150,6 +152,8 @@ final class PluginContextImpl implements PluginContext {
                 location,
                 contacts,
                 webSockets);
+        this.deletedMessages = new DeletedMessagesHostImpl(
+                appContext, descriptor.id(), permissions, runtime.auditLog());
         ResourceValidator resourceValidator = runtime.resourceValidator(descriptor.id());
         runtime.resourceStateMachine().registerValidator(descriptor.id(), resourceValidator);
         this.resources = new PluginResourcesImpl(
@@ -342,6 +346,10 @@ final class PluginContextImpl implements PluginContext {
             permissions.require(Permissions.UI_RESOURCES);
             return type.cast(font);
         }
+        if (type == DeletedMessagesHost.class) {
+            permissions.require(Permissions.MESSAGES_DELETED);
+            return type.cast(deletedMessages);
+        }
         if (type == dev.nextgram.plugin.internal.InternalHost.class) {
             if (descriptor.kind() == null || !descriptor.kind().isTrustedCode()) {
                 throw new SecurityException("E_PERMISSION: internal access requires a Java or hybrid package");
@@ -366,6 +374,7 @@ final class PluginContextImpl implements PluginContext {
         resources.close();
         wallpaper.close();
         font.close();
+        deletedMessages.close();
         internalHost.close();
         files.close();
         location.close();
@@ -387,6 +396,7 @@ final class PluginContextImpl implements PluginContext {
             wallpaper.reset();
             font.reset();
         }
+        deletedMessages.onPermissionRevoked(permission);
         ((PluginIntegrationsImpl) integrations).onPermissionRevoked(permission);
         PluginGuard.call(descriptor.id(), "onPermissionRevoked", () -> plugin.onPermissionRevoked(permission));
     }

@@ -11139,6 +11139,8 @@
     <string name="NextGramPluginPermissionMessagesReactDesc">Adds and removes reactions on messages.</string>
     <string name="NextGramPluginPermissionMessagesAutomation">Message automation</string>
     <string name="NextGramPluginPermissionMessagesAutomationDesc">Sends, edits or deletes messages without a foreground user action.</string>
+    <string name="NextGramPluginPermissionMessagesDeleted">Deleted messages</string>
+    <string name="NextGramPluginPermissionMessagesDeletedDesc">Keeps deleted messages and their media in a local vault and shows them in chats.</string>
     <string name="NextGramPluginPermissionChatsMembersRead">Chat members</string>
     <string name="NextGramPluginPermissionChatsMembersReadDesc">Reads the member list of groups and channels.</string>
     <string name="NextGramPluginPermissionChatsCreate">Create chats</string>

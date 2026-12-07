@@ -267,6 +267,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | `messages.background` | critical | Known but inert; it does not grant automation |
 | `messages.react` | medium | Send reactions |
 | `messages.automation` | critical | Register automation rules |
+| `messages.deleted` | high | Keep deleted messages and media in a local vault and show them in chats |
 | `chats.read` | medium | Read dialog and chat metadata |
 | `chats.members.read` | high | Read chat member lists |
 | `chats.create` | high | Create groups and channels |
@@ -306,6 +307,7 @@ These names are not grantable. A package that requests them is rejected. System
 plugins may use internal APIs for these areas.
 
 `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`,
+`messages.deleted`,
 `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`,
 `media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`,
 `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` also
@@ -444,7 +446,44 @@ deleting a chat or transferring ownership are not exposed. Account privacy is on
 reachable through `privacy.control`, which covers presence, typing and upload
 visibility, read receipts, story views and an outgoing send delay.
 
-### 8.4 Contacts, media and notifications
+### 8.4 Deleted message vault
+
+`messages.deleted` unlocks `require(DeletedMessagesHost.class)`. The host keeps deleted
+messages in a plugin-scoped SQLite vault with media files in the plugin data directory,
+shows retained messages in the chat with the configured style and prunes the vault.
+
+```java
+DeletedMessagesHost vault = context.require(DeletedMessagesHost.class);
+
+vault.configure(GhostConfig.builder()
+        .enabled(true)
+        .opacityPercent(45)
+        .icon(GhostIcon.CROSS)
+        .retentionDays(30)
+        .maxBytes(256L * 1024L * 1024L)
+        .build());
+
+GhostStats stats = vault.stats();
+List<GhostMessage> saved = vault.list(account, 0, 0, 50);
+vault.delete(account, dialogId, messageId);
+vault.clear();
+```
+
+- Capture happens when a message is deleted while the vault is enabled. The host stores
+  the text, caption, sender, date, dialog, kind and the media file when Telegram already
+  has a local copy. Media that was never downloaded cannot be recovered.
+- Retained messages are re-inserted into the chat as semi-transparent ghost bubbles with
+  the configured marker icon. They are not editable and never reach Telegram.
+- `GhostConfig` clamps opacity to 5–100, retention to 0–3650 days and size to
+  0–2 GiB. Zero retention means no time limit; zero size means no byte limit.
+- `list` and `search` return at most 100 entries per call. `delete` and `clear` are
+  asynchronous and run on the plugin executor.
+- Secret chats, scheduled messages and quick replies are excluded. The vault is stored
+  under `plugins/data/<plugin-id>/` and is removed with plugin data on uninstall.
+- Revoking `messages.deleted` unregisters the vault immediately and hides retained
+  messages until the permission is granted again.
+
+### 8.5 Contacts, media and notifications
 
 ```java
 public interface Contacts {

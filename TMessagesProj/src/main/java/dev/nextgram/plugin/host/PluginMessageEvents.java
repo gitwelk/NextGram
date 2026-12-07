@@ -57,6 +57,10 @@ public final class PluginMessageEvents {
             if (!gate.allowDeleted(account, resolvedDialogId, messageId)) {
                 continue;
             }
+            if (message != null) {
+                GhostRuntime.capture(account, resolvedDialogId,
+                        java.util.Collections.singletonList(messageId));
+            }
             MessageSnapshot snapshot = message != null
                     ? PluginMessageSnapshots.snapshot(account, message)
                     : PluginMessageSnapshots.minimal(account, resolvedDialogId, messageId);

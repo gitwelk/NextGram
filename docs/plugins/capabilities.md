@@ -20,6 +20,7 @@ available in Java and, through the bridge, in TypeScript.
 | `Chats.createGroup/createChannel` | `chats.create` |
 | `ChatAdmin.*` | `chats.admin` |
 | `Automation.*` | `messages.automation` plus each action's permission |
+| `DeletedMessagesHost.*` | `messages.deleted` |
 | `Events.*` | matching read permission |
 | `Interceptors.outgoing` | `messages.send` |
 | `Interceptors.notification` | `notifications.manage` |

@@ -137,7 +137,7 @@ Kind-specific fields:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1: `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`, `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`, `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` |
+| `minHost` | string | Semver range, for example `">=13.4.0"`. Required for `script`/`ts`/`hybrid` and for any capability added after API 1: `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`, `messages.deleted`, `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`, `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` |
 | `maxHost` | string | Semver range, for example `"<14.0.0"` |
 | `homepage` | string | HTTPS URL |
 | `source` | string | HTTPS URL to source code |

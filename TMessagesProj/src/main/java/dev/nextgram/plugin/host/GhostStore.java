@@ -1,0 +1,587 @@
+package dev.nextgram.plugin.host;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+
+import dev.nextgram.plugin.v1.host.GhostConfig;
+import dev.nextgram.plugin.v1.host.GhostIcon;
+import dev.nextgram.plugin.v1.host.GhostMessage;
+import dev.nextgram.plugin.v1.host.GhostStats;
+import dev.nextgram.plugin.v1.snapshots.MessageKind;
+
+public final class GhostStore {
+
+    private static final String TAG = "ngp/ghost";
+    private static final String DATABASE = "ghosts.db";
+    private static final String MEDIA_DIRECTORY = "ghosts";
+    private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_OPACITY = "opacity";
+    private static final String KEY_ICON = "icon";
+    private static final String KEY_RETENTION = "retention_days";
+    private static final String KEY_MAX_BYTES = "max_bytes";
+    private static final int MAX_STORED_MESSAGES = 20000;
+    private static final int PAGE_LIMIT = 100;
+
+    private final String pluginId;
+    private final File databaseFile;
+    private final File mediaDirectory;
+    private final SharedPreferences prefs;
+    private final ExecutorService executor;
+    private SQLiteDatabase database;
+    private volatile GhostConfig config;
+
+    public GhostStore(Context context, String pluginId) {
+        this.pluginId = pluginId;
+        File root = new File(new File(context.getNoBackupFilesDir(), "plugins/data"), pluginId);
+        this.databaseFile = new File(root, DATABASE);
+        this.mediaDirectory = new File(root, MEDIA_DIRECTORY);
+        this.prefs = context.getSharedPreferences(
+                "nextgram_plugin_" + pluginId.replace('.', '_') + "_ghosts",
+                Context.MODE_PRIVATE);
+        this.config = readConfig();
+        this.executor = Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "nextgram-ghosts-" + pluginId);
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    public String pluginId() {
+        return pluginId;
+    }
+
+    public GhostConfig config() {
+        return config;
+    }
+
+    public boolean enabled() {
+        return config.enabled();
+    }
+
+    public void setConfig(GhostConfig value) {
+        GhostConfig safe = value != null ? value : GhostConfig.builder().build();
+        config = safe;
+        prefs.edit()
+                .putBoolean(KEY_ENABLED, safe.enabled())
+                .putInt(KEY_OPACITY, safe.opacityPercent())
+                .putString(KEY_ICON, safe.icon().name())
+                .putInt(KEY_RETENTION, safe.retentionDays())
+                .putLong(KEY_MAX_BYTES, safe.maxBytes())
+                .apply();
+        if (safe.enabled()) {
+            run(this::prune);
+        }
+    }
+
+    public void capture(
+            int account,
+            long dialogId,
+            int messageId,
+            long date,
+            long senderId,
+            String senderName,
+            boolean outgoing,
+            MessageKind kind,
+            String text,
+            String caption,
+            File source,
+            String mediaName,
+            String mediaMime,
+            long mediaSize
+    ) {
+        if (!enabled() || account < 0 || dialogId == 0 || messageId == 0) {
+            return;
+        }
+        run(() -> {
+            String storedPath = null;
+            long storedSize = 0;
+            if (source != null && source.isFile() && source.length() > 0) {
+                File target = mediaTarget(account, dialogId, messageId, mediaName);
+                if (copy(source, target, copyLimit())) {
+                    storedPath = target.getAbsolutePath();
+                    storedSize = target.length();
+                }
+            }
+            GhostMessage message = new GhostMessage(
+                    account,
+                    dialogId,
+                    messageId,
+                    date,
+                    senderId,
+                    senderName,
+                    outgoing,
+                    kind,
+                    text,
+                    caption,
+                    storedPath,
+                    mediaName,
+                    mediaMime,
+                    storedSize,
+                    System.currentTimeMillis());
+            insert(message);
+            prune();
+        });
+    }
+
+    public GhostStats stats() {
+        synchronized (this) {
+            SQLiteDatabase db = database();
+            int count = 0;
+            long bytes = 0;
+            long oldest = 0;
+            long newest = 0;
+            Cursor cursor = null;
+            try {
+                cursor = db.rawQuery(
+                        "SELECT COUNT(*), COALESCE(SUM(media_size), 0), "
+                                + "COALESCE(MIN(deleted_at), 0), COALESCE(MAX(deleted_at), 0) FROM ghosts",
+                        null);
+                if (cursor.moveToFirst()) {
+                    count = cursor.getInt(0);
+                    bytes = cursor.getLong(1);
+                    oldest = cursor.getLong(2);
+                    newest = cursor.getLong(3);
+                }
+            } catch (RuntimeException error) {
+                Log.w(TAG, "ghost stats failed", error);
+            } finally {
+                close(cursor);
+            }
+            return new GhostStats(count, bytes, oldest, newest);
+        }
+    }
+
+    public List<GhostMessage> list(int account, long dialogId, int offset, int limit) {
+        int safeOffset = Math.max(0, offset);
+        int safeLimit = Math.max(1, Math.min(PAGE_LIMIT, limit));
+        synchronized (this) {
+            if (dialogId != 0) {
+                return query(
+                        "SELECT * FROM ghosts WHERE account = ? AND dialog_id = ? "
+                                + "ORDER BY date DESC, message_id DESC LIMIT ? OFFSET ?",
+                        new String[]{String.valueOf(account), String.valueOf(dialogId),
+                                String.valueOf(safeLimit), String.valueOf(safeOffset)});
+            }
+            return query(
+                    "SELECT * FROM ghosts WHERE account = ? "
+                            + "ORDER BY date DESC, message_id DESC LIMIT ? OFFSET ?",
+                    new String[]{String.valueOf(account), String.valueOf(safeLimit),
+                            String.valueOf(safeOffset)});
+        }
+    }
+
+    public List<GhostMessage> search(int account, String term, int offset, int limit) {
+        if (term == null || term.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        int safeOffset = Math.max(0, offset);
+        int safeLimit = Math.max(1, Math.min(PAGE_LIMIT, limit));
+        String pattern = "%" + term.trim().replace("\\", "\\\\")
+                .replace("%", "\\%").replace("_", "\\_") + "%";
+        synchronized (this) {
+            return query(
+                    "SELECT * FROM ghosts WHERE account = ? AND (text LIKE ? ESCAPE '\\' "
+                            + "OR caption LIKE ? ESCAPE '\\' OR sender_name LIKE ? ESCAPE '\\') "
+                            + "ORDER BY date DESC, message_id DESC LIMIT ? OFFSET ?",
+                    new String[]{String.valueOf(account), pattern, pattern, pattern,
+                            String.valueOf(safeLimit), String.valueOf(safeOffset)});
+        }
+    }
+
+    public List<GhostMessage> range(int account, long dialogId, long minDate, long maxDate) {
+        synchronized (this) {
+            return query(
+                    "SELECT * FROM ghosts WHERE account = ? AND dialog_id = ? "
+                            + "AND date >= ? AND date <= ? ORDER BY date ASC, message_id ASC LIMIT ?",
+                    new String[]{String.valueOf(account), String.valueOf(dialogId),
+                            String.valueOf(minDate), String.valueOf(maxDate),
+                            String.valueOf(PAGE_LIMIT)});
+        }
+    }
+
+    public GhostMessage find(int account, long dialogId, int messageId) {
+        synchronized (this) {
+            List<GhostMessage> messages = query(
+                    "SELECT * FROM ghosts WHERE account = ? AND dialog_id = ? AND message_id = ? LIMIT 1",
+                    new String[]{String.valueOf(account), String.valueOf(dialogId),
+                            String.valueOf(messageId)});
+            return messages.isEmpty() ? null : messages.get(0);
+        }
+    }
+
+    public boolean contains(int account, long dialogId, int messageId) {
+        return find(account, dialogId, messageId) != null;
+    }
+
+    public CompletableFuture<Void> delete(int account, long dialogId, int messageId) {
+        return run(() -> {
+            GhostMessage message = find(account, dialogId, messageId);
+            synchronized (this) {
+                SQLiteDatabase db = database();
+                db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?",
+                        new String[]{String.valueOf(account), String.valueOf(dialogId),
+                                String.valueOf(messageId)});
+            }
+            deleteMedia(message);
+        });
+    }
+
+    public CompletableFuture<Void> clear() {
+        return run(() -> {
+            synchronized (this) {
+                SQLiteDatabase db = database();
+                db.delete("ghosts", null, null);
+            }
+            deleteDirectory(mediaDirectory);
+        });
+    }
+
+    public void prune() {
+        GhostConfig current = config;
+        if (!current.enabled()) {
+            return;
+        }
+        synchronized (this) {
+            SQLiteDatabase db = database();
+            if (current.retentionDays() > 0) {
+                long cutoff = System.currentTimeMillis()
+                        - current.retentionDays() * 86_400_000L;
+                deleteMedia(db, "deleted_at < ?", new String[]{String.valueOf(cutoff)});
+                db.delete("ghosts", "deleted_at < ?", new String[]{String.valueOf(cutoff)});
+            }
+            if (current.maxBytes() > 0) {
+                long bytes = sumBytes(db);
+                while (bytes > current.maxBytes()) {
+                    List<GhostMessage> oldest = query(
+                            "SELECT * FROM ghosts ORDER BY deleted_at ASC LIMIT 1", new String[]{});
+                    if (oldest.isEmpty()) {
+                        break;
+                    }
+                    GhostMessage message = oldest.get(0);
+                    long removed = Math.max(0, message.mediaSize());
+                    db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?",
+                            new String[]{String.valueOf(message.account()),
+                                    String.valueOf(message.dialogId()),
+                                    String.valueOf(message.messageId())});
+                    deleteMediaFile(message);
+                    bytes -= removed;
+                }
+            }
+            int count = count(db);
+            while (count > MAX_STORED_MESSAGES) {
+                List<GhostMessage> oldest = query(
+                        "SELECT * FROM ghosts ORDER BY deleted_at ASC LIMIT 1", new String[]{});
+                if (oldest.isEmpty()) {
+                    break;
+                }
+                GhostMessage message = oldest.get(0);
+                db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?",
+                        new String[]{String.valueOf(message.account()),
+                                String.valueOf(message.dialogId()),
+                                String.valueOf(message.messageId())});
+                deleteMediaFile(message);
+                count--;
+            }
+        }
+    }
+
+    public void close() {
+        synchronized (this) {
+            if (database != null) {
+                database.close();
+                database = null;
+            }
+        }
+        executor.shutdownNow();
+    }
+
+    private void insert(GhostMessage message) {
+        synchronized (this) {
+            SQLiteDatabase db = database();
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("account", message.account());
+            values.put("dialog_id", message.dialogId());
+            values.put("message_id", message.messageId());
+            values.put("date", message.date());
+            values.put("sender_id", message.senderId());
+            values.put("sender_name", message.senderName());
+            values.put("outgoing", message.outgoing() ? 1 : 0);
+            values.put("kind", message.kind().name());
+            values.put("text", message.text());
+            values.put("caption", message.caption());
+            values.put("media_path", message.mediaPath());
+            values.put("media_name", message.mediaName());
+            values.put("media_mime", message.mediaMime());
+            values.put("media_size", message.mediaSize());
+            values.put("deleted_at", message.deletedAt());
+            long result = db.insertWithOnConflict(
+                    "ghosts", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+            if (result < 0) {
+                Log.w(TAG, "ghost insert failed for " + message.messageId());
+            }
+        }
+    }
+
+    private List<GhostMessage> query(String sql, String[] args) {
+        List<GhostMessage> result = new ArrayList<>();
+        Cursor cursor = null;
+        try {
+            cursor = database().rawQuery(sql, args);
+            while (cursor.moveToNext()) {
+                result.add(read(cursor));
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "ghost query failed", error);
+        } finally {
+            close(cursor);
+        }
+        return result;
+    }
+
+    private static GhostMessage read(Cursor cursor) {
+        return new GhostMessage(
+                cursor.getInt(cursor.getColumnIndexOrThrow("account")),
+                cursor.getLong(cursor.getColumnIndexOrThrow("dialog_id")),
+                cursor.getInt(cursor.getColumnIndexOrThrow("message_id")),
+                cursor.getLong(cursor.getColumnIndexOrThrow("date")),
+                cursor.getLong(cursor.getColumnIndexOrThrow("sender_id")),
+                cursor.getString(cursor.getColumnIndexOrThrow("sender_name")),
+                cursor.getInt(cursor.getColumnIndexOrThrow("outgoing")) != 0,
+                parseKind(cursor.getString(cursor.getColumnIndexOrThrow("kind"))),
+                cursor.getString(cursor.getColumnIndexOrThrow("text")),
+                cursor.getString(cursor.getColumnIndexOrThrow("caption")),
+                cursor.getString(cursor.getColumnIndexOrThrow("media_path")),
+                cursor.getString(cursor.getColumnIndexOrThrow("media_name")),
+                cursor.getString(cursor.getColumnIndexOrThrow("media_mime")),
+                cursor.getLong(cursor.getColumnIndexOrThrow("media_size")),
+                cursor.getLong(cursor.getColumnIndexOrThrow("deleted_at")));
+    }
+
+    private static MessageKind parseKind(String value) {
+        try {
+            return value != null ? MessageKind.valueOf(value) : MessageKind.OTHER;
+        } catch (IllegalArgumentException ignored) {
+            return MessageKind.OTHER;
+        }
+    }
+
+    private long sumBytes(SQLiteDatabase db) {
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery("SELECT COALESCE(SUM(media_size), 0) FROM ghosts", null);
+            return cursor.moveToFirst() ? cursor.getLong(0) : 0;
+        } catch (RuntimeException error) {
+            return 0;
+        } finally {
+            close(cursor);
+        }
+    }
+
+    private int count(SQLiteDatabase db) {
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery("SELECT COUNT(*) FROM ghosts", null);
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        } catch (RuntimeException error) {
+            return 0;
+        } finally {
+            close(cursor);
+        }
+    }
+
+    private void deleteMedia(SQLiteDatabase db, String where, String[] args) {
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery("SELECT media_path FROM ghosts WHERE " + where, args);
+            while (cursor.moveToNext()) {
+                String path = cursor.getString(0);
+                if (path != null) {
+                    deleteFile(new File(path));
+                }
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "ghost media cleanup failed", error);
+        } finally {
+            close(cursor);
+        }
+    }
+
+    private void deleteMedia(GhostMessage message) {
+        if (message != null) {
+            deleteMediaFile(message);
+        }
+    }
+
+    private static void deleteMediaFile(GhostMessage message) {
+        if (message != null && message.mediaPath() != null) {
+            deleteFile(new File(message.mediaPath()));
+        }
+    }
+
+    private static void deleteFile(File file) {
+        if (file != null && file.exists()) {
+            file.delete();
+        }
+    }
+
+    private static void deleteDirectory(File directory) {
+        if (directory == null || !directory.exists()) {
+            return;
+        }
+        File[] files = directory.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (file.isDirectory()) {
+                    deleteDirectory(file);
+                } else {
+                    file.delete();
+                }
+            }
+        }
+        directory.delete();
+    }
+
+    private File mediaTarget(int account, long dialogId, int messageId, String mediaName) {
+        if (!mediaDirectory.exists()) {
+            mediaDirectory.mkdirs();
+        }
+        String extension = extension(mediaName);
+        return new File(mediaDirectory, account + "_" + Math.abs(dialogId) + "_" + messageId + extension);
+    }
+
+    private static String extension(String name) {
+        if (name == null) {
+            return "";
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) {
+            return "";
+        }
+        String value = name.substring(dot).toLowerCase(Locale.US);
+        return value.length() <= 8 ? value : "";
+    }
+
+    private long copyLimit() {
+        long configured = config.maxBytes();
+        if (configured > 0) {
+            return Math.min(configured, 512L * 1024L * 1024L);
+        }
+        return 512L * 1024L * 1024L;
+    }
+
+    private static boolean copy(File source, File target, long maxBytes) {
+        if (source.length() > maxBytes) {
+            return false;
+        }
+        try (InputStream input = new FileInputStream(source);
+             OutputStream output = new FileOutputStream(target)) {
+            byte[] buffer = new byte[64 * 1024];
+            long total = 0;
+            int read;
+            while ((read = input.read(buffer)) > 0) {
+                total += read;
+                if (total > maxBytes) {
+                    output.close();
+                    target.delete();
+                    return false;
+                }
+                output.write(buffer, 0, read);
+            }
+            output.flush();
+            return target.length() > 0;
+        } catch (IOException error) {
+            target.delete();
+            Log.w(TAG, "ghost media copy failed", error);
+            return false;
+        }
+    }
+
+    private SQLiteDatabase database() {
+        if (database == null) {
+            File parent = databaseFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            database = SQLiteDatabase.openOrCreateDatabase(databaseFile, null);
+            database.execSQL("CREATE TABLE IF NOT EXISTS ghosts ("
+                    + "account INTEGER NOT NULL,"
+                    + "dialog_id INTEGER NOT NULL,"
+                    + "message_id INTEGER NOT NULL,"
+                    + "date INTEGER NOT NULL,"
+                    + "sender_id INTEGER NOT NULL,"
+                    + "sender_name TEXT,"
+                    + "outgoing INTEGER NOT NULL,"
+                    + "kind TEXT NOT NULL,"
+                    + "text TEXT,"
+                    + "caption TEXT,"
+                    + "media_path TEXT,"
+                    + "media_name TEXT,"
+                    + "media_mime TEXT,"
+                    + "media_size INTEGER NOT NULL,"
+                    + "deleted_at INTEGER NOT NULL,"
+                    + "PRIMARY KEY (account, dialog_id, message_id))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS ghosts_dialog "
+                    + "ON ghosts (account, dialog_id, date)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS ghosts_deleted "
+                    + "ON ghosts (deleted_at)");
+        }
+        return database;
+    }
+
+    private CompletableFuture<Void> run(Runnable task) {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        try {
+            executor.execute(() -> {
+                try {
+                    task.run();
+                    future.complete(null);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "ghost task failed", error);
+                    future.completeExceptionally(error);
+                }
+            });
+        } catch (RejectedExecutionException error) {
+            future.completeExceptionally(error);
+        }
+        return future;
+    }
+
+    private GhostConfig readConfig() {
+        GhostIcon icon = GhostIcon.CROSS;
+        try {
+            icon = GhostIcon.valueOf(prefs.getString(KEY_ICON, GhostIcon.CROSS.name()));
+        } catch (IllegalArgumentException ignored) {
+        }
+        return GhostConfig.builder()
+                .enabled(prefs.getBoolean(KEY_ENABLED, false))
+                .opacityPercent(prefs.getInt(KEY_OPACITY, 45))
+                .icon(icon)
+                .retentionDays(prefs.getInt(KEY_RETENTION, 30))
+                .maxBytes(prefs.getLong(KEY_MAX_BYTES, 256L * 1024L * 1024L))
+                .build();
+    }
+
+    private static void close(Cursor cursor) {
+        if (cursor != null) {
+            cursor.close();
+        }
+    }
+}

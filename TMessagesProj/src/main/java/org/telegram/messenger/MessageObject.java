@@ -230,6 +230,9 @@ public class MessageObject {
     public String monthKey;
     public boolean deleted;
     public boolean deletedByThanos;
+    public boolean ghost;
+    public int ghostOpacityPercent = 100;
+    public int ghostIcon;
     public float audioProgress;
     public float forceSeekTo = -1;
     public int audioProgressMs;

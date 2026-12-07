@@ -440,6 +440,7 @@
         "messages.background",
         "messages.react",
         "messages.automation",
+        "messages.deleted",
         "chats.read",
         "chats.members.read",
         "chats.create",

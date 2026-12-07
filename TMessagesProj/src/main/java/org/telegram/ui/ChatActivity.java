@@ -11,7 +11,11 @@ package org.telegram.ui;
 import dev.nextgram.plugin.ui.PluginMessageMenuView;
 import dev.nextgram.plugin.resources.HostResourceResolver;
 import dev.nextgram.plugin.ui.PluginScreenSeams;
+import dev.nextgram.plugin.host.GhostRuntime;
 import dev.nextgram.plugin.host.PluginActionLinks;
+import dev.nextgram.plugin.v1.host.GhostConfig;
+import dev.nextgram.plugin.v1.host.GhostMessage;
+import dev.nextgram.plugin.v1.snapshots.MessageKind;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuAction;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuSpec;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
@@ -23139,6 +23143,7 @@ public class ChatActivity extends BaseFragment implements
                 startReplyTo = 0;
             }
         }
+        AndroidUtilities.runOnUIThread(this::injectGhostMessages);
         if (chatAdapter != null && universalNotify) {
             chatAdapter.notifyDataSetChanged(true);
             if (clearOnLoadAndScrollMessageId >= 0) {
@@ -23155,6 +23160,94 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             }
+        }
+    }
+
+    private void injectGhostMessages() {
+        if (chatMode != MODE_DEFAULT || currentEncryptedChat != null
+                || chatAdapter == null || !GhostRuntime.enabled()) {
+            return;
+        }
+        GhostConfig config = GhostRuntime.style();
+        if (config == null) {
+            return;
+        }
+        long from = minDate[0];
+        long to = maxDate[0];
+        if (from == 0 || to == 0) {
+            return;
+        }
+        List<GhostMessage> ghosts = GhostRuntime.range(currentAccount, dialog_id, from, to);
+        if (ghosts.isEmpty()) {
+            return;
+        }
+        ArrayList<MessageObject> added = new ArrayList<>();
+        for (GhostMessage ghost : ghosts) {
+            if (messagesDict[0].indexOfKey(ghost.messageId()) >= 0) {
+                continue;
+            }
+            MessageObject object = buildGhostMessage(ghost, config);
+            if (object != null) {
+                added.add(object);
+            }
+        }
+        if (!added.isEmpty()) {
+            processNewMessages(added, false);
+        }
+    }
+
+    private MessageObject buildGhostMessage(GhostMessage ghost, GhostConfig config) {
+        TLRPC.TL_message owner = new TLRPC.TL_message();
+        owner.id = ghost.messageId();
+        owner.date = (int) ghost.date();
+        owner.out = ghost.outgoing();
+        owner.peer_id = getMessagesController().getPeer(ghost.dialogId());
+        if (ghost.senderId() > 0) {
+            TLRPC.TL_peerUser from = new TLRPC.TL_peerUser();
+            from.user_id = ghost.senderId();
+            owner.from_id = from;
+        }
+        owner.message = ghostText(ghost);
+        try {
+            MessageObject object = new MessageObject(currentAccount, owner, false, false);
+            object.ghost = true;
+            object.ghostOpacityPercent = config.opacityPercent();
+            object.ghostIcon = config.icon().ordinal();
+            object.stableId = lastStableId++;
+            return object;
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
+    private static String ghostText(GhostMessage ghost) {
+        if (ghost.text() != null && !ghost.text().isEmpty()) {
+            return ghost.text();
+        }
+        if (ghost.caption() != null && !ghost.caption().isEmpty()) {
+            return ghost.caption();
+        }
+        switch (ghost.kind()) {
+            case PHOTO:
+                return "Photo";
+            case VIDEO:
+                return "Video";
+            case GIF:
+                return "GIF";
+            case STICKER:
+                return "Sticker";
+            case VOICE:
+                return "Voice message";
+            case FILE:
+                return "File";
+            case LOCATION:
+                return "Location";
+            case CONTACT:
+                return "Contact";
+            case POLL:
+                return "Poll";
+            default:
+                return "Deleted message";
         }
     }
 
@@ -23675,6 +23768,7 @@ public class ChatActivity extends BaseFragment implements
                 scheduleNowDialog = null;
             }
             processDeletedMessages(markAsDeletedMessages, channelId, sent, !movedToScheduled);
+            AndroidUtilities.runOnUIThread(this::injectGhostMessages, 500);
             if (movedToScheduled && chatMode != ChatActivity.MODE_SCHEDULED) {
                 getMessagesController().forceNoReload(dialog_id, ChatActivity.MODE_SCHEDULED);
                 openScheduledMessages(scheduledMessageId, true);
@@ -42517,6 +42611,10 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didLongPress(ChatMessageCell cell, float x, float y) {
+            MessageObject message = cell.getMessageObject();
+            if (message != null && message.ghost) {
+                return;
+            }
             createMenu(cell, false, false, x, y, false);
             startMultiselect(chatListView.getChildAdapterPosition(cell));
         }

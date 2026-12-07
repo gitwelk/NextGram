@@ -32,6 +32,7 @@ public final class Permissions {
     public static final String MESSAGES_BACKGROUND = "messages.background";
     public static final String MESSAGES_REACT = "messages.react";
     public static final String MESSAGES_AUTOMATION = "messages.automation";
+    public static final String MESSAGES_DELETED = "messages.deleted";
     public static final String CHATS_READ = "chats.read";
     public static final String CHATS_MEMBERS_READ = "chats.members.read";
     public static final String CHATS_CREATE = "chats.create";
@@ -91,6 +92,7 @@ public final class Permissions {
         risks.put(MESSAGES_BACKGROUND, Risk.CRITICAL);
         risks.put(MESSAGES_REACT, Risk.MEDIUM);
         risks.put(MESSAGES_AUTOMATION, Risk.CRITICAL);
+        risks.put(MESSAGES_DELETED, Risk.HIGH);
         risks.put(CHATS_READ, Risk.MEDIUM);
         risks.put(CHATS_MEMBERS_READ, Risk.HIGH);
         risks.put(CHATS_CREATE, Risk.HIGH);
@@ -133,6 +135,7 @@ public final class Permissions {
         requiresMinHost.add(UI_OVERLAY);
         requiresMinHost.add(MESSAGES_REACT);
         requiresMinHost.add(MESSAGES_AUTOMATION);
+        requiresMinHost.add(MESSAGES_DELETED);
         requiresMinHost.add(CHATS_MEMBERS_READ);
         requiresMinHost.add(CHATS_CREATE);
         requiresMinHost.add(CHATS_JOIN);
