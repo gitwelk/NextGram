@@ -18,7 +18,6 @@ import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.ProfileActivity;
-import org.telegram.ui.ProfileActivity2;
 import org.telegram.ui.SettingsActivity;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -660,7 +659,7 @@ public final class PluginScreenSeams {
         if (fragment instanceof SettingsActivity) {
             return ScreenKey.SETTINGS;
         }
-        if (fragment instanceof ProfileActivity || fragment instanceof ProfileActivity2) {
+        if (fragment instanceof ProfileActivity) {
             return ScreenKey.PROFILE;
         }
         return null;

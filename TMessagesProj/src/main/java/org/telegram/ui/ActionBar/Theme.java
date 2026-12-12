@@ -5553,7 +5553,6 @@ public class Theme {
             FileLog.e(e);
         }
         notifyThemeApplied(themeInfo, save);
-        BlurSettingsBottomSheet.onThemeApplyed();
         if (previousTheme == null && save && !switchingNightTheme) {
             MessagesController.getInstance(themeInfo.account).saveTheme(themeInfo, themeInfo.getAccent(false), nightTheme, false);
         }
