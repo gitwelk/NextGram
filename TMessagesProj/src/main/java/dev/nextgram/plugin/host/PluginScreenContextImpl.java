@@ -22,7 +22,6 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.ProfileActivity;
-import org.telegram.ui.ProfileActivity2;
 import org.telegram.ui.SettingsActivity;
 
 import java.util.List;
@@ -490,9 +489,6 @@ public final class PluginScreenContextImpl implements ScreenContext, ChatListScr
         }
         if (fragment instanceof ProfileActivity) {
             return ((ProfileActivity) fragment).getDialogId();
-        }
-        if (fragment instanceof ProfileActivity2) {
-            return ((ProfileActivity2) fragment).getDialogId();
         }
         return 0;
     }
