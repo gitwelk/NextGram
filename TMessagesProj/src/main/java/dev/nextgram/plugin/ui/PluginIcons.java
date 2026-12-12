@@ -74,6 +74,14 @@ public final class PluginIcons {
                 return R.drawable.msg_stats;
             case "msg_share":
                 return R.drawable.msg_share;
+            case "msg_forward":
+                return R.drawable.msg_forward;
+            case "msg_gallery":
+                return R.drawable.msg_gallery;
+            case "msg_download":
+                return R.drawable.msg_download;
+            case "msg_copy":
+                return R.drawable.msg_copy;
             case "msg_help":
             case "msg_question":
                 return R.drawable.msg_help;

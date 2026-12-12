@@ -55,6 +55,7 @@ import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.DeletedMessagesHost;
 import dev.nextgram.plugin.v1.host.FontHost;
 import dev.nextgram.plugin.v1.host.PrivacyHost;
+import dev.nextgram.plugin.v1.host.ProtectedContentHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.host.WallpaperHost;
 import dev.nextgram.plugin.v1.ui.ChatToolbarAction;
@@ -96,6 +97,7 @@ final class PluginContextImpl implements PluginContext {
     private final PluginWebSocketImpl webSockets;
     private final Integrations integrations;
     private final DeletedMessagesHostImpl deletedMessages;
+    private final ProtectedContentHostImpl protectedContent;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     PluginContextImpl(
@@ -153,6 +155,8 @@ final class PluginContextImpl implements PluginContext {
                 contacts,
                 webSockets);
         this.deletedMessages = new DeletedMessagesHostImpl(
+                appContext, descriptor.id(), permissions, runtime.auditLog());
+        this.protectedContent = new ProtectedContentHostImpl(
                 appContext, descriptor.id(), permissions, runtime.auditLog());
         ResourceValidator resourceValidator = runtime.resourceValidator(descriptor.id());
         runtime.resourceStateMachine().registerValidator(descriptor.id(), resourceValidator);
@@ -349,6 +353,10 @@ final class PluginContextImpl implements PluginContext {
         if (type == DeletedMessagesHost.class) {
             permissions.require(Permissions.MESSAGES_DELETED);
             return type.cast(deletedMessages);
+        }
+        if (type == ProtectedContentHost.class) {
+            permissions.require(Permissions.PROTECTED_CONTENT);
+            return type.cast(protectedContent);
         }
         if (type == dev.nextgram.plugin.internal.InternalHost.class) {
             if (descriptor.kind() == null || !descriptor.kind().isTrustedCode()) {

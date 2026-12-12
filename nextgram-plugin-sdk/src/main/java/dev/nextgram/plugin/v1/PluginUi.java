@@ -20,5 +20,7 @@ public interface PluginUi {
 
     CompletableFuture<Boolean> showConfirm(DialogSpec spec);
 
+    CompletableFuture<Long> pickChat(int account, CharSequence title);
+
     void copyToClipboard(CharSequence text);
 }

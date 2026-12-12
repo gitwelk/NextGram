@@ -19,8 +19,9 @@ the tree:
   contacts and WebSocket;
 - `require(AppearanceHost.class)`, `require(PrivacyHost.class)`,
   `require(ResourcesHost.class)`, `require(WallpaperHost.class)`,
-  `require(FontHost.class)`, `require(AndroidHost.class)` and, for trusted kinds only,
-  `require(InternalHost.class)`;
+  `require(FontHost.class)`, `require(DeletedMessagesHost.class)`,
+  `require(ProtectedContentHost.class)`, `require(AndroidHost.class)` and, for trusted
+  kinds only, `require(InternalHost.class)`;
 - declarative UI trees, Canvas, screens, slots and the expanded screen catalogue;
 - outgoing message and notification interceptors;
 - the TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`) and QuickJS bridge.
@@ -268,6 +269,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | `messages.react` | medium | Send reactions |
 | `messages.automation` | critical | Register automation rules |
 | `messages.deleted` | high | Keep deleted messages and media in a local vault and show them in chats |
+| `protected.content` | critical | Save media and copy messages from chats that restrict saving and forwarding |
 | `chats.read` | medium | Read dialog and chat metadata |
 | `chats.members.read` | high | Read chat member lists |
 | `chats.create` | high | Create groups and channels |
@@ -307,7 +309,7 @@ These names are not grantable. A package that requests them is rejected. System
 plugins may use internal APIs for these areas.
 
 `ui.resources`, `ui.strings`, `ui.overlay`, `messages.react`, `messages.automation`,
-`messages.deleted`,
+`messages.deleted`, `protected.content`,
 `chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`,
 `media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`,
 `clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write` also
@@ -483,7 +485,46 @@ vault.clear();
 - Revoking `messages.deleted` unregisters the vault immediately and hides retained
   messages until the permission is granted again.
 
-### 8.5 Contacts, media and notifications
+### 8.5 Protected content
+
+`protected.content` unlocks `require(ProtectedContentHost.class)`. It is the explicit
+escape hatch for chats that restrict saving and forwarding. The host still excludes
+secret chats and only touches messages the signed-in account can already view. The
+permission is critical and stays off in every install mode until the user confirms it.
+
+```java
+ProtectedContentHost protectedContent = context.require(ProtectedContentHost.class);
+
+boolean restricted = protectedContent.isProtected(account, dialogId);
+boolean messageRestricted =
+        protectedContent.isProtectedMessage(account, dialogId, messageId);
+
+protectedContent.saveMedia(account, dialogId, messageId)
+        .thenAccept(saved -> logger().info("saved " + saved.uri()));
+
+protectedContent.copyMessages(CopyRequest.builder()
+        .account(account)
+        .fromDialogId(dialogId)
+        .toDialogId(destinationDialogId)
+        .messageIds(new int[]{messageId})
+        .build());
+```
+
+- `saveMedia` downloads the full media when it is not cached, writes it to the gallery
+  or Downloads and resolves with `SavedMedia` (`uri`, `fileName`, `mimeType`, `size`,
+  `kind`). It supports photos, videos, GIFs, stickers, voice notes, audio and documents.
+- `copyMessages` re-sends text and media as new messages without a forward header. It
+  supports text, photos, videos, GIFs, stickers, voice notes, audio, documents,
+  locations and venues. Polls, contacts, paid media, service messages and other
+  non-copyable types fail with `E_INVALID_ARGUMENT`.
+- The destination server can still reject a send. The host does not bypass Telegram
+  account or chat rights; it only omits the client-side saving and forwarding block.
+- `messages.read` and `messages.send` are also required for reading content and
+  re-sending it. Secret chats, scheduled messages and quick replies are excluded.
+- `PluginUi.pickChat(account, title)` opens a host chat picker and resolves with the
+  chosen dialog id, or `0` when the user cancels. It requires `chats.read`.
+
+### 8.6 Contacts, media and notifications
 
 ```java
 public interface Contacts {

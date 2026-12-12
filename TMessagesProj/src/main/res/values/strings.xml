@@ -11140,6 +11140,8 @@
     <string name="NextGramPluginPermissionMessagesAutomationDesc">Sends, edits or deletes messages without a foreground user action.</string>
     <string name="NextGramPluginPermissionMessagesDeleted">Deleted messages</string>
     <string name="NextGramPluginPermissionMessagesDeletedDesc">Keeps deleted messages and their media in a local vault and shows them in chats.</string>
+    <string name="NextGramPluginPermissionProtectedContent">Protected content</string>
+    <string name="NextGramPluginPermissionProtectedContentDesc">Saves media and copies text or media from chats that restrict saving and forwarding. Only messages the account can already view are affected.</string>
     <string name="NextGramPluginPermissionChatsMembersRead">Chat members</string>
     <string name="NextGramPluginPermissionChatsMembersReadDesc">Reads the member list of groups and channels.</string>
     <string name="NextGramPluginPermissionChatsCreate">Create chats</string>

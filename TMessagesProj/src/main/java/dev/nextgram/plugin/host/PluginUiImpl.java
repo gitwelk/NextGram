@@ -6,9 +6,15 @@ import android.content.Context;
 import android.os.Looper;
 import android.widget.Toast;
 
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.LaunchActivity;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -107,6 +113,62 @@ public final class PluginUiImpl implements PluginUi {
         dialog.setOnDismissListener(d -> {
             if (answered.compareAndSet(false, true)) {
                 result.complete(false);
+            }
+        });
+        dialog.show();
+        return result;
+    }
+
+    @Override
+    public CompletableFuture<Long> pickChat(int account, CharSequence title) {
+        ensureMainThread();
+        permissions.require(Permissions.CHATS_READ);
+        CompletableFuture<Long> result = new CompletableFuture<>();
+        LaunchActivity activity = LaunchActivity.instance;
+        if (activity == null || !UserConfig.isValidAccount(account)) {
+            result.complete(0L);
+            return result;
+        }
+        List<TLRPC.Dialog> source = MessagesController.getInstance(account).getDialogs(0);
+        List<Long> ids = new ArrayList<>();
+        List<CharSequence> names = new ArrayList<>();
+        for (TLRPC.Dialog dialog : source) {
+            if (ids.size() >= 50) {
+                break;
+            }
+            long dialogId = dialog.id;
+            if (dialogId == 0
+                    || DialogObject.isEncryptedDialog(dialogId)
+                    || DialogObject.isFolderDialogId(dialogId)) {
+                continue;
+            }
+            if (MessagesController.getInstance(account).getUserOrChat(dialogId) == null) {
+                continue;
+            }
+            ids.add(dialogId);
+            names.add(DialogObject.getName(account, dialogId));
+        }
+        if (ids.isEmpty()) {
+            result.complete(0L);
+            return result;
+        }
+        AtomicBoolean answered = new AtomicBoolean();
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        if (title != null) {
+            builder.setTitle(title);
+        }
+        builder.setItems(names.toArray(new CharSequence[0]), (dialog, which) -> {
+            answered.set(true);
+            result.complete(ids.get(which));
+        });
+        builder.setNegativeButton("Cancel", (dialog, which) -> {
+            answered.set(true);
+            result.complete(0L);
+        });
+        AlertDialog dialog = builder.create();
+        dialog.setOnDismissListener(ignored -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(0L);
             }
         });
         dialog.show();

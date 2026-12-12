@@ -21,6 +21,8 @@ available in Java and, through the bridge, in TypeScript.
 | `ChatAdmin.*` | `chats.admin` |
 | `Automation.*` | `messages.automation` plus each action's permission |
 | `DeletedMessagesHost.*` | `messages.deleted` |
+| `ProtectedContentHost.isProtected/isProtectedMessage/saveMedia/copyMessages` | `protected.content`, plus `messages.read`/`messages.send` for content and copying |
+| `PluginUi.pickChat` | `chats.read` |
 | `Events.*` | matching read permission |
 | `Interceptors.outgoing` | `messages.send` |
 | `Interceptors.notification` | `notifications.manage` |
@@ -220,6 +222,27 @@ runtime that loses the permission loses every live overlay immediately.
 
 The declaration, gesture contract, position rules and examples are in
 [overlay.md](overlay.md).
+
+## 9.1 Protected content
+
+`ProtectedContentHost` is the explicit exception to the client-side saving and
+forwarding block. It requires the critical `protected.content` permission, excludes
+secret chats and scheduled or quick-reply messages, and only serves media the account
+can already view.
+
+- `isProtected` and `isProtectedMessage` report the chat or message restriction without
+  touching content.
+- `saveMedia` completes when the file is written to the gallery or Downloads and
+  returns `SavedMedia` with the URI, name, MIME type, size and kind. A missing cache
+  file is downloaded first with a bounded wait.
+- `copyMessages` re-sends supported content as new messages without a forward header.
+  This is a client-side copy, not a server forward: Telegram rights still apply and the
+  server may reject the send.
+- `PluginUi.pickChat` shows the host chat picker for destinations and requires
+  `chats.read`.
+
+The permission is never granted automatically. The install sheet shows the critical
+risk and requires explicit confirmation; revocation disables the host immediately.
 
 ## 10. Errors
 

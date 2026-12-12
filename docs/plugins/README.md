@@ -35,6 +35,9 @@ The core release feature set is:
   **Turbo** permission mode;
 - privacy controls through `privacy.control`: invisible presence, hidden typing and
   upload actions, suppressed read receipts and story views, and an outgoing send delay;
+- an explicit `protected.content` escape hatch for saving media and copying messages
+  from chats that restrict saving and forwarding, with critical-risk consent and secret
+  chats still excluded;
 - read API v1 for accounts, chats and messages; lifecycle, account, chat, theme and
   message events; outgoing text interceptor;
 - declarative settings with icons and nested screens, a host-rendered message menu

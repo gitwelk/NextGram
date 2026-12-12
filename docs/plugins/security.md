@@ -198,6 +198,7 @@ from the plugin signing keys and is stored in CI secrets, never in a pull reques
 | Account ban from automation | No raw MTProto; rate limits; audit; plugin policy | Malicious code can still use reflection |
 | Spam or bulk messaging | Per-plugin rate limits; policy and revocation | Reflection bypass; user grants |
 | Secret chat leak | API filters secret chats; `CHAT` screen provider never resolves for a secret dialog; no events or actions; blocked permission | Malicious DEX can reflect; see 4.1 |
+| Restriction bypass | `protected.content` is critical, off by default, explicit second confirmation; secret chats, scheduled messages and quick replies stay excluded; audit records every save and copy; revocation disables the host | A granted plugin can save or re-send content the chat owner restricted; the server may still reject the send |
 | Passcode/payment leak | Protected resolver for screen providers; no API access; app-lock and login checks | Malicious DEX can reflect; see 4.1 |
 | Plugin data theft by another plugin | None at the process level | Same UID; documented |
 | Clipboard abuse | Host API permission; focused-window check; 64 KB cap; Android 12+ privacy toast and focus restrictions | Malicious DEX can use Android APIs directly |
@@ -248,9 +249,16 @@ handling and teardown, and the consent copy warns that the layer can cover parts
 interface. A DEX plugin can bypass the API, so the permission is a contract for honest
 code and a revocation signal for the user, not a sandbox.
 
+`protected.content` is a deliberate, documented exception to the client-side saving and
+forwarding restriction. It is limited to media the account can already view, excludes
+secret chats, scheduled messages and quick replies, and records every save and copy in
+the audit log. The host still lets the Telegram server reject a send, and the permission
+never turns on automatically. A chat owner's restriction is a social contract, not a
+cryptographic one; a granted plugin can copy content the same way a screenshot can.
+
 Permissions with `CRITICAL` risk (`messages.automation`, `messages.background`,
-`chats.admin`, `internal.access`) and the high-risk UI surfaces `ui.screens` and
-`ui.overlay` are never granted by default. They require a second explicit confirmation on
+`protected.content`, `chats.admin`, `internal.access`) and the high-risk UI surfaces
+`ui.screens` and `ui.overlay` are never granted by default. They require a second explicit confirmation on
 the install screen: the permission switch alone is not enough, the user must also tick a
 separate acknowledgement, and the install or update button stays disabled until it is
 ticked. Clicking the enabled button shows one more confirmation dialog that names the

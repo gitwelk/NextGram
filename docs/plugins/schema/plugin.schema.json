@@ -441,6 +441,7 @@
         "messages.react",
         "messages.automation",
         "messages.deleted",
+        "protected.content",
         "chats.read",
         "chats.members.read",
         "chats.create",

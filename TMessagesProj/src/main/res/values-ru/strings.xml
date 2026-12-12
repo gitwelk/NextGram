@@ -531,6 +531,8 @@
     <string name="NextGramPluginPermissionUiStringsDesc">Меняет разрешённые строки интерфейса; защищённые подписи изменить нельзя.</string>
     <string name="NextGramPluginPermissionMessagesReact">Реакции на сообщения</string>
     <string name="NextGramPluginPermissionMessagesReactDesc">Добавляет и убирает реакции на сообщения.</string>
+    <string name="NextGramPluginPermissionProtectedContent">Защищённый контент</string>
+    <string name="NextGramPluginPermissionProtectedContentDesc">Сохраняет медиа и копирует текст или медиа из чатов с запретом сохранения и пересылки. Действует только на сообщения, которые аккаунт уже может просматривать.</string>
     <string name="NextGramPluginPermissionMessagesAutomation">Автоматизация сообщений</string>
     <string name="NextGramPluginPermissionMessagesAutomationDesc">Отправляет, изменяет или удаляет сообщения без действия пользователя.</string>
     <string name="NextGramPluginPermissionChatsMembersRead">Участники чатов</string>

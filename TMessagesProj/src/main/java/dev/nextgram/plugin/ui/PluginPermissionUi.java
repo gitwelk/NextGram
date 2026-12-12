@@ -26,6 +26,7 @@ public final class PluginPermissionUi {
             case Permissions.MESSAGES_REACT: return R.string.NextGramPluginPermissionMessagesReact;
             case Permissions.MESSAGES_AUTOMATION: return R.string.NextGramPluginPermissionMessagesAutomation;
             case Permissions.MESSAGES_DELETED: return R.string.NextGramPluginPermissionMessagesDeleted;
+            case Permissions.PROTECTED_CONTENT: return R.string.NextGramPluginPermissionProtectedContent;
             case Permissions.CHATS_MEMBERS_READ: return R.string.NextGramPluginPermissionChatsMembersRead;
             case Permissions.CHATS_CREATE: return R.string.NextGramPluginPermissionChatsCreate;
             case Permissions.CHATS_JOIN: return R.string.NextGramPluginPermissionChatsJoin;
@@ -78,6 +79,7 @@ public final class PluginPermissionUi {
             case Permissions.MESSAGES_REACT: return R.string.NextGramPluginPermissionMessagesReactDesc;
             case Permissions.MESSAGES_AUTOMATION: return R.string.NextGramPluginPermissionMessagesAutomationDesc;
             case Permissions.MESSAGES_DELETED: return R.string.NextGramPluginPermissionMessagesDeletedDesc;
+            case Permissions.PROTECTED_CONTENT: return R.string.NextGramPluginPermissionProtectedContentDesc;
             case Permissions.CHATS_MEMBERS_READ: return R.string.NextGramPluginPermissionChatsMembersReadDesc;
             case Permissions.CHATS_CREATE: return R.string.NextGramPluginPermissionChatsCreateDesc;
             case Permissions.CHATS_JOIN: return R.string.NextGramPluginPermissionChatsJoinDesc;
