@@ -24,14 +24,16 @@ NextGram starts from the client you already know and pushes it further:
 
 ## Status
 
-NextGram is still young. The current build is Telegram for Android 13.4.4 with NextGram branding and its own package name. The customization work and the rest of the roadmap are in progress. This README will grow with the app.
+NextGram is built on Telegram for Android **13.4.6** with its own package name (`app.nextgram.dev`) and a working plugin platform:
 
-The plugin platform is implemented and release-hardened: signed `.ngp` packages for Java, TypeScript and hybrid plugins; the QuickJS runtime, TypeScript SDK and CLI; atomic install and update; permissions; declarative settings with icons and nested screens; message and chat toolbar actions plus a host-rendered message menu; and the plugin manager and install consent UI. Plugin Manager, Community and Message Info are built-in plugins, so the settings entries come from the plugin runtime rather than hardcoded rows. The signed GitHub plugin repository, install flow, update checks, bulk download,
-permission modes and revocations are implemented; the catalog is published at
-`gitwelk/nextgram-plugins`. Code plugins apply color themes without a preview: semantic
-tokens, raw upstream keys, custom colors, avatar shapes, profile phone masking with
-replace, blur, hide and spoiler modes, and privacy controls for presence, typing, read
-receipts and send delay. Screen replacement and slots are supported on the stock screens, and resources cover fonts, sounds, wallpapers, icons and allowlisted strings. Automation rules exist but run only when invoked explicitly; automatic triggers, custom repositories, the test SDK module, the Gradle plugin and the broad instrumentation suite are not shipped. Debug and R8 release builds pass. Details: [docs/plugins/README.md](docs/plugins/README.md).
+- **Packages & runtimes.** Signed `.ngp` packages for Java, TypeScript (QuickJS) and hybrid plugins, with atomic install and update, permissions, and version revocations.
+- **SDK & tooling.** TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`), Java SDK, and a Node test harness (`@nextgram/plugin/testing`).
+- **Catalog.** In-app Plugin Manager and the signed GitHub repository [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) with update checks, bulk download, permission modes, and revocations (file and chat installs remain supported).
+- **Customization & UI.** Themes via plugins (`ui.appearance`: semantic tokens, raw upstream keys, custom colors), avatar shapes, custom fonts, wallpapers, icons, sounds and allowlisted strings, screen replacement and slots on stock screens, and main navigation customization (including Material style).
+- **Privacy & control.** Profile phone masking (replace, blur, hide, spoiler), presence, typing, read receipts and send delay controls, plus explicit `protected.content` opt-in with critical-risk consent.
+- **Built-in plugins.** Plugin Manager, Community and Message Info run through the same plugin runtime rather than hardcoded settings rows.
+
+Debug and R8 release builds pass. Automatic triggers for automation rules, custom repositories, the Gradle plugin and a broad instrumentation suite are not shipped yet. Details: [docs/plugins/README.md](docs/plugins/README.md).
 
 Browse [available plugins](https://github.com/gitwelk/NextGram-Plugins) in the app under **NextGram Settings → Plugins → Repository**.
 
@@ -39,9 +41,18 @@ Browse [available plugins](https://github.com/gitwelk/NextGram-Plugins) in the a
 
 | Area | Today | Next |
 | --- | --- | --- |
-| Interface | NextGram name, icon and package; upstream 13.4.4 UI | Deeper theme control, layout options, custom accents |
-| Privacy | No analytics, trackers or ads added | Privacy hardening and stricter defaults |
-| Speed | Upstream performance, unchanged | Startup and memory tuning, leaner builds |
+| Base | Telegram for Android 13.4.6, own package and signing key | Ongoing upstream sync |
+| Plugins | Signed `.ngp` (Java, TypeScript/QuickJS, hybrid), permissions, Plugin Manager | Custom repositories, automatic rule triggers |
+| SDK | `@nextgram/plugin`, `@nextgram/cli`, Java SDK, declarative UI | Expanded tests, Gradle plugin, more docs |
+| Interface | Theme plugins, fonts, wallpapers, icons, avatar shapes, slots and screen replacement | Deeper customization and more slots |
+| Privacy | No added trackers, analytics or ads; phone masking, ghost mode, send delay | Privacy hardening and stricter defaults |
+| Speed | Upstream performance without extra layers | Startup and memory tuning |
+
+## Plugins & SDK
+
+- Browse plugins: [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) (also accessible directly from **NextGram Settings → Plugins**).
+- Build your own: [platform documentation](docs/plugins/README.md) and [TypeScript SDK / CLI](nextgram-plugin-ts/README.md).
+- Licensing: plugins that use only the public API may be distributed under any license, including a proprietary one ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)).
 
 ## Community
 
@@ -115,13 +126,16 @@ NextGram начинается с клиента, который вы уже зн
 
 ## Статус
 
-NextGram ещё молод. Текущая сборка — это Telegram для Android 13.4.4 с брендингом NextGram и собственным именем пакета. Работа над кастомизацией и остальным роадмапом в процессе. Этот README будет расти вместе с приложением.
+NextGram построен на базе Telegram для Android **13.4.6** с собственным пакетом (`app.nextgram.dev`) и работающей платформой плагинов:
 
-Платформа плагинов реализована: подписанные пакеты `.ngp` для Java-, TypeScript- и hybrid-плагинов; рантайм QuickJS, TypeScript SDK и CLI; атомарная установка и обновление; права; декларативные настройки с иконками и вложенными экранами; действия в меню сообщений и чатов, а также интерфейс управления плагинами. Plugin Manager, Community и Message Info — встроенные плагины, поэтому пункты настроек берутся из рантайма плагинов, а не из жёстко заданных строк. Подписанный GitHub-каталог, установка, проверка обновлений, массовая загрузка, режимы
-прав и отзывы версий реализованы. Плагины кода применяют цветовые темы без
-предпросмотра: семантические токены, raw-ключи, свои цвета, формы аватаров, маскировку
-телефона в профиле с режимами замены, блюра, скрытия и спойлера, а также управление
-приватностью — статусом, набором текста, прочтениями и задержкой отправки. Поддерживаются замена экранов и слоты, а также ресурсы: шрифты, звуки, обои, иконки и разрешённые строки. Правила автоматизации существуют, но запускаются только вручную; автоматические триггеры, пользовательские репозитории, тестовый SDK-модуль, Gradle-плагин и широкий instrumentation-набор пока не выпущены. Debug- и R8 release-сборки проходят. Подробности: [docs/plugins/README.md](docs/plugins/README.md).
+- **Пакеты и рантаймы.** Подписанные `.ngp`-пакеты для Java, TypeScript (QuickJS) и hybrid-плагинов, атомарная установка и обновление, права и отзывы версий.
+- **SDK и инструменты.** TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`), Java SDK и тестовый harness (`@nextgram/plugin/testing`).
+- **Каталог.** Встроенный Plugin Manager и подписанный GitHub-каталог [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) с проверкой обновлений, массовой загрузкой, режимами прав и отзывами (установка из файла и чата тоже работает).
+- **Кастомизация и UI.** Темы через плагины (`ui.appearance`: семантические токены, raw-ключи, свои цвета), формы аватаров, кастомные шрифты, обои, иконки, звуки и разрешённые строки, замена экранов и слоты на стандартных экранах, кастомизация нижней навигации (включая Material-стиль).
+- **Приватность и контроль.** Маскировка номера в профиле (замена, блюр, скрытие, спойлер), управление онлайном, набором текста, прочтениями и задержкой отправки, а также отдельное разрешение `protected.content` с явным согласием.
+- **Встроенные плагины.** Plugin Manager, Community и Message Info работают через тот же рантайм плагинов, а не как жёстко заданные пункты настроек.
+
+Debug- и R8 release-сборки проходят. Автоматические триггеры правил автоматизации, пользовательские репозитории, Gradle-плагин и широкий instrumentation-набор пока не выпущены. Подробности: [docs/plugins/README.md](docs/plugins/README.md).
 
 Чтобы посмотреть [доступные плагины](https://github.com/gitwelk/NextGram-Plugins), откройте **Настройки NextGram → Плагины → Репозиторий**.
 
@@ -129,9 +143,18 @@ NextGram ещё молод. Текущая сборка — это Telegram дл
 
 | Область | Сейчас | Дальше |
 | --- | --- | --- |
-| Интерфейс | Имя, иконка и пакет NextGram; интерфейс апстрима 13.4.4 | Более глубокая настройка тем, варианты раскладки, свои акценты |
-| Приватность | Не добавлены аналитика, трекеры и реклама | Усиление приватности и более строгие настройки по умолчанию |
-| Скорость | Производительность апстрима без изменений | Оптимизация запуска и памяти, более лёгкие сборки |
+| База | Telegram для Android 13.4.6, свой пакет и ключ подписи | Регулярные обновления апстрима |
+| Плагины | Подписанные `.ngp` (Java, TypeScript/QuickJS, hybrid), права, Plugin Manager | Пользовательские репозитории, автотриггеры автоматизации |
+| SDK | `@nextgram/plugin`, `@nextgram/cli`, Java SDK, декларативный UI | Расширение автотестов, Gradle-плагин и документация |
+| Интерфейс | Темы-плагины, шрифты, обои, иконки, формы аватаров, слоты и замена экранов | Более гибкие пресеты и больше слотов |
+| Приватность | Не добавлены аналитика, трекеры и реклама; маскировка номера, ghost-режим, задержка отправки | Усиление приватности и более строгие настройки по умолчанию |
+| Скорость | Производительность апстрима без лишних слоёв | Оптимизация запуска и памяти |
+
+## Плагины и SDK
+
+- Готовые плагины: каталог [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) (устанавливаются прямо из **Настроек NextGram → Плагины**).
+- Написать свой плагин: [документация платформы](docs/plugins/README.md) и [TypeScript SDK / CLI](nextgram-plugin-ts/README.md).
+- Лицензирование: плагин, использующий только публичный API, можно распространять под любой лицензией, включая проприетарную ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)).
 
 ## Сообщество
 
