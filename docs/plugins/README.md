@@ -6,7 +6,7 @@ SDK, the permission model, the security stance, distribution and the remaining
 roadmap.
 
 Status: **implemented; JVM- and build-verified; device-tested on focused surfaces**. The
-current Android client is Telegram for Android 13.4.4 with NextGram branding
+current Android client is Telegram for Android 13.4.6 with NextGram branding
 (`app.nextgram.dev`, Java 17, `minSdk 23`). The v1 path is implemented end to end:
 signed `.ngp` verification, atomic install/update/uninstall, DEX loading, declarative
 settings, message and chat toolbar actions, the plugin manager and install consent UI,

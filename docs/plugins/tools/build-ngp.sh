@@ -24,6 +24,7 @@ BUILD_TOOLS="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sor
 D8="$BUILD_TOOLS/d8"
 SDK_CLASSES="$ROOT/nextgram-plugin-sdk/build/classes/java/main"
 ANDROID_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+INTERNAL_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-internal/build/classes/java/main"
 
 WORK="$SOURCE_DIR/build/ngp"
 rm -rf "$WORK"
@@ -53,7 +54,7 @@ PY
 )"
 
 case "$KIND" in
-    code)
+    code|java|hybrid)
         if [ ! -x "$D8" ]; then
             echo "d8 was not found under $SDK_DIR/build-tools" >&2
             exit 1
@@ -78,8 +79,12 @@ case "$KIND" in
             exit 1
         fi
 
+        JAVAC_CP="$SDK_CLASSES:$ANDROID_SDK_CLASSES:$ANDROID_JAR"
+        if [ -d "$INTERNAL_SDK_CLASSES" ]; then
+            JAVAC_CP="$JAVAC_CP:$INTERNAL_SDK_CLASSES"
+        fi
         javac --release 17 \
-            -cp "$SDK_CLASSES:$ANDROID_SDK_CLASSES:$ANDROID_JAR" \
+            -cp "$JAVAC_CP" \
             -d "$WORK/classes" "${JAVA_FILES[@]}"
         jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
 
@@ -87,6 +92,10 @@ case "$KIND" in
         jar --create --file "$WORK/sdk-android.jar" -C "$ANDROID_SDK_CLASSES" .
         D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar"
             --lib "$WORK/sdk.jar" --lib "$WORK/sdk-android.jar" --lib "$ANDROID_JAR")
+        if [ -d "$INTERNAL_SDK_CLASSES" ]; then
+            jar --create --file "$WORK/sdk-internal.jar" -C "$INTERNAL_SDK_CLASSES" .
+            D8_ARGS+=(--lib "$WORK/sdk-internal.jar")
+        fi
         "$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
         mkdir -p "$WORK/package/android/dex"
         cp "$WORK/dex/classes.dex" "$WORK/package/android/dex/classes.dex"
@@ -150,5 +159,5 @@ fi
 cp "$WORK/unsigned.ngp" "$OUTPUT"
 jarsigner -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
     -sigfile NGP -digestalg SHA-256 -sigalg SHA256withRSA "$OUTPUT" "$ALIAS" >/dev/null
-jarsigner -verify -strict -keystore "$KEYSTORE" -storepass "$STORE_PASS" "$OUTPUT" >/dev/null 2>&1 || true
+jarsigner -verify -keystore "$KEYSTORE" -storepass "$STORE_PASS" "$OUTPUT" >/dev/null
 echo "built signed package: $OUTPUT"

@@ -102,8 +102,8 @@ API, privacy rules and examples.
 ## CLI
 
 ```sh
-nextgram-plugin build [root]
-nextgram-plugin pack  [root] --key key.pem --cert cert.pem
+nextgram-plugin build [root] [--out script/main.js]
+nextgram-plugin pack  [root] --out package.ngp --key key.pem --cert cert.pem
 nextgram-plugin verify package.ngp
 nextgram-plugin dev   [root] --push
 ```
@@ -148,11 +148,12 @@ positive `versionCode`, `kind`, `api: 1`, `platforms`, `description`, `author.na
 
 `minHost` is mandatory for TypeScript and hybrid packages and for any capability
 added by the v1 SDK release: `ui.resources`, `ui.strings`, `ui.overlay`,
-`messages.react`, `messages.automation`, `chats.members.read`, `chats.create`,
-`chats.join`, `chats.admin`, `internal.access`, `media.playback`, `media.record`,
-`media.camera`, `media.tts`, `clipboard.read`, `clipboard.write`, `location`,
-`files.read` and `files.write`. Supported range forms are exact, caret, tilde,
-comparators and whitespace-separated ranges. `*` and `||` are rejected.
+`messages.react`, `messages.automation`, `messages.deleted`, `protected.content`,
+`chats.members.read`, `chats.create`, `chats.join`, `chats.admin`, `internal.access`,
+`media.playback`, `media.record`, `media.camera`, `media.tts`, `privacy.control`,
+`clipboard.read`, `clipboard.write`, `location`, `files.read` and `files.write`.
+Supported range forms are exact, caret, tilde, comparators and whitespace-separated
+ranges. `*` and `||` are rejected.
 
 `nativeMethods` entries match `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`. `resources` accepts
 `font`, `sound`, `wallpaper`, `icon`, `strings`, `haptics`, `motion` and `chrome`.

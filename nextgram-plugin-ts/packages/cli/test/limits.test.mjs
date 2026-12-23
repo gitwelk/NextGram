@@ -57,9 +57,26 @@ test("accepts a tree at the documented limits", () => {
   assert.equal(result.canvasOps, MAX_CANVAS_OPS);
 });
 
-test("P8 permissions are known and require a new host", async () => {
+test("new permissions are known and require minHost", async () => {
   const { KNOWN_PERMISSIONS, NEW_PERMISSIONS } = await import("../dist/limits.js");
   for (const permission of [
+    "ui.resources",
+    "ui.strings",
+    "ui.overlay",
+    "messages.react",
+    "messages.automation",
+    "messages.deleted",
+    "protected.content",
+    "chats.members.read",
+    "chats.create",
+    "chats.join",
+    "chats.admin",
+    "internal.access",
+    "media.playback",
+    "media.record",
+    "media.camera",
+    "media.tts",
+    "privacy.control",
     "files.read",
     "files.write",
     "clipboard.read",
