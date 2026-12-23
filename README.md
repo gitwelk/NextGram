@@ -33,6 +33,8 @@ tokens, raw upstream keys, custom colors, avatar shapes, profile phone masking w
 replace, blur, hide and spoiler modes, and privacy controls for presence, typing, read
 receipts and send delay. Screen replacement and slots are supported on the stock screens, and resources cover fonts, sounds, wallpapers, icons and allowlisted strings. Automation rules exist but run only when invoked explicitly; automatic triggers, custom repositories, the test SDK module, the Gradle plugin and the broad instrumentation suite are not shipped. Debug and R8 release builds pass. Details: [docs/plugins/README.md](docs/plugins/README.md).
 
+Browse [available plugins](https://github.com/gitwelk/NextGram-Plugins) in the app under **NextGram Settings → Plugins → Repository**.
+
 ## Features
 
 | Area | Today | Next |
@@ -120,6 +122,8 @@ NextGram ещё молод. Текущая сборка — это Telegram дл
 предпросмотра: семантические токены, raw-ключи, свои цвета, формы аватаров, маскировку
 телефона в профиле с режимами замены, блюра, скрытия и спойлера, а также управление
 приватностью — статусом, набором текста, прочтениями и задержкой отправки. Поддерживаются замена экранов и слоты, а также ресурсы: шрифты, звуки, обои, иконки и разрешённые строки. Правила автоматизации существуют, но запускаются только вручную; автоматические триггеры, пользовательские репозитории, тестовый SDK-модуль, Gradle-плагин и широкий instrumentation-набор пока не выпущены. Debug- и R8 release-сборки проходят. Подробности: [docs/plugins/README.md](docs/plugins/README.md).
+
+Чтобы посмотреть [доступные плагины](https://github.com/gitwelk/NextGram-Plugins), откройте **Настройки NextGram → Плагины → Репозиторий**.
 
 ## Возможности
 
