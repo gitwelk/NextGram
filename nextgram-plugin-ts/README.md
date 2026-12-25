@@ -8,8 +8,8 @@ package format.
 
 | Package | Purpose |
 | --- | --- |
-| `@nextgram/plugin` | Typed bridge, declarative UI nodes, value objects, limits and validators |
-| `@nextgram/cli` | `nextgram-plugin` build, pack, sign, verify and dev commands |
+| `@nextgram/plugin` | Typed bridge, host parity APIs, catalogs (`./catalog`), `createSettingsStore`, declarative UI nodes, value objects, limits and validators |
+| `@nextgram/cli` | `nextgram-plugin` init, doctor, inspect, keygen, build, pack, sign, verify and dev commands |
 
 Node.js 22 or newer is required. The workspace uses pnpm.
 
@@ -19,6 +19,8 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm contract
+pnpm schema
+pnpm catalog
 ```
 
 ## Quick start
@@ -68,8 +70,9 @@ Failures surface as `BridgeError` with `code`, `message` and `data`.
 
 Every node type in the v1 contract is available as a helper: `column`, `row`, `stack`,
 `scroll`, `list`, `grid`, `text`, `richText`, `image`, `icon`, `button`,
-`iconButton`, `settingsPage`, `textField`, `toggle`, `slider`, `select`, `checkbox`,
-`spacer`, `divider`, `card`, `avatar`, `badge`, `progress` and `canvas`.
+`iconButton`, `settingsPage`, `settingsSection`, `textField`, `numberField`, `toggle`,
+`slider`, `select`, `checkbox`, `spacer`, `divider`, `card`, `avatar`, `badge`,
+`progress` and `canvas`.
 
 Canvas display lists use `save`, `restore`, `translate`, `rotate`, `scale`, `alpha`,
 `rect`, `circle`, `line`, `path`, `textOp`, `imageOp` and `clip`.
@@ -88,13 +91,19 @@ keys are resolved at tree-build time rather than baked into the bundle.
 ## Developer tools
 
 `@nextgram/plugin/testing` provides a Node-only fake host for screens, commands, events
-and storage. `@nextgram/plugin/trace` reads the developer-mode bridge trace. The SDK
-contract and schema checks are reproducible offline:
+and storage. `@nextgram/plugin/catalog` exports typed constants for permissions, events,
+icons, semantic theme tokens, common raw theme keys, screens/slots and error codes.
+`@nextgram/plugin/trace` reads the developer-mode bridge trace. The SDK contract,
+schema and catalog checks are reproducible offline:
 
 ```sh
 pnpm contract:check
 pnpm schema:check
+pnpm catalog:check
 ```
+
+A self-contained reference for humans and AI agents is generated at
+`packages/plugin/llms.txt` and `docs/plugins/llms.txt`.
 
 See [docs/plugins/developer-tools.md](../docs/plugins/developer-tools.md) for the full
 API, privacy rules and examples.
@@ -102,11 +111,24 @@ API, privacy rules and examples.
 ## CLI
 
 ```sh
-nextgram-plugin build [root] [--out script/main.js]
-nextgram-plugin pack  [root] --out package.ngp --key key.pem --cert cert.pem
-nextgram-plugin verify package.ngp
-nextgram-plugin dev   [root] --push
+nextgram-plugin init    [dir] --id com.example.hello --template settings
+nextgram-plugin doctor  [root] [--json]
+nextgram-plugin inspect [topic] [namespace] [--json]
+nextgram-plugin keygen  [--out keys] [--type ec|rsa]
+nextgram-plugin build   [root] [--out script/main.js]
+nextgram-plugin pack    [root] --out package.ngp --key key.pem --cert cert.pem
+nextgram-plugin verify  package.ngp
+nextgram-plugin dev     [root] --push
 ```
+
+`init` scaffolds standalone `ts`, `java` and `hybrid` projects (`basic`, `settings`,
+`commands`, `appearance`, `screen`, `overlay`, `hybrid`). `doctor` validates
+`plugin.json`, assets, `i18n/*.json` and statically checks `src/` API usage against
+declared permissions. `inspect` queries the bundled `sdk-catalog.json`,
+`sdk-contract.json` and `llms.txt` (`permissions`, `events`, `icons`, `theme-tokens`,
+`theme-keys`, `screens`, `slots`, `ui-nodes`, `resources`, `errors`, `limits`,
+`api [namespace]`, `llms`). `keygen` generates an EC P-256 or RSA-2048 key and
+self-signed X.509 certificate with its SHA-256 fingerprint.
 
 `build`:
 

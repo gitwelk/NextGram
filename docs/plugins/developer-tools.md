@@ -82,10 +82,27 @@ pnpm schema         # rewrite packages/plugin/src/generated/sdk-schema.ts
 pnpm schema:check   # fail when the generated file is stale or manually edited
 ```
 
-`pnpm test` runs both checks, so a type change without a regenerated contract or a
-contract change without a regenerated schema fails CI. The generated file is not
-hand-maintained. Do not edit it; edit the plugin types, run `pnpm contract`, then run
-`pnpm schema`.
+`pnpm test` runs the contract, schema and catalog drift checks, so a type or metadata
+change without regenerating fails CI. The generated files are not hand-maintained. Do
+not edit them; edit the plugin types or `catalog.ts`, then run `pnpm contract`,
+`pnpm schema` and `pnpm catalog`.
+
+The generated `contracts/sdk-catalog.json` and `llms.txt` (`packages/plugin/llms.txt` and
+`docs/plugins/llms.txt`) are also bundled into `@nextgram/cli` so `nextgram-plugin`
+works standalone without the app source tree:
+
+```bash
+nextgram-plugin init my-plugin --id com.example.hello --template settings
+nextgram-plugin doctor my-plugin
+nextgram-plugin inspect permissions --json
+nextgram-plugin inspect llms
+nextgram-plugin keygen --out keys
+```
+
+For standalone Java/hybrid builds outside `NextGram-android`, run
+`tools/export-sdk.sh` to assemble `build/nextgram-sdk/` (JARs, `build-ngp.sh`,
+`sdk-catalog.json`, `sdk-contract.json`, `plugin.schema.json`, `LLMS.md`) and pass
+`NGP_SDK_DIR=/path/to/nextgram-sdk/libs` to `build-ngp.sh`.
 
 The check runs offline. It uses only the local `typescript` dependency and the committed
 contract. The schema output is sorted by module, export and member name, so the same

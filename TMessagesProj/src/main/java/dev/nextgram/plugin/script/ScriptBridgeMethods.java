@@ -12,8 +12,7 @@ final class ScriptBridgeMethods {
             "screens.addSlot",
             "screens.remove",
             "screens.removeSlot",
-            "ui.invalidate",
-            "ui.page",
+            "screens.openCustom",
             "interceptors.outgoing",
             "interceptors.notification",
             "http.request",
@@ -32,12 +31,25 @@ final class ScriptBridgeMethods {
             "contributions.",
             "events.",
             "automation.",
+            "accounts.",
+            "users.",
             "messages.",
             "chats.",
             "chatAdmin.",
+            "ui.",
             "media.",
             "notifications.",
-            "appearance."
+            "files.",
+            "clipboard.",
+            "location.",
+            "contacts.",
+            "webSockets.",
+            "appearance.",
+            "privacy.",
+            "deletedMessages.",
+            "protectedContent.",
+            "fonts.",
+            "wallpapers."
     };
 
     private ScriptBridgeMethods() {

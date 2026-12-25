@@ -27,7 +27,7 @@ NextGram starts from the client you already know and pushes it further:
 NextGram is built on Telegram for Android **13.4.6** with its own package name (`app.nextgram.dev`) and a working plugin platform:
 
 - **Packages & runtimes.** Signed `.ngp` packages for Java, TypeScript (QuickJS) and hybrid plugins, with atomic install and update, permissions, and version revocations.
-- **SDK & tooling.** TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`), Java SDK, and a Node test harness (`@nextgram/plugin/testing`).
+- **SDK & tooling.** TypeScript SDK (`@nextgram/plugin` with `@nextgram/plugin/catalog`), CLI (`@nextgram/cli`: `init`, `doctor`, `inspect`, `keygen`, `build`, `pack`, `verify`, `dev`), Java SDK with standalone export (`tools/export-sdk.sh`), JVM test fakes (`nextgram-plugin-sdk-test`), Node test harness (`@nextgram/plugin/testing`) and [llms.txt](docs/plugins/llms.txt).
 - **Catalog.** In-app Plugin Manager and the signed GitHub repository [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) with update checks, bulk download, permission modes, and revocations (file and chat installs remain supported).
 - **Customization & UI.** Themes via plugins (`ui.appearance`: semantic tokens, raw upstream keys, custom colors), avatar shapes, custom fonts, wallpapers, icons, sounds and allowlisted strings, screen replacement and slots on stock screens, and main navigation customization (including Material style).
 - **Privacy & control.** Profile phone masking (replace, blur, hide, spoiler), presence, typing, read receipts and send delay controls, plus explicit `protected.content` opt-in with critical-risk consent.
@@ -51,7 +51,7 @@ Browse [available plugins](https://github.com/gitwelk/NextGram-Plugins) in the a
 ## Plugins & SDK
 
 - Browse plugins: [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) (also accessible directly from **NextGram Settings → Plugins**).
-- Build your own: [platform documentation](docs/plugins/README.md) and [TypeScript SDK / CLI](nextgram-plugin-ts/README.md).
+- Build your own: [platform documentation](docs/plugins/README.md), [self-contained SDK reference](docs/plugins/llms.txt) and [TypeScript SDK / CLI](nextgram-plugin-ts/README.md).
 - Licensing: plugins that use only the public API may be distributed under any license, including a proprietary one ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)).
 
 ## Community
@@ -129,7 +129,7 @@ NextGram начинается с клиента, который вы уже зн
 NextGram построен на базе Telegram для Android **13.4.6** с собственным пакетом (`app.nextgram.dev`) и работающей платформой плагинов:
 
 - **Пакеты и рантаймы.** Подписанные `.ngp`-пакеты для Java, TypeScript (QuickJS) и hybrid-плагинов, атомарная установка и обновление, права и отзывы версий.
-- **SDK и инструменты.** TypeScript SDK (`@nextgram/plugin`), CLI (`@nextgram/cli`), Java SDK и тестовый harness (`@nextgram/plugin/testing`).
+- **SDK и инструменты.** TypeScript SDK (`@nextgram/plugin` и `@nextgram/plugin/catalog`), CLI (`@nextgram/cli`: `init`, `doctor`, `inspect`, `keygen`, `build`, `pack`, `verify`, `dev`), Java SDK с автономным экспортом (`tools/export-sdk.sh`), JVM-фейки для тестов (`nextgram-plugin-sdk-test`), Node тестовый harness (`@nextgram/plugin/testing`) и [llms.txt](docs/plugins/llms.txt).
 - **Каталог.** Встроенный Plugin Manager и подписанный GitHub-каталог [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) с проверкой обновлений, массовой загрузкой, режимами прав и отзывами (установка из файла и чата тоже работает).
 - **Кастомизация и UI.** Темы через плагины (`ui.appearance`: семантические токены, raw-ключи, свои цвета), формы аватаров, кастомные шрифты, обои, иконки, звуки и разрешённые строки, замена экранов и слоты на стандартных экранах, кастомизация нижней навигации (включая Material-стиль).
 - **Приватность и контроль.** Маскировка номера в профиле (замена, блюр, скрытие, спойлер), управление онлайном, набором текста, прочтениями и задержкой отправки, а также отдельное разрешение `protected.content` с явным согласием.
@@ -153,7 +153,7 @@ Debug- и R8 release-сборки проходят. Автоматические
 ## Плагины и SDK
 
 - Готовые плагины: каталог [gitwelk/nextgram-plugins](https://github.com/gitwelk/nextgram-plugins) (устанавливаются прямо из **Настроек NextGram → Плагины**).
-- Написать свой плагин: [документация платформы](docs/plugins/README.md) и [TypeScript SDK / CLI](nextgram-plugin-ts/README.md).
+- Написать свой плагин: [документация платформы](docs/plugins/README.md), [автономная справка SDK](docs/plugins/llms.txt) и [TypeScript SDK / CLI](nextgram-plugin-ts/README.md).
 - Лицензирование: плагин, использующий только публичный API, можно распространять под любой лицензией, включая проприетарную ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)).
 
 ## Сообщество

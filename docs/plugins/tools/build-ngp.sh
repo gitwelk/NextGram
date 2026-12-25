@@ -22,9 +22,21 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 BUILD_TOOLS="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
 D8="$BUILD_TOOLS/d8"
-SDK_CLASSES="$ROOT/nextgram-plugin-sdk/build/classes/java/main"
-ANDROID_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
-INTERNAL_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-internal/build/classes/java/main"
+if [ -n "${NGP_SDK_DIR:-}" ]; then
+    SDK_JAR="$NGP_SDK_DIR/nextgram-plugin-sdk.jar"
+    ANDROID_SDK_JAR="$NGP_SDK_DIR/nextgram-plugin-sdk-android.jar"
+    INTERNAL_SDK_JAR="$NGP_SDK_DIR/nextgram-plugin-sdk-internal.jar"
+    SDK_CLASSES=""
+    ANDROID_SDK_CLASSES=""
+    INTERNAL_SDK_CLASSES=""
+else
+    SDK_JAR=""
+    ANDROID_SDK_JAR=""
+    INTERNAL_SDK_JAR=""
+    SDK_CLASSES="$ROOT/nextgram-plugin-sdk/build/classes/java/main"
+    ANDROID_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
+    INTERNAL_SDK_CLASSES="$ROOT/nextgram-plugin-sdk-internal/build/classes/java/main"
+fi
 
 WORK="$SOURCE_DIR/build/ngp"
 rm -rf "$WORK"
@@ -59,13 +71,28 @@ case "$KIND" in
             echo "d8 was not found under $SDK_DIR/build-tools" >&2
             exit 1
         fi
-        if [ ! -d "$SDK_CLASSES" ]; then
-            echo "plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk:compileJava" >&2
-            exit 1
-        fi
-        if [ ! -d "$ANDROID_SDK_CLASSES" ]; then
-            echo "Android plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk-android:assembleDebug" >&2
-            exit 1
+        if [ -n "${NGP_SDK_DIR:-}" ]; then
+            if [ ! -f "$SDK_JAR" ] || [ ! -f "$ANDROID_SDK_JAR" ]; then
+                echo "standalone SDK jars are missing under $NGP_SDK_DIR" >&2
+                exit 1
+            fi
+        else
+            if [ ! -d "$SDK_CLASSES" ]; then
+                echo "plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk:compileJava" >&2
+                exit 1
+            fi
+            if [ ! -d "$ANDROID_SDK_CLASSES" ]; then
+                echo "Android plugin SDK classes are missing; run ./gradlew :nextgram-plugin-sdk-android:assembleDebug" >&2
+                exit 1
+            fi
+            jar --create --file "$WORK/sdk.jar" -C "$SDK_CLASSES" .
+            jar --create --file "$WORK/sdk-android.jar" -C "$ANDROID_SDK_CLASSES" .
+            SDK_JAR="$WORK/sdk.jar"
+            ANDROID_SDK_JAR="$WORK/sdk-android.jar"
+            if [ -d "$INTERNAL_SDK_CLASSES" ]; then
+                jar --create --file "$WORK/sdk-internal.jar" -C "$INTERNAL_SDK_CLASSES" .
+                INTERNAL_SDK_JAR="$WORK/sdk-internal.jar"
+            fi
         fi
         mapfile -t JAVA_FILES < <(find "$SOURCE_DIR/src" -name '*.java' -type f | sort)
         if [ "${#JAVA_FILES[@]}" -eq 0 ]; then
@@ -79,22 +106,19 @@ case "$KIND" in
             exit 1
         fi
 
-        JAVAC_CP="$SDK_CLASSES:$ANDROID_SDK_CLASSES:$ANDROID_JAR"
-        if [ -d "$INTERNAL_SDK_CLASSES" ]; then
-            JAVAC_CP="$JAVAC_CP:$INTERNAL_SDK_CLASSES"
+        JAVAC_CP="$SDK_JAR:$ANDROID_SDK_JAR:$ANDROID_JAR"
+        if [ -f "$INTERNAL_SDK_JAR" ]; then
+            JAVAC_CP="$JAVAC_CP:$INTERNAL_SDK_JAR"
         fi
         javac --release 17 \
             -cp "$JAVAC_CP" \
             -d "$WORK/classes" "${JAVA_FILES[@]}"
         jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
 
-        jar --create --file "$WORK/sdk.jar" -C "$SDK_CLASSES" .
-        jar --create --file "$WORK/sdk-android.jar" -C "$ANDROID_SDK_CLASSES" .
         D8_ARGS=(--min-api 23 --output "$WORK/dex" --classpath "$WORK/classes.jar"
-            --lib "$WORK/sdk.jar" --lib "$WORK/sdk-android.jar" --lib "$ANDROID_JAR")
-        if [ -d "$INTERNAL_SDK_CLASSES" ]; then
-            jar --create --file "$WORK/sdk-internal.jar" -C "$INTERNAL_SDK_CLASSES" .
-            D8_ARGS+=(--lib "$WORK/sdk-internal.jar")
+            --lib "$SDK_JAR" --lib "$ANDROID_SDK_JAR" --lib "$ANDROID_JAR")
+        if [ -f "$INTERNAL_SDK_JAR" ]; then
+            D8_ARGS+=(--lib "$INTERNAL_SDK_JAR")
         fi
         "$D8" "${D8_ARGS[@]}" "$WORK/classes.jar"
         mkdir -p "$WORK/package/android/dex"

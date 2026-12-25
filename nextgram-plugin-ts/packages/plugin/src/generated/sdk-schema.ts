@@ -3,6 +3,56 @@
 export const SDK_SCHEMA = {
   "api": 1,
   "namespaces": {
+    "accounts": [
+      {
+        "name": "Accounts",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "current",
+            "kind": "method",
+            "signature": "current(): Promise<number>;",
+            "optional": false
+          },
+          {
+            "name": "list",
+            "kind": "method",
+            "signature": "list(): Promise<readonly AccountSnapshot[]>;",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "HostInfo",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "androidSdk",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "apiVersion",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "versionCode",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "versionName",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          }
+        ]
+      }
+    ],
     "actions": [
       {
         "name": "ACTION_LINK_MAX_ACTIONS",
@@ -254,15 +304,45 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "applyTheme",
+            "kind": "method",
+            "signature": "applyTheme(spec: AppearanceSpec): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "avatarShape",
             "kind": "method",
             "signature": "avatarShape(): Promise<AvatarShape>;",
             "optional": false
           },
           {
+            "name": "blurStrength",
+            "kind": "method",
+            "signature": "blurStrength(): Promise<number>;",
+            "optional": false
+          },
+          {
+            "name": "customColor",
+            "kind": "method",
+            "signature": "customColor(key: string, fallback: number): number;",
+            "optional": false
+          },
+          {
+            "name": "hasTheme",
+            "kind": "method",
+            "signature": "hasTheme(): Promise<boolean>;",
+            "optional": false
+          },
+          {
             "name": "mainNavigation",
             "kind": "method",
             "signature": "mainNavigation(): Promise<MainNavigationStyle>;",
+            "optional": false
+          },
+          {
+            "name": "phoneDisplay",
+            "kind": "method",
+            "signature": "phoneDisplay(): Promise<PhoneDisplayState>;",
             "optional": false
           },
           {
@@ -278,9 +358,27 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "resetBlurStrength",
+            "kind": "method",
+            "signature": "resetBlurStrength(): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "resetMainNavigation",
             "kind": "method",
             "signature": "resetMainNavigation(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "resetPhoneDisplay",
+            "kind": "method",
+            "signature": "resetPhoneDisplay(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "resetTheme",
+            "kind": "method",
+            "signature": "resetTheme(): Promise<void>;",
             "optional": false
           },
           {
@@ -290,9 +388,21 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "setBlurStrength",
+            "kind": "method",
+            "signature": "setBlurStrength(strength: number): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "setMainNavigation",
             "kind": "method",
             "signature": "setMainNavigation(style: Partial<MainNavigationStyle>): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setPhoneDisplay",
+            "kind": "method",
+            "signature": "setPhoneDisplay(spec: PhoneDisplaySpec): Promise<void>;",
             "optional": false
           },
           {
@@ -311,6 +421,12 @@ export const SDK_SCHEMA = {
             "name": "theme",
             "kind": "method",
             "signature": "theme(): AppearanceTheme;",
+            "optional": false
+          },
+          {
+            "name": "themeColor",
+            "kind": "method",
+            "signature": "themeColor(token: string, fallback: number): number;",
             "optional": false
           }
         ]
@@ -454,6 +570,72 @@ export const SDK_SCHEMA = {
             "optional": false
           }
         ]
+      },
+      {
+        "name": "PhoneDisplayMode",
+        "kind": "const"
+      },
+      {
+        "name": "PhoneDisplayMode",
+        "kind": "type",
+        "type": "(typeof PhoneDisplayMode)[keyof typeof PhoneDisplayMode]"
+      },
+      {
+        "name": "PhoneDisplayScope",
+        "kind": "const"
+      },
+      {
+        "name": "PhoneDisplayScope",
+        "kind": "type",
+        "type": "(typeof PhoneDisplayScope)[keyof typeof PhoneDisplayScope]"
+      },
+      {
+        "name": "PhoneDisplaySpec",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "mode",
+            "kind": "property",
+            "type": "PhoneDisplayMode",
+            "optional": false
+          },
+          {
+            "name": "replacement",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "scope",
+            "kind": "property",
+            "type": "PhoneDisplayScope",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "name": "PhoneDisplayState",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "mode",
+            "kind": "property",
+            "type": "PhoneDisplayMode",
+            "optional": false
+          },
+          {
+            "name": "replacement",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "scope",
+            "kind": "property",
+            "type": "PhoneDisplayScope",
+            "optional": false
+          }
+        ]
       }
     ],
     "automation": [
@@ -587,11 +769,192 @@ export const SDK_SCHEMA = {
         "signature": "export declare function logBridge(level: BridgeLogLevel, message: string): void;"
       }
     ],
+    "catalog": [
+      {
+        "name": "AppearanceToken",
+        "kind": "const"
+      },
+      {
+        "name": "AppearanceToken",
+        "kind": "type",
+        "type": "(typeof AppearanceToken)[keyof typeof AppearanceToken]"
+      },
+      {
+        "name": "COMMON_THEME_KEYS",
+        "kind": "const"
+      },
+      {
+        "name": "DENIED_STRING_PREFIXES",
+        "kind": "const"
+      },
+      {
+        "name": "ERROR_DESCRIPTIONS",
+        "kind": "const"
+      },
+      {
+        "name": "EVENT_CATALOG",
+        "kind": "const"
+      },
+      {
+        "name": "ErrorCode",
+        "kind": "const"
+      },
+      {
+        "name": "ErrorCode",
+        "kind": "type",
+        "type": "(typeof ErrorCode)[keyof typeof ErrorCode]"
+      },
+      {
+        "name": "EventCatalogEntry",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "description",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "name",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "requiredPermission",
+            "kind": "property",
+            "type": "Permission | null",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "HostIcon",
+        "kind": "const"
+      },
+      {
+        "name": "HostIcon",
+        "kind": "type",
+        "type": "(typeof HostIcon)[keyof typeof HostIcon]"
+      },
+      {
+        "name": "PERMISSION_CATALOG",
+        "kind": "const"
+      },
+      {
+        "name": "PermissionCatalogEntry",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "apis",
+            "kind": "property",
+            "type": "readonly string[]",
+            "optional": false
+          },
+          {
+            "name": "defaultGranted",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "description",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "name",
+            "kind": "property",
+            "type": "Permission",
+            "optional": false
+          },
+          {
+            "name": "requiresMinHost",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "risk",
+            "kind": "property",
+            "type": "PermissionRisk",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "RESOURCE_STRING_PLUGIN_PREFIX",
+        "kind": "const"
+      },
+      {
+        "name": "ResourceIconTarget",
+        "kind": "const"
+      },
+      {
+        "name": "ResourceIconTarget",
+        "kind": "type",
+        "type": "(typeof ResourceIconTarget)[keyof typeof ResourceIconTarget]"
+      },
+      {
+        "name": "ResourceStringKey",
+        "kind": "const"
+      },
+      {
+        "name": "ResourceStringKey",
+        "kind": "type",
+        "type": "(typeof ResourceStringKey)[keyof typeof ResourceStringKey]"
+      },
+      {
+        "name": "SCREEN_CATALOG",
+        "kind": "const"
+      },
+      {
+        "name": "SLOT_CATALOG",
+        "kind": "const"
+      },
+      {
+        "name": "SurfaceCatalogEntry",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "description",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "key",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "requiredPermissions",
+            "kind": "property",
+            "type": "readonly Permission[]",
+            "optional": false
+          },
+          {
+            "name": "wired",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          }
+        ]
+      }
+    ],
     "chats": [
       {
         "name": "Chats",
         "kind": "interface",
         "members": [
+          {
+            "name": "archiveDialog",
+            "kind": "method",
+            "signature": "archiveDialog(account: number, dialogId: number, archived: boolean): Promise<void>;",
+            "optional": false
+          },
           {
             "name": "createChannel",
             "kind": "method",
@@ -608,6 +971,12 @@ export const SDK_SCHEMA = {
             "name": "getDialog",
             "kind": "method",
             "signature": "getDialog(account: number, dialogId: number): Promise<DialogSnapshot | null>;",
+            "optional": false
+          },
+          {
+            "name": "getDialogByUsername",
+            "kind": "method",
+            "signature": "getDialogByUsername(account: number, username: string): Promise<DialogSnapshot | null>;",
             "optional": false
           },
           {
@@ -635,9 +1004,27 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "muteDialog",
+            "kind": "method",
+            "signature": "muteDialog(account: number, dialogId: number, muteUntil: number): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "permissions",
             "kind": "method",
             "signature": "permissions(account: number, dialogId: number): Promise<ChatPermissionsSnapshot>;",
+            "optional": false
+          },
+          {
+            "name": "pinDialog",
+            "kind": "method",
+            "signature": "pinDialog(account: number, dialogId: number, pinned: boolean): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "searchDialogs",
+            "kind": "method",
+            "signature": "searchDialogs(account: number, query: string, limit: number): Promise<readonly DialogSnapshot[]>;",
             "optional": false
           }
         ]
@@ -1073,6 +1460,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "accounts",
+            "kind": "property",
+            "type": "Accounts",
+            "optional": false
+          },
+          {
             "name": "api",
             "kind": "property",
             "type": "1",
@@ -1121,6 +1514,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "deletedMessages",
+            "kind": "property",
+            "type": "DeletedMessages",
+            "optional": false
+          },
+          {
             "name": "events",
             "kind": "property",
             "type": "Events",
@@ -1130,6 +1529,18 @@ export const SDK_SCHEMA = {
             "name": "files",
             "kind": "property",
             "type": "Files",
+            "optional": false
+          },
+          {
+            "name": "fonts",
+            "kind": "property",
+            "type": "Fonts",
+            "optional": false
+          },
+          {
+            "name": "host",
+            "kind": "property",
+            "type": "HostInfo",
             "optional": false
           },
           {
@@ -1205,6 +1616,18 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "privacy",
+            "kind": "property",
+            "type": "Privacy",
+            "optional": false
+          },
+          {
+            "name": "protectedContent",
+            "kind": "property",
+            "type": "ProtectedContent",
+            "optional": false
+          },
+          {
             "name": "require",
             "kind": "method",
             "signature": "require<T>(token: HostToken<T>): T;",
@@ -1231,13 +1654,25 @@ export const SDK_SCHEMA = {
           {
             "name": "storage",
             "kind": "property",
-            "type": "Storage",
+            "type": "ScopedStorage",
             "optional": false
           },
           {
             "name": "ui",
             "kind": "property",
             "type": "Ui",
+            "optional": false
+          },
+          {
+            "name": "users",
+            "kind": "property",
+            "type": "Users",
+            "optional": false
+          },
+          {
+            "name": "wallpapers",
+            "kind": "property",
+            "type": "Wallpapers",
             "optional": false
           },
           {
@@ -1332,6 +1767,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "dialog",
+            "kind": "property",
+            "type": "DialogSnapshot",
+            "optional": true
+          },
+          {
             "name": "dialogId",
             "kind": "property",
             "type": "number",
@@ -1359,6 +1800,12 @@ export const SDK_SCHEMA = {
             "name": "addMessageAction",
             "kind": "method",
             "signature": "addMessageAction(action: MessageAction): Registration;",
+            "optional": false
+          },
+          {
+            "name": "addMessageMenuProvider",
+            "kind": "method",
+            "signature": "addMessageMenuProvider(provider: MessageMenuProvider): Registration;",
             "optional": false
           },
           {
@@ -1440,6 +1887,70 @@ export const SDK_SCHEMA = {
         ]
       },
       {
+        "name": "MessageMenuAction",
+        "kind": "type",
+        "type": "\"REPLY\" | \"COPY\" | \"EDIT\" | \"DELETE\" | \"FORWARD\" | \"PIN\" | \"UNPIN\" | \"SELECT\" | \"SHARE\" | \"SAVE_TO_GALLERY\" | \"SAVE_TO_DOWNLOADS\""
+      },
+      {
+        "name": "MessageMenuContext",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "dialogId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "message",
+            "kind": "property",
+            "type": "MessageSnapshot",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "MessageMenuProvider",
+        "kind": "type",
+        "type": "(context: MessageMenuContext) => MessageMenuSpec | null | undefined"
+      },
+      {
+        "name": "MessageMenuSpec",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "backgroundBlurStrength",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "blurBackground",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "primary",
+            "kind": "property",
+            "type": "readonly MessageMenuAction[]",
+            "optional": true
+          },
+          {
+            "name": "secondary",
+            "kind": "property",
+            "type": "readonly MessageMenuAction[]",
+            "optional": true
+          },
+          {
+            "name": "showReactions",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          }
+        ]
+      },
+      {
         "name": "SettingsEntry",
         "kind": "interface",
         "members": [
@@ -1509,7 +2020,266 @@ export const SDK_SCHEMA = {
         "kind": "const"
       }
     ],
+    "deleted-messages": [
+      {
+        "name": "DeletedMessages",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "clear",
+            "kind": "method",
+            "signature": "clear(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "config",
+            "kind": "method",
+            "signature": "config(): Promise<GhostConfig>;",
+            "optional": false
+          },
+          {
+            "name": "configure",
+            "kind": "method",
+            "signature": "configure(config: Partial<GhostConfig>): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "delete",
+            "kind": "method",
+            "signature": "delete(account: number, dialogId: number, messageId: number): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "list",
+            "kind": "method",
+            "signature": "list(account: number, dialogId: number, offset?: number, limit?: number): Promise<readonly GhostMessage[]>;",
+            "optional": false
+          },
+          {
+            "name": "search",
+            "kind": "method",
+            "signature": "search(account: number, query: string, offset?: number, limit?: number): Promise<readonly GhostMessage[]>;",
+            "optional": false
+          },
+          {
+            "name": "stats",
+            "kind": "method",
+            "signature": "stats(): Promise<GhostStats>;",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "GhostConfig",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "enabled",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "icon",
+            "kind": "property",
+            "type": "GhostIcon",
+            "optional": false
+          },
+          {
+            "name": "maxBytes",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "opacityPercent",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "retentionDays",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "GhostIcon",
+        "kind": "type",
+        "type": "\"CROSS\" | \"EYE\" | \"TRASH\""
+      },
+      {
+        "name": "GhostMessage",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "account",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "caption",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          },
+          {
+            "name": "date",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "deletedAt",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "dialogId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "kind",
+            "kind": "property",
+            "type": "MessageKind",
+            "optional": false
+          },
+          {
+            "name": "mediaMime",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          },
+          {
+            "name": "mediaName",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          },
+          {
+            "name": "mediaPath",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          },
+          {
+            "name": "mediaSize",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "messageId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "outgoing",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "senderId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "senderName",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "text",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "GhostStats",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "bytes",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "count",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "newestDeletedAt",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "oldestDeletedAt",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          }
+        ]
+      }
+    ],
     "events": [
+      {
+        "name": "AccountEvent",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "account",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "timestamp",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "type",
+            "kind": "property",
+            "type": "\"STARTED\" | \"STOPPED\" | \"SWITCHED\"",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "AppLifecycleEvent",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "timestamp",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "type",
+            "kind": "property",
+            "type": "\"START\" | \"RESUME\" | \"PAUSE\" | \"STOP\"",
+            "optional": false
+          }
+        ]
+      },
       {
         "name": "AutomationEvent",
         "kind": "interface",
@@ -1747,6 +2517,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "message",
+            "kind": "property",
+            "type": "MessageSnapshot",
+            "optional": true
+          },
+          {
             "name": "messageIds",
             "kind": "property",
             "type": "readonly number[]",
@@ -1933,6 +2709,18 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "account",
+            "kind": "property",
+            "type": "AccountEvent",
+            "optional": false
+          },
+          {
+            "name": "app_lifecycle",
+            "kind": "property",
+            "type": "AppLifecycleEvent",
+            "optional": false
+          },
+          {
             "name": "automation",
             "kind": "property",
             "type": "AutomationEvent",
@@ -2029,9 +2817,21 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "plugin_state",
+            "kind": "property",
+            "type": "PluginStateEvent",
+            "optional": false
+          },
+          {
             "name": "resource_changed",
             "kind": "property",
             "type": "ResourceChangedEvent",
+            "optional": false
+          },
+          {
+            "name": "theme_changed",
+            "kind": "property",
+            "type": "ThemeChangedEvent",
             "optional": false
           },
           {
@@ -2084,6 +2884,30 @@ export const SDK_SCHEMA = {
         ]
       },
       {
+        "name": "PluginStateEvent",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "enabled",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "pluginId",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "timestamp",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          }
+        ]
+      },
+      {
         "name": "ResourceChangedEvent",
         "kind": "interface",
         "members": [
@@ -2098,6 +2922,30 @@ export const SDK_SCHEMA = {
             "kind": "property",
             "type": "string",
             "optional": false
+          }
+        ]
+      },
+      {
+        "name": "ThemeChangedEvent",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "dark",
+            "kind": "property",
+            "type": "boolean",
+            "optional": false
+          },
+          {
+            "name": "themeId",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "timestamp",
+            "kind": "property",
+            "type": "number",
+            "optional": true
           }
         ]
       },
@@ -2154,6 +3002,42 @@ export const SDK_SCHEMA = {
             "optional": false
           }
         ]
+      }
+    ],
+    "fonts": [
+      {
+        "name": "Fonts",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "applyFromUri",
+            "kind": "method",
+            "signature": "applyFromUri(contentUri: string): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "clear",
+            "kind": "method",
+            "signature": "clear(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "hasStoredFont",
+            "kind": "method",
+            "signature": "hasStoredFont(): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "restore",
+            "kind": "method",
+            "signature": "restore(): Promise<void>;",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "MAX_FONT_BYTES",
+        "kind": "const"
       }
     ],
     "http": [
@@ -3739,6 +4623,203 @@ export const SDK_SCHEMA = {
         "signature": "export declare function pluginInfo(info: Pick<PluginInfo, \"id\" | \"name\" | \"version\" | \"versionCode\" | \"kind\"> & Partial<Omit<PluginInfo, \"id\" | \"name\" | \"version\" | \"versionCode\" | \"kind\">>): PluginInfo;"
       }
     ],
+    "privacy": [
+      {
+        "name": "MAX_SEND_DELAY_SECONDS",
+        "kind": "const"
+      },
+      {
+        "name": "PresenceMode",
+        "kind": "const"
+      },
+      {
+        "name": "PresenceMode",
+        "kind": "type",
+        "type": "(typeof PresenceMode)[keyof typeof PresenceMode]"
+      },
+      {
+        "name": "Privacy",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "goOfflineNow",
+            "kind": "method",
+            "signature": "goOfflineNow(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "goOnlineNow",
+            "kind": "method",
+            "signature": "goOnlineNow(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "hideReadReceipts",
+            "kind": "method",
+            "signature": "hideReadReceipts(): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "hideStoryViews",
+            "kind": "method",
+            "signature": "hideStoryViews(): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "hideTyping",
+            "kind": "method",
+            "signature": "hideTyping(): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "presenceMode",
+            "kind": "method",
+            "signature": "presenceMode(): Promise<PresenceMode>;",
+            "optional": false
+          },
+          {
+            "name": "sendDelaySeconds",
+            "kind": "method",
+            "signature": "sendDelaySeconds(): Promise<number>;",
+            "optional": false
+          },
+          {
+            "name": "setHideReadReceipts",
+            "kind": "method",
+            "signature": "setHideReadReceipts(hide: boolean): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setHideStoryViews",
+            "kind": "method",
+            "signature": "setHideStoryViews(hide: boolean): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setHideTyping",
+            "kind": "method",
+            "signature": "setHideTyping(hide: boolean): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setPresenceMode",
+            "kind": "method",
+            "signature": "setPresenceMode(mode: PresenceMode): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setSendDelaySeconds",
+            "kind": "method",
+            "signature": "setSendDelaySeconds(seconds: number): Promise<void>;",
+            "optional": false
+          }
+        ]
+      }
+    ],
+    "protected-content": [
+      {
+        "name": "CopyRequest",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "account",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "fromDialogId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "messageIds",
+            "kind": "property",
+            "type": "readonly number[]",
+            "optional": false
+          },
+          {
+            "name": "silent",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "toDialogId",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "ProtectedContent",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "copyMessages",
+            "kind": "method",
+            "signature": "copyMessages(request: CopyRequest): Promise<readonly MessageSnapshot[]>;",
+            "optional": false
+          },
+          {
+            "name": "isProtected",
+            "kind": "method",
+            "signature": "isProtected(account: number, dialogId: number): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "isProtectedMessage",
+            "kind": "method",
+            "signature": "isProtectedMessage(account: number, dialogId: number, messageId: number): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "saveMedia",
+            "kind": "method",
+            "signature": "saveMedia(account: number, dialogId: number, messageId: number): Promise<SavedMedia>;",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "SavedMedia",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "fileName",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          },
+          {
+            "name": "kind",
+            "kind": "property",
+            "type": "MessageKind",
+            "optional": false
+          },
+          {
+            "name": "mimeType",
+            "kind": "property",
+            "type": "string | null",
+            "optional": false
+          },
+          {
+            "name": "size",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          },
+          {
+            "name": "uri",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          }
+        ]
+      }
+    ],
     "registration": [
       {
         "name": "Registration",
@@ -3904,7 +4985,19 @@ export const SDK_SCHEMA = {
           {
             "name": "after",
             "kind": "method",
+            "signature": "after(delayMs: number, task: SchedulerCallback): Promise<ScheduledTask>;",
+            "optional": false
+          },
+          {
+            "name": "after",
+            "kind": "method",
             "signature": "after(delayMs: number, event: string, payload?: unknown): Promise<ScheduledTask>;",
+            "optional": false
+          },
+          {
+            "name": "at",
+            "kind": "method",
+            "signature": "at(epochMs: number, task: SchedulerCallback): Promise<ScheduledTask>;",
             "optional": false
           },
           {
@@ -3928,10 +5021,33 @@ export const SDK_SCHEMA = {
           {
             "name": "every",
             "kind": "method",
+            "signature": "every(periodMs: number, task: SchedulerCallback): Promise<ScheduledTask>;",
+            "optional": false
+          },
+          {
+            "name": "every",
+            "kind": "method",
             "signature": "every(periodMs: number, event: string, payload?: unknown): Promise<ScheduledTask>;",
             "optional": false
+          },
+          {
+            "name": "runOnBackground",
+            "kind": "method",
+            "signature": "runOnBackground?(task: SchedulerCallback): Promise<void>;",
+            "optional": true
+          },
+          {
+            "name": "runOnMain",
+            "kind": "method",
+            "signature": "runOnMain?(task: SchedulerCallback): Promise<void>;",
+            "optional": true
           }
         ]
+      },
+      {
+        "name": "SchedulerCallback",
+        "kind": "type",
+        "type": "() => void | Promise<void>"
       }
     ],
     "screens": [
@@ -4083,6 +5199,12 @@ export const SDK_SCHEMA = {
             "optional": true
           },
           {
+            "name": "openCustom",
+            "kind": "method",
+            "signature": "openCustom(handler: ScreenHandler): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "replace",
             "kind": "method",
             "signature": "replace(screen: ScreenKey, handler: ScreenHandler): Registration;",
@@ -4168,7 +5290,67 @@ export const SDK_SCHEMA = {
         ]
       }
     ],
+    "settings-helper": [
+      {
+        "name": "SettingsDefaults",
+        "kind": "type",
+        "type": "Readonly<Record<string, unknown>>"
+      },
+      {
+        "name": "SettingsStore",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "get",
+            "kind": "method",
+            "signature": "get<K extends keyof T & string>(key: K): Promise<T[K]>;",
+            "optional": false
+          },
+          {
+            "name": "loadAll",
+            "kind": "method",
+            "signature": "loadAll(): Promise<{ readonly [K in keyof T]: T[K]; }>;",
+            "optional": false
+          },
+          {
+            "name": "reset",
+            "kind": "method",
+            "signature": "reset<K extends keyof T & string>(key: K): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "resetAll",
+            "kind": "method",
+            "signature": "resetAll(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "set",
+            "kind": "method",
+            "signature": "set<K extends keyof T & string>(key: K, value: T[K]): Promise<void>;",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "createSettingsStore",
+        "kind": "function",
+        "signature": "export declare function createSettingsStore<T extends SettingsDefaults>(storage: Storage, defaults: T): SettingsStore<T>;"
+      }
+    ],
     "storage": [
+      {
+        "name": "ScopedStorage",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "account",
+            "kind": "method",
+            "signature": "account(accountId: number): Storage;",
+            "optional": false
+          }
+        ]
+      },
       {
         "name": "Storage",
         "kind": "interface",
@@ -4248,6 +5430,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "customScreens",
+            "kind": "method",
+            "signature": "customScreens(): readonly ScreenHandler[];",
+            "optional": false
+          },
+          {
             "name": "dispose",
             "kind": "method",
             "signature": "dispose(): Promise<void>;",
@@ -4275,6 +5463,12 @@ export const SDK_SCHEMA = {
             "name": "messageActions",
             "kind": "method",
             "signature": "messageActions(): readonly MessageAction[];",
+            "optional": false
+          },
+          {
+            "name": "messageMenuProviders",
+            "kind": "method",
+            "signature": "messageMenuProviders(): readonly MessageMenuProvider[];",
             "optional": false
           },
           {
@@ -4368,6 +5562,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "accounts",
+            "kind": "property",
+            "type": "Partial<Accounts>",
+            "optional": true
+          },
+          {
             "name": "appearance",
             "kind": "property",
             "type": "Partial<Appearance>",
@@ -4404,9 +5604,27 @@ export const SDK_SCHEMA = {
             "optional": true
           },
           {
+            "name": "deletedMessages",
+            "kind": "property",
+            "type": "Partial<DeletedMessages>",
+            "optional": true
+          },
+          {
             "name": "files",
             "kind": "property",
             "type": "Partial<Files>",
+            "optional": true
+          },
+          {
+            "name": "fonts",
+            "kind": "property",
+            "type": "Partial<Fonts>",
+            "optional": true
+          },
+          {
+            "name": "host",
+            "kind": "property",
+            "type": "Partial<HostInfo>",
             "optional": true
           },
           {
@@ -4464,6 +5682,18 @@ export const SDK_SCHEMA = {
             "optional": true
           },
           {
+            "name": "privacy",
+            "kind": "property",
+            "type": "Partial<Privacy>",
+            "optional": true
+          },
+          {
+            "name": "protectedContent",
+            "kind": "property",
+            "type": "Partial<ProtectedContent>",
+            "optional": true
+          },
+          {
             "name": "resources",
             "kind": "property",
             "type": "Partial<Resources>",
@@ -4479,6 +5709,18 @@ export const SDK_SCHEMA = {
             "name": "ui",
             "kind": "property",
             "type": "Partial<Ui>",
+            "optional": true
+          },
+          {
+            "name": "users",
+            "kind": "property",
+            "type": "Partial<Users>",
+            "optional": true
+          },
+          {
+            "name": "wallpapers",
+            "kind": "property",
+            "type": "Partial<Wallpapers>",
             "optional": true
           },
           {
@@ -4548,6 +5790,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "callback",
+            "kind": "property",
+            "type": "SchedulerCallback",
+            "optional": true
+          },
+          {
             "name": "delayMs",
             "kind": "property",
             "type": "number",
@@ -4557,7 +5805,7 @@ export const SDK_SCHEMA = {
             "name": "event",
             "kind": "property",
             "type": "string",
-            "optional": false
+            "optional": true
           },
           {
             "name": "id",
@@ -4614,9 +5862,27 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "bulletins",
+            "kind": "property",
+            "type": "readonly string[]",
+            "optional": false
+          },
+          {
+            "name": "clipboard",
+            "kind": "property",
+            "type": "readonly string[]",
+            "optional": false
+          },
+          {
             "name": "invalidations",
             "kind": "property",
             "type": "number",
+            "optional": false
+          },
+          {
+            "name": "toasts",
+            "kind": "property",
+            "type": "readonly string[]",
             "optional": false
           }
         ]
@@ -4632,6 +5898,11 @@ export const SDK_SCHEMA = {
         "signature": "export declare function loadPlugin(plugin: NextGramPlugin, options?: TestHostOptions): Promise<TestHost>;"
       },
       {
+        "name": "testAccount",
+        "kind": "function",
+        "signature": "export declare function testAccount(overrides?: Partial<AccountSnapshot>): AccountSnapshot;"
+      },
+      {
         "name": "testDialog",
         "kind": "function",
         "signature": "export declare function testDialog(overrides?: Partial<DialogSnapshot>): DialogSnapshot;"
@@ -4640,6 +5911,11 @@ export const SDK_SCHEMA = {
         "name": "testMessage",
         "kind": "function",
         "signature": "export declare function testMessage(overrides?: Partial<MessageSnapshot>): MessageSnapshot;"
+      },
+      {
+        "name": "testUser",
+        "kind": "function",
+        "signature": "export declare function testUser(overrides?: Partial<UserSnapshot>): UserSnapshot;"
       }
     ],
     "trace": [
@@ -4884,6 +6160,12 @@ export const SDK_SCHEMA = {
             "optional": true
           },
           {
+            "name": "subtitle",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
             "name": "text",
             "kind": "property",
             "type": "string",
@@ -4900,7 +6182,7 @@ export const SDK_SCHEMA = {
       {
         "name": "ButtonOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly onPress?: string; readonly icon?: IconRef; }"
+        "type": "NodeBase & { readonly onPress?: string; readonly subtitle?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "CanvasImageOp",
@@ -5072,6 +6354,12 @@ export const SDK_SCHEMA = {
             "optional": true
           },
           {
+            "name": "subtitle",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
             "name": "type",
             "kind": "property",
             "type": "\"checkbox\"",
@@ -5088,7 +6376,7 @@ export const SDK_SCHEMA = {
       {
         "name": "CheckboxOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly label?: string; readonly onChange?: string; readonly icon?: IconRef; }"
+        "type": "NodeBase & { readonly label?: string; readonly subtitle?: string; readonly onChange?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "CircleOp",
@@ -5658,6 +6946,65 @@ export const SDK_SCHEMA = {
         "type": "NodeBase"
       },
       {
+        "name": "NumberFieldNode",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "icon",
+            "kind": "property",
+            "type": "IconRef",
+            "optional": true
+          },
+          {
+            "name": "max",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "min",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "onChange",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "placeholder",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "text",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "type",
+            "kind": "property",
+            "type": "\"numberField\"",
+            "optional": false
+          },
+          {
+            "name": "value",
+            "kind": "property",
+            "type": "number",
+            "optional": false
+          }
+        ]
+      },
+      {
+        "name": "NumberFieldOptions",
+        "kind": "type",
+        "type": "NodeBase & { readonly text?: string; readonly placeholder?: string; readonly min?: number; readonly max?: number; readonly onChange?: string; readonly icon?: IconRef; }"
+      },
+      {
         "name": "PathOp",
         "kind": "interface",
         "members": [
@@ -5909,6 +7256,24 @@ export const SDK_SCHEMA = {
         ]
       },
       {
+        "name": "SectionNode",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "text",
+            "kind": "property",
+            "type": "string",
+            "optional": false
+          },
+          {
+            "name": "type",
+            "kind": "property",
+            "type": "\"section\"",
+            "optional": false
+          }
+        ]
+      },
+      {
         "name": "SelectNode",
         "kind": "interface",
         "members": [
@@ -5996,6 +7361,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "subtitle",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
             "name": "text",
             "kind": "property",
             "type": "string",
@@ -6012,7 +7383,7 @@ export const SDK_SCHEMA = {
       {
         "name": "SettingsPageOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly key: string; readonly children: readonly UiNode[]; readonly icon?: IconRef; }"
+        "type": "NodeBase & { readonly key: string; readonly subtitle?: string; readonly children: readonly UiNode[]; readonly icon?: IconRef; }"
       },
       {
         "name": "SliderNode",
@@ -6281,6 +7652,12 @@ export const SDK_SCHEMA = {
             "optional": true
           },
           {
+            "name": "subtitle",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
             "name": "text",
             "kind": "property",
             "type": "string",
@@ -6303,7 +7680,7 @@ export const SDK_SCHEMA = {
       {
         "name": "SwitchOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly onChange?: string; readonly text?: string; readonly icon?: IconRef; }"
+        "type": "NodeBase & { readonly onChange?: string; readonly text?: string; readonly subtitle?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "TextAlignment",
@@ -6318,6 +7695,12 @@ export const SDK_SCHEMA = {
             "name": "icon",
             "kind": "property",
             "type": "IconRef",
+            "optional": true
+          },
+          {
+            "name": "multiline",
+            "kind": "property",
+            "type": "boolean",
             "optional": true
           },
           {
@@ -6349,7 +7732,7 @@ export const SDK_SCHEMA = {
       {
         "name": "TextFieldOptions",
         "kind": "type",
-        "type": "NodeBase & { readonly placeholder?: string; readonly onChange?: string; readonly icon?: IconRef; }"
+        "type": "NodeBase & { readonly placeholder?: string; readonly multiline?: boolean; readonly onChange?: string; readonly icon?: IconRef; }"
       },
       {
         "name": "TextNode",
@@ -6448,7 +7831,7 @@ export const SDK_SCHEMA = {
       {
         "name": "UiNode",
         "kind": "type",
-        "type": "ColumnNode | RowNode | StackNode | ScrollNode | ListNode | GridNode | TextNode | RichTextNode | ImageNode | IconNode | ButtonNode | IconButtonNode | SettingsPageNode | TextFieldNode | SwitchNode | SliderNode | SelectNode | CheckboxNode | SpacerNode | DividerNode | CardNode | AvatarNode | BadgeNode | ProgressNode | CanvasNode"
+        "type": "ColumnNode | RowNode | StackNode | ScrollNode | ListNode | GridNode | TextNode | RichTextNode | ImageNode | IconNode | ButtonNode | IconButtonNode | SettingsPageNode | SectionNode | TextFieldNode | NumberFieldNode | SwitchNode | SliderNode | SelectNode | CheckboxNode | SpacerNode | DividerNode | CardNode | AvatarNode | BadgeNode | ProgressNode | CanvasNode"
       },
       {
         "name": "UiNodeType",
@@ -6556,6 +7939,11 @@ export const SDK_SCHEMA = {
         "signature": "export declare function list(options: ListOptions): ListNode;"
       },
       {
+        "name": "numberField",
+        "kind": "function",
+        "signature": "export declare function numberField(value: number, options?: NumberFieldOptions): NumberFieldNode;"
+      },
+      {
         "name": "path",
         "kind": "function",
         "signature": "export declare function path(d: string, color: string, options?: { readonly width?: number; readonly fill?: boolean; }): PathOp;"
@@ -6616,6 +8004,11 @@ export const SDK_SCHEMA = {
         "signature": "export declare function settingsPage(title: string, options: SettingsPageOptions): SettingsPageNode;"
       },
       {
+        "name": "settingsSection",
+        "kind": "function",
+        "signature": "export declare function settingsSection(title: string, options?: NodeOptions): SectionNode;"
+      },
+      {
         "name": "slider",
         "kind": "function",
         "signature": "export declare function slider(value: number, options: SliderOptions): SliderNode;"
@@ -6658,6 +8051,108 @@ export const SDK_SCHEMA = {
     ],
     "ui-host": [
       {
+        "name": "ChoiceDialogOptions",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "options",
+            "kind": "property",
+            "type": "readonly string[]",
+            "optional": false
+          },
+          {
+            "name": "selectedIndex",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "title",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "name": "DialogSpec",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "destructive",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "message",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "negative",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "positive",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "title",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          }
+        ]
+      },
+      {
+        "name": "InputDialogOptions",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "hint",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "initialValue",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "message",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "negative",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "positive",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "title",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          }
+        ]
+      },
+      {
         "name": "PageRequest",
         "kind": "interface",
         "members": [
@@ -6686,6 +8181,12 @@ export const SDK_SCHEMA = {
         "kind": "interface",
         "members": [
           {
+            "name": "copyToClipboard",
+            "kind": "method",
+            "signature": "copyToClipboard(text: string): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "invalidate",
             "kind": "method",
             "signature": "invalidate(): void;",
@@ -6696,6 +8197,48 @@ export const SDK_SCHEMA = {
             "kind": "method",
             "signature": "page(request: PageRequest): Promise<readonly UiNode[]>;",
             "optional": false
+          },
+          {
+            "name": "pickChat",
+            "kind": "method",
+            "signature": "pickChat(account: number, title?: string): Promise<number>;",
+            "optional": false
+          },
+          {
+            "name": "showBulletin",
+            "kind": "method",
+            "signature": "showBulletin(text: string): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "showChoice",
+            "kind": "method",
+            "signature": "showChoice(options: ChoiceDialogOptions): Promise<number>;",
+            "optional": false
+          },
+          {
+            "name": "showConfirm",
+            "kind": "method",
+            "signature": "showConfirm(spec: DialogSpec): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "showDialog",
+            "kind": "method",
+            "signature": "showDialog(spec: DialogSpec): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "showInput",
+            "kind": "method",
+            "signature": "showInput(options: InputDialogOptions): Promise<string | null>;",
+            "optional": false
+          },
+          {
+            "name": "showToast",
+            "kind": "method",
+            "signature": "showToast(text: string): Promise<void>;",
+            "optional": false
           }
         ]
       },
@@ -6703,6 +8246,44 @@ export const SDK_SCHEMA = {
         "name": "Unsubscribe",
         "kind": "type",
         "type": "() => void"
+      }
+    ],
+    "users": [
+      {
+        "name": "Users",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "getCurrentUser",
+            "kind": "method",
+            "signature": "getCurrentUser(account: number): Promise<UserSnapshot | null>;",
+            "optional": false
+          },
+          {
+            "name": "getUser",
+            "kind": "method",
+            "signature": "getUser(account: number, userId: number): Promise<UserSnapshot | null>;",
+            "optional": false
+          },
+          {
+            "name": "getUserBio",
+            "kind": "method",
+            "signature": "getUserBio(account: number, userId: number): Promise<string | null>;",
+            "optional": false
+          },
+          {
+            "name": "getUsers",
+            "kind": "method",
+            "signature": "getUsers(account: number, userIds: readonly number[]): Promise<readonly UserSnapshot[]>;",
+            "optional": false
+          },
+          {
+            "name": "searchUsers",
+            "kind": "method",
+            "signature": "searchUsers(account: number, query: string, limit: number): Promise<readonly UserSnapshot[]>;",
+            "optional": false
+          }
+        ]
       }
     ],
     "validation": [
@@ -7369,6 +8950,12 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "archived",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
             "name": "channel",
             "kind": "property",
             "type": "boolean",
@@ -7381,10 +8968,40 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "folderId",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
             "name": "group",
             "kind": "property",
             "type": "boolean",
             "optional": false
+          },
+          {
+            "name": "lastMessageDate",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "muted",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "participantsCount",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "pinned",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
           },
           {
             "name": "secret",
@@ -7397,6 +9014,18 @@ export const SDK_SCHEMA = {
             "kind": "property",
             "type": "string",
             "optional": false
+          },
+          {
+            "name": "unreadCount",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "username",
+            "kind": "property",
+            "type": "string",
+            "optional": true
           }
         ]
       },
@@ -8544,16 +10173,70 @@ export const SDK_SCHEMA = {
             "optional": false
           },
           {
+            "name": "fake",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "firstName",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
             "name": "id",
             "kind": "property",
             "type": "number",
             "optional": false
           },
           {
+            "name": "lastName",
+            "kind": "property",
+            "type": "string",
+            "optional": true
+          },
+          {
+            "name": "lastSeenEpochSec",
+            "kind": "property",
+            "type": "number",
+            "optional": true
+          },
+          {
+            "name": "mutualContact",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "online",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "premium",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "name": "scam",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
+          },
+          {
             "name": "username",
             "kind": "property",
             "type": "string",
             "optional": false
+          },
+          {
+            "name": "verified",
+            "kind": "property",
+            "type": "boolean",
+            "optional": true
           }
         ]
       },
@@ -8575,6 +10258,62 @@ export const SDK_SCHEMA = {
       {
         "name": "mediaSource",
         "kind": "const"
+      }
+    ],
+    "wallpapers": [
+      {
+        "name": "WALLPAPER_DEFAULT_BLUR",
+        "kind": "const"
+      },
+      {
+        "name": "WALLPAPER_MAX_BLUR",
+        "kind": "const"
+      },
+      {
+        "name": "WALLPAPER_MIN_BLUR",
+        "kind": "const"
+      },
+      {
+        "name": "Wallpapers",
+        "kind": "interface",
+        "members": [
+          {
+            "name": "applyFromUri",
+            "kind": "method",
+            "signature": "applyFromUri(contentUri: string, blur?: number): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "blur",
+            "kind": "method",
+            "signature": "blur(): Promise<number>;",
+            "optional": false
+          },
+          {
+            "name": "clear",
+            "kind": "method",
+            "signature": "clear(): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "hasStoredWallpaper",
+            "kind": "method",
+            "signature": "hasStoredWallpaper(): Promise<boolean>;",
+            "optional": false
+          },
+          {
+            "name": "restore",
+            "kind": "method",
+            "signature": "restore(blur?: number): Promise<void>;",
+            "optional": false
+          },
+          {
+            "name": "setBlur",
+            "kind": "method",
+            "signature": "setBlur(blur: number): Promise<void>;",
+            "optional": false
+          }
+        ]
       }
     ]
   },

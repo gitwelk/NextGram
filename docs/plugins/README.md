@@ -38,10 +38,14 @@ The core release feature set is:
 - an explicit `protected.content` escape hatch for saving media and copying messages
   from chats that restrict saving and forwarding, with critical-risk consent and secret
   chats still excluded;
-- read API v1 for accounts, chats and messages; lifecycle, account, chat, theme and
-  message events; outgoing text interceptor;
+- read API v1 for accounts, users (`users()`), chats (including search, username lookup,
+  pin/mute/archive and enriched `DialogSnapshot`) and messages; lifecycle, account, chat,
+  theme and message events; outgoing text and notification interceptors;
+- standalone plugin authoring without the app source tree: `nextgram-plugin init`,
+  `doctor`, `inspect`, `keygen`, generated `sdk-catalog.json` / `llms.txt`,
+  `nextgram-plugin-sdk-test` (JVM test fakes), and `tools/export-sdk.sh` + `NGP_SDK_DIR`;
 - declarative settings with icons and nested screens, a host-rendered message menu
-  provider, message and chat toolbar actions;
+  provider, message and chat toolbar actions, interactive input/choice dialogs;
 - first-frame safe mode, crash attribution, permission revocation and plugin logs.
 
 Theme packages are removed. There is no `kind: "theme"`, no `theme/theme.json`, no theme
@@ -214,6 +218,7 @@ See [security.md](security.md) for the full threat model.
 | [distribution.md](distribution.md) | GitHub plugin repository, catalog index, artifact layout, moderation and updates |
 | [roadmap.md](roadmap.md) | Phases, deliverables, acceptance criteria, risks and open questions |
 | [release-notes.md](release-notes.md) | Shipped feature set, build, packaging, publishing and verification checklist |
+| [llms.txt](llms.txt) | Generated self-contained SDK reference for humans and AI agents |
 | [schema/plugin.schema.json](schema/plugin.schema.json) | JSON Schema for `plugin.json` |
 | [examples/hello-plugin/plugin.json](examples/hello-plugin/plugin.json) | Minimal code plugin manifest |
 

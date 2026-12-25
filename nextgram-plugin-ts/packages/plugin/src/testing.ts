@@ -1,5 +1,17 @@
+import type { Accounts, HostInfo } from "./accounts.js";
 import type { ChatAdmin } from "./admin.js";
-import type { Appearance, AppearanceSpec, AppearanceState, AppearanceTheme, AvatarShape, MainNavigationStyle } from "./appearance.js";
+import type {
+  Appearance,
+  AppearanceSpec,
+  AppearanceState,
+  AppearanceTheme,
+  AvatarShape,
+  MainNavigationStyle,
+  PhoneDisplayMode,
+  PhoneDisplayScope,
+  PhoneDisplaySpec,
+  PhoneDisplayState,
+} from "./appearance.js";
 import type { Automation } from "./automation.js";
 import { BridgeError } from "./bridge.js";
 import type { Chats } from "./chats.js";
@@ -9,9 +21,12 @@ import type {
   ChatToolbarActionContext,
   Contributions,
   MessageAction,
+  MessageMenuProvider,
   SettingsEntry,
 } from "./contributions.js";
+import type { DeletedMessages } from "./deleted-messages.js";
 import type { Events, EventPriority, NextGramEventMap, NextGramEventType } from "./events.js";
+import type { Fonts } from "./fonts.js";
 import type { Http } from "./http.js";
 import type { Clipboard, Contacts, Files, Location, WebSockets } from "./integrations.js";
 import type { Interceptors, NotificationInterceptor, OutgoingInterceptor } from "./interceptors.js";
@@ -24,16 +39,20 @@ import type { Notifications } from "./notifications.js";
 import type { Overlays } from "./overlay.js";
 import type { NextGramPlugin, PluginInfo } from "./plugin.js";
 import { pluginInfo } from "./plugin.js";
+import type { Privacy } from "./privacy.js";
+import type { ProtectedContent } from "./protected-content.js";
 import { registration } from "./registration.js";
 import type { Registration } from "./registration.js";
 import type { Resources } from "./resources.js";
-import type { ScheduledTask, Scheduler } from "./scheduler.js";
+import type { ScheduledTask, Scheduler, SchedulerCallback } from "./scheduler.js";
 import type { ScreenContext, ScreenHandler, ScreenKey, Screens, SlotKey, SlotSpec } from "./screens.js";
-import type { Storage } from "./storage.js";
+import type { ScopedStorage, Storage } from "./storage.js";
 import type { Ui } from "./ui-host.js";
-import type { DialogSnapshot, MessageSnapshot, ResourceState } from "./value-objects.js";
+import type { Users } from "./users.js";
+import type { AccountSnapshot, DialogSnapshot, MessageSnapshot, ResourceState, UserSnapshot } from "./value-objects.js";
+import type { Wallpapers } from "./wallpapers.js";
 
-export interface TestStorage extends Storage {
+export interface TestStorage extends ScopedStorage {
   snapshot(): Readonly<Record<string, unknown>>;
 }
 
@@ -50,7 +69,8 @@ export interface TestLogEntry {
 
 export interface TestScheduledTask {
   readonly id: string;
-  readonly event: string;
+  readonly event?: string;
+  readonly callback?: SchedulerCallback;
   readonly payload: unknown;
   readonly periodic: boolean;
   readonly delayMs: number;
@@ -72,12 +92,18 @@ export interface TestNavigation extends Navigation {
 
 export interface TestUi extends Ui {
   readonly invalidations: number;
+  readonly toasts: readonly string[];
+  readonly bulletins: readonly string[];
+  readonly clipboard: readonly string[];
 }
 
 export interface TestHostOptions {
   readonly plugin?: Partial<PluginInfo>;
+  readonly host?: Partial<HostInfo>;
   readonly permissions?: readonly string[];
   readonly storage?: Readonly<Record<string, unknown>>;
+  readonly accounts?: Partial<Accounts>;
+  readonly users?: Partial<Users>;
   readonly messages?: Partial<Messages>;
   readonly chats?: Partial<Chats>;
   readonly chatAdmin?: Partial<ChatAdmin>;
@@ -92,6 +118,11 @@ export interface TestHostOptions {
   readonly webSockets?: Partial<WebSockets>;
   readonly native?: Partial<NativeBridge>;
   readonly appearance?: Partial<Appearance>;
+  readonly privacy?: Partial<Privacy>;
+  readonly deletedMessages?: Partial<DeletedMessages>;
+  readonly protectedContent?: Partial<ProtectedContent>;
+  readonly fonts?: Partial<Fonts>;
+  readonly wallpapers?: Partial<Wallpapers>;
   readonly resources?: Partial<Resources>;
   readonly navigation?: Partial<Navigation>;
   readonly ui?: Partial<Ui>;
@@ -109,6 +140,8 @@ export interface TestHost {
   settingsEntries(): readonly SettingsEntry[];
   messageActions(): readonly MessageAction[];
   chatToolbarActions(): readonly ChatToolbarAction[];
+  messageMenuProviders(): readonly MessageMenuProvider[];
+  customScreens(): readonly ScreenHandler[];
   renderScreen(key: ScreenKey): ReturnType<ScreenHandler["create"]>;
   runScreenAction(key: ScreenKey, action: string, nodeKey?: string, value?: unknown): Promise<void>;
   renderSlot(slot: SlotKey, id?: string): ReturnType<SlotSpec["create"]>;
@@ -119,6 +152,25 @@ export interface TestHost {
   runChatToolbarAction(id: string, context: ChatToolbarActionContext): Promise<void>;
   emit<T extends NextGramEventType>(type: T, event: NextGramEventMap[T]): Promise<void>;
   dispose(): Promise<void>;
+}
+
+export function testUser(overrides: Partial<UserSnapshot> = {}): UserSnapshot {
+  return {
+    id: 1,
+    displayName: "Test user",
+    username: "testuser",
+    bot: false,
+    ...overrides,
+  };
+}
+
+export function testAccount(overrides: Partial<AccountSnapshot> = {}): AccountSnapshot {
+  return {
+    id: 0,
+    displayName: "Test account",
+    active: true,
+    ...overrides,
+  };
 }
 
 export function testMessage(overrides: Partial<MessageSnapshot> = {}): MessageSnapshot {
@@ -179,33 +231,48 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
     ...options.plugin,
   });
 
+  const accountStores = new Map<number, Storage>();
+
+  function createMemoryStorage(store: Map<string, unknown>): Storage {
+    return {
+      async get<T = unknown>(key: string): Promise<T | null> {
+        return store.has(key) ? (cloneValue(store.get(key)) as T) : null;
+      },
+      async set(key, value) {
+        store.set(key, cloneValue(value));
+      },
+      async remove(key) {
+        store.delete(key);
+      },
+      async has(key) {
+        return store.has(key);
+      },
+      async keys() {
+        return [...store.keys()];
+      },
+      async clear() {
+        store.clear();
+      },
+    };
+  }
+
   const values = new Map<string, unknown>();
   for (const [key, value] of Object.entries(options.storage ?? {})) {
     values.set(key, cloneValue(value));
   }
-  const storage: TestStorage = {
-    async get<T = unknown>(key: string): Promise<T | null> {
-      return values.has(key) ? (cloneValue(values.get(key)) as T) : null;
-    },
-    async set(key, value) {
-      values.set(key, cloneValue(value));
-    },
-    async remove(key) {
-      values.delete(key);
-    },
-    async has(key) {
-      return values.has(key);
-    },
-    async keys() {
-      return [...values.keys()];
-    },
-    async clear() {
-      values.clear();
+  const storage: TestStorage = Object.assign(createMemoryStorage(values), {
+    account(accountId: number): Storage {
+      let existing = accountStores.get(accountId);
+      if (!existing) {
+        existing = createMemoryStorage(new Map<string, unknown>());
+        accountStores.set(accountId, existing);
+      }
+      return existing;
     },
     snapshot() {
       return Object.fromEntries([...values].map(([key, value]) => [key, cloneValue(value)]));
     },
-  };
+  });
 
   const granted = new Set(options.permissions ?? []);
   const permissions: TestPermissions = {
@@ -298,9 +365,18 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
   const tasks = new Map<string, TestScheduledTask>();
   let taskSequence = 0;
 
-  function schedule(event: string, payload: unknown, delayMs: number, periodic: boolean): Promise<ScheduledTask> {
+  function schedule(
+    taskOrEvent: SchedulerCallback | string,
+    payload: unknown,
+    delayMs: number,
+    periodic: boolean,
+  ): Promise<ScheduledTask> {
     const id = `test-${++taskSequence}`;
-    tasks.set(id, { id, event, payload, periodic, delayMs });
+    if (typeof taskOrEvent === "function") {
+      tasks.set(id, { id, callback: taskOrEvent, payload, periodic, delayMs });
+    } else {
+      tasks.set(id, { id, event: taskOrEvent, payload, periodic, delayMs });
+    }
     return Promise.resolve({ id });
   }
 
@@ -308,14 +384,14 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
     get pending() {
       return [...tasks.values()];
     },
-    after(delayMs, event, payload) {
-      return schedule(event, payload, delayMs, false);
+    after(delayMs: number, taskOrEvent: SchedulerCallback | string, payload?: unknown) {
+      return schedule(taskOrEvent, payload, delayMs, false);
     },
-    at(epochMs, event, payload) {
-      return schedule(event, payload, Math.max(0, epochMs - Date.now()), false);
+    at(epochMs: number, taskOrEvent: SchedulerCallback | string, payload?: unknown) {
+      return schedule(taskOrEvent, payload, Math.max(0, epochMs - Date.now()), false);
     },
-    every(periodMs, event, payload) {
-      return schedule(event, payload, periodMs, true);
+    every(periodMs: number, taskOrEvent: SchedulerCallback | string, payload?: unknown) {
+      return schedule(taskOrEvent, payload, periodMs, true);
     },
     async cancel(id) {
       tasks.delete(id);
@@ -328,8 +404,18 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
         if (!task.periodic) {
           tasks.delete(task.id);
         }
-        await emitRaw(task.event, task.payload);
+        if (task.callback !== undefined) {
+          await task.callback();
+        } else if (task.event !== undefined) {
+          await emitRaw(task.event, task.payload);
+        }
       }
+    },
+    async runOnMain(task: SchedulerCallback) {
+      await task();
+    },
+    async runOnBackground(task: SchedulerCallback) {
+      await task();
     },
   };
 
@@ -374,10 +460,22 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
   ) as TestNavigation;
 
   let invalidationCount = 0;
+  const toasts: string[] = [];
+  const bulletins: string[] = [];
+  const clipboardItems: string[] = [];
   const ui = Object.assign(
     {
       get invalidations(): number {
         return invalidationCount;
+      },
+      get toasts(): readonly string[] {
+        return toasts;
+      },
+      get bulletins(): readonly string[] {
+        return bulletins;
+      },
+      get clipboard(): readonly string[] {
+        return clipboardItems;
       },
     },
     {
@@ -387,6 +485,29 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
       page() {
         return Promise.reject(new BridgeError("E_UNSUPPORTED", "ui.page is not available in the test host"));
       },
+      async showToast(text: string) {
+        toasts.push(text);
+      },
+      async showBulletin(text: string) {
+        bulletins.push(text);
+      },
+      async showDialog() {
+      },
+      async showConfirm() {
+        return true;
+      },
+      async showInput() {
+        return null;
+      },
+      async showChoice() {
+        return -1;
+      },
+      async pickChat() {
+        return 0;
+      },
+      async copyToClipboard(text: string) {
+        clipboardItems.push(text);
+      },
     } satisfies Ui,
     options.ui ?? {},
   ) as TestUi;
@@ -394,6 +515,8 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
   const settings: Array<{ readonly value: SettingsEntry; readonly handle: Registration }> = [];
   const messageActions: Array<{ readonly value: MessageAction; readonly handle: Registration }> = [];
   const chatToolbarActions: Array<{ readonly value: ChatToolbarAction; readonly handle: Registration }> = [];
+  const menuProviders: Array<{ readonly value: MessageMenuProvider; readonly handle: Registration }> = [];
+  const openedCustomScreens: ScreenHandler[] = [];
 
   function addContribution<T extends { readonly id: string }>(
     target: Array<{ readonly value: T; readonly handle: Registration }>,
@@ -423,6 +546,17 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
     addChatToolbarAction(action) {
       return addContribution(chatToolbarActions, "chat toolbar action", action);
     },
+    addMessageMenuProvider(provider) {
+      const id = `menu-${menuProviders.length + 1}`;
+      const handle = registration.create(id, () => {
+        const index = menuProviders.findIndex((entry) => entry.value === provider);
+        if (index >= 0) {
+          menuProviders.splice(index, 1);
+        }
+      });
+      menuProviders.push({ value: provider, handle });
+      return handle;
+    },
   };
 
   const screens = new Map<ScreenKey, { readonly handler: ScreenHandler; readonly handle: Registration }>();
@@ -447,7 +581,13 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
       slots.set(key, { slot, spec, handle });
       return handle;
     },
+    async openCustom(handler) {
+      openedCustomScreens.push(handler);
+    },
   };
+
+  let blurStrength = 50;
+  let phoneDisplayState: PhoneDisplayState = { mode: 0 as PhoneDisplayMode, scope: 3 as PhoneDisplayScope, replacement: "" };
 
   let avatarShape: AvatarShape = 0;
   const defaultMainNavigation: MainNavigationStyle = {
@@ -464,6 +604,15 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
   const appearanceListeners = new Set<() => void>();
   const appearance: Appearance = Object.assign(
     {
+      async blurStrength() {
+        return blurStrength;
+      },
+      async setBlurStrength(strength: number) {
+        blurStrength = Math.max(1, Math.min(100, strength));
+      },
+      async resetBlurStrength() {
+        blurStrength = 50;
+      },
       async avatarShape() {
         return avatarShape;
       },
@@ -508,6 +657,19 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
       async resetMainNavigation() {
         mainNavigation = defaultMainNavigation;
       },
+      async phoneDisplay() {
+        return { ...phoneDisplayState };
+      },
+      async setPhoneDisplay(spec: PhoneDisplaySpec) {
+        phoneDisplayState = {
+          mode: spec.mode,
+          scope: spec.scope ?? (3 as PhoneDisplayScope),
+          replacement: spec.replacement ?? "",
+        };
+      },
+      async resetPhoneDisplay() {
+        phoneDisplayState = { mode: 0 as PhoneDisplayMode, scope: 3 as PhoneDisplayScope, replacement: "" };
+      },
       theme() {
         return theme;
       },
@@ -529,12 +691,27 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
           listener();
         }
       },
+      async applyTheme(spec: AppearanceSpec) {
+        await appearance.apply(spec);
+      },
       async reset() {
         theme = { base: "light", colors: {}, rawColors: {}, customColors: {} };
         appearanceState = { active: false, providerPluginId: null, appliedAt: 0 };
         for (const listener of appearanceListeners) {
           listener();
         }
+      },
+      async resetTheme() {
+        await appearance.reset();
+      },
+      async hasTheme() {
+        return appearanceState.active;
+      },
+      themeColor(_token: string, fallback: number) {
+        return fallback;
+      },
+      customColor(_key: string, fallback: number) {
+        return fallback;
       },
       async state() {
         return appearanceState;
@@ -650,11 +827,19 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
     },
   };
 
+  const hostInfo: HostInfo = {
+    versionName: options.host?.versionName ?? "13.4.6",
+    versionCode: options.host?.versionCode ?? 13460,
+    apiVersion: options.host?.apiVersion ?? 1,
+    androidSdk: options.host?.androidSdk ?? 36,
+  };
+
   let disposed = false;
   const host: TestHost = {
     context: {
       api: 1,
       plugin: info,
+      host: hostInfo,
       storage,
       scheduler,
       logger,
@@ -664,6 +849,11 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
       screens: screenApi,
       overlays,
       appearance,
+      privacy: asyncApi("privacy", options.privacy),
+      deletedMessages: asyncApi("deletedMessages", options.deletedMessages),
+      protectedContent: asyncApi("protectedContent", options.protectedContent),
+      fonts: asyncApi("fonts", options.fonts),
+      wallpapers: asyncApi("wallpapers", options.wallpapers),
       resources,
       permissions,
       events,
@@ -677,6 +867,8 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
       contacts: asyncApi("contacts", options.contacts),
       webSockets: asyncApi("webSockets", options.webSockets),
       native: asyncApi("native", options.native),
+      accounts: asyncApi("accounts", options.accounts),
+      users: asyncApi("users", options.users),
       messages: () => Promise.resolve(asyncApi("messages", options.messages)),
       chats: () => Promise.resolve(asyncApi("chats", options.chats)),
       chatAdmin: () => Promise.resolve(asyncApi("chatAdmin", options.chatAdmin)),
@@ -695,6 +887,8 @@ function buildHost(options: TestHostOptions, plugin: NextGramPlugin | undefined)
     settingsEntries: () => settings.map((candidate) => candidate.value),
     messageActions: () => messageActions.map((candidate) => candidate.value),
     chatToolbarActions: () => chatToolbarActions.map((candidate) => candidate.value),
+    messageMenuProviders: () => menuProviders.map((candidate) => candidate.value),
+    customScreens: () => openedCustomScreens,
     renderScreen,
     async runScreenAction(key, action, nodeKey, value) {
       const found = screens.get(key);

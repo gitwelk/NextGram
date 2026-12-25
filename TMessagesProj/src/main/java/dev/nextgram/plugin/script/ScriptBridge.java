@@ -21,10 +21,12 @@ import java.util.concurrent.TimeoutException;
 
 import dev.nextgram.plugin.debug.BridgeTrace;
 import dev.nextgram.plugin.host.InstalledPlugin;
+import dev.nextgram.plugin.host.MainThreadReads;
 import dev.nextgram.plugin.host.PluginFatalException;
 import dev.nextgram.plugin.host.PluginFormatException;
 import dev.nextgram.plugin.host.PluginLinkLauncher;
 import dev.nextgram.plugin.host.PluginRuntime;
+import dev.nextgram.plugin.v1.Accounts;
 import dev.nextgram.plugin.v1.Cancellable;
 import dev.nextgram.plugin.v1.ChatAdmin;
 import dev.nextgram.plugin.v1.Clipboard;
@@ -35,9 +37,12 @@ import dev.nextgram.plugin.v1.Messages;
 import dev.nextgram.plugin.v1.PermissionDeniedException;
 import dev.nextgram.plugin.v1.PluginContext;
 import dev.nextgram.plugin.v1.PluginPreferences;
+import dev.nextgram.plugin.v1.PluginUi;
 import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.Subscription;
+import dev.nextgram.plugin.v1.Users;
 import dev.nextgram.plugin.v1.WebSockets;
+import dev.nextgram.plugin.v1.capabilities.CopyRequest;
 import dev.nextgram.plugin.v1.capabilities.ChatBannedRights;
 import dev.nextgram.plugin.v1.capabilities.ChatPermissionsSnapshot;
 import dev.nextgram.plugin.v1.capabilities.CreateChannelRequest;
@@ -62,8 +67,10 @@ import dev.nextgram.plugin.v1.capabilities.HttpResponse;
 import dev.nextgram.plugin.v1.capabilities.MediaKind;
 import dev.nextgram.plugin.v1.capabilities.MediaSource;
 import dev.nextgram.plugin.v1.capabilities.Origin;
+import dev.nextgram.plugin.v1.snapshots.AccountSnapshot;
 import dev.nextgram.plugin.v1.snapshots.MessageSnapshot;
 import dev.nextgram.plugin.v1.snapshots.MessageEntity;
+import dev.nextgram.plugin.v1.snapshots.UserSnapshot;
 import dev.nextgram.plugin.v1.events.MessageActionEvent;
 import dev.nextgram.plugin.v1.capabilities.PickedFile;
 import dev.nextgram.plugin.v1.capabilities.ReactionRequest;
@@ -71,7 +78,17 @@ import dev.nextgram.plugin.v1.capabilities.SendMediaRequest;
 import dev.nextgram.plugin.v1.capabilities.SendTextRequest;
 import dev.nextgram.plugin.v1.capabilities.ChatMemberSnapshot;
 import dev.nextgram.plugin.v1.host.AppearanceHost;
+import dev.nextgram.plugin.v1.host.DeletedMessagesHost;
+import dev.nextgram.plugin.v1.host.FontHost;
+import dev.nextgram.plugin.v1.host.GhostConfig;
+import dev.nextgram.plugin.v1.host.GhostIcon;
+import dev.nextgram.plugin.v1.host.GhostMessage;
+import dev.nextgram.plugin.v1.host.GhostStats;
 import dev.nextgram.plugin.v1.host.MainNavigationStyle;
+import dev.nextgram.plugin.v1.host.PrivacyHost;
+import dev.nextgram.plugin.v1.host.ProtectedContentHost;
+import dev.nextgram.plugin.v1.host.SavedMedia;
+import dev.nextgram.plugin.v1.host.WallpaperHost;
 import dev.nextgram.plugin.v1.media.CapturePhotoRequest;
 import dev.nextgram.plugin.v1.media.MediaLimits;
 import dev.nextgram.plugin.v1.media.MediaPlayerHandle;
@@ -84,6 +101,8 @@ import dev.nextgram.plugin.v1.android.AndroidHost;
 import dev.nextgram.plugin.v1.android.OverlayAnchor;
 import dev.nextgram.plugin.v1.android.OverlayHandle;
 import dev.nextgram.plugin.v1.android.OverlaySpec;
+import dev.nextgram.plugin.v1.ui.DialogSpec;
+import dev.nextgram.plugin.v1.ui.IconRef;
 import dev.nextgram.plugin.v1.ui.LocalizedText;
 import dev.nextgram.plugin.v1.ui.SettingsContext;
 import dev.nextgram.plugin.v1.ui.SettingsEntry;
@@ -92,6 +111,8 @@ import dev.nextgram.plugin.v1.ui.SettingsSpec;
 import dev.nextgram.plugin.v1.ui.declarative.SelectOption;
 import dev.nextgram.plugin.v1.ui.declarative.UiNode;
 import dev.nextgram.plugin.v1.ui.declarative.UiTreeValidator;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuAction;
+import dev.nextgram.plugin.v1.ui.menu.MessageMenuSpec;
 
 final class ScriptBridge {
 
@@ -109,6 +130,10 @@ final class ScriptBridge {
     private final Set<String> oneShotTimers = new HashSet<>();
     private final Map<String, Registration> screenRegistrations = new LinkedHashMap<>();
     private final Map<String, Registration> slotRegistrations = new LinkedHashMap<>();
+    private final Map<String, Registration> settingsRegistrations = new LinkedHashMap<>();
+    private final Map<String, Registration> messageActionRegistrations = new LinkedHashMap<>();
+    private final Map<String, Registration> chatActionRegistrations = new LinkedHashMap<>();
+    private final Map<String, Registration> messageMenuRegistrations = new LinkedHashMap<>();
     private final Map<String, OverlayHandle> overlayHandles = new LinkedHashMap<>();
     private final Map<String, MediaPlayerHandle> playerHandles = new LinkedHashMap<>();
     private final Map<String, VoiceRecording> recordingHandles = new LinkedHashMap<>();
@@ -154,6 +179,10 @@ final class ScriptBridge {
         for (Registration registration : slots) {
             registration.close();
         }
+        closeRegistrations(settingsRegistrations);
+        closeRegistrations(messageActionRegistrations);
+        closeRegistrations(chatActionRegistrations);
+        closeRegistrations(messageMenuRegistrations);
         List<OverlayHandle> overlays;
         synchronized (overlayHandles) {
             overlays = new ArrayList<>(overlayHandles.values());
@@ -320,6 +349,9 @@ final class ScriptBridge {
         if ("screens.removeSlot".equals(method)) {
             return removeSlot(request);
         }
+        if ("screens.openCustom".equals(method)) {
+            return openCustomScreen(request);
+        }
         if (method.startsWith("overlays.")) {
             return overlays(method, request);
         }
@@ -329,12 +361,14 @@ final class ScriptBridge {
         if (method.startsWith("scheduler.")) {
             return scheduler(method, request);
         }
-        if ("ui.invalidate".equals(method)) {
-            dev.nextgram.plugin.ui.PluginUiInvalidator.invalidate(descriptor.id());
-            return null;
+        if (method.startsWith("ui.")) {
+            return ui(method, request);
         }
-        if ("ui.page".equals(method)) {
-            throw new PluginFormatException("E_UNSUPPORTED_API", "Paged lists are not available in this host");
+        if (method.startsWith("accounts.")) {
+            return accounts(method);
+        }
+        if (method.startsWith("users.")) {
+            return users(method, request);
         }
         if (method.startsWith("contributions.")) {
             return contribution(method, request);
@@ -386,6 +420,21 @@ final class ScriptBridge {
         }
         if (method.startsWith("appearance.")) {
             return appearance(method, request);
+        }
+        if (method.startsWith("privacy.")) {
+            return privacy(method, request);
+        }
+        if (method.startsWith("deletedMessages.")) {
+            return deletedMessages(method, request);
+        }
+        if (method.startsWith("protectedContent.")) {
+            return protectedContent(method, request);
+        }
+        if (method.startsWith("fonts.")) {
+            return fonts(method, request);
+        }
+        if (method.startsWith("wallpapers.")) {
+            return wallpapers(method, request);
         }
         if ("resources.apply".equals(method)) {
             await(context.require(dev.nextgram.plugin.v1.host.ResourcesHost.class).apply(resources(request)));
@@ -476,7 +525,9 @@ final class ScriptBridge {
     }
 
     private Object storage(String method, JSONObject request) throws Exception {
-        PluginPreferences preferences = context.storage().global();
+        PluginPreferences preferences = request.has("account") && !request.isNull("account")
+                ? context.storage().account(request.getInt("account"))
+                : context.storage().global();
         String key = request.optString("key", "");
         switch (method) {
             case "storage.get":
@@ -505,11 +556,19 @@ final class ScriptBridge {
     private Object settings(JSONObject request) {
         String id = request.optString("id", "");
         String title = request.optString("title", id);
-        context.contributions().addSettingsEntry(
-                SettingsEntry.builder(id)
-                        .title(LocalizedText.of(title))
-                        .screen(() -> settingsScreen(id, title, Collections.emptyList()))
-                        .build());
+        String subtitle = request.optString("subtitle", "");
+        SettingsEntry.Builder builder = SettingsEntry.builder(id)
+                .title(LocalizedText.of(title))
+                .screen(() -> settingsScreen(id, title, Collections.emptyList()));
+        if (!subtitle.isEmpty()) {
+            builder.subtitle(LocalizedText.of(subtitle));
+        }
+        IconRef icon = parseIconRef(request.opt("icon"));
+        if (icon != null) {
+            builder.icon(icon);
+        }
+        Registration registration = context.contributions().addSettingsEntry(builder.build());
+        replaceRegistration(settingsRegistrations, id, registration);
         return null;
     }
 
@@ -600,15 +659,25 @@ final class ScriptBridge {
             case "badge":
                 builder.infoRow(title);
                 return;
+            case "section":
+                builder.section(key, title);
+                return;
             case "divider":
                 builder.divider();
                 return;
             case "switch":
             case "checkbox":
-                builder.switchRow(key, title, Boolean.TRUE.equals(node.booleanValue()), node.icon());
+                if (!node.subtitle().isEmpty()) {
+                    builder.switchRow(key, title, node.subtitle(), Boolean.TRUE.equals(node.booleanValue()), node.icon());
+                } else {
+                    builder.switchRow(key, title, Boolean.TRUE.equals(node.booleanValue()), node.icon());
+                }
                 return;
             case "textField":
-                builder.textRow(key, title, node.value(), node.icon());
+                builder.textRow(key, title, node.value(), node.multiline(), node.icon());
+                return;
+            case "numberField":
+                builder.numberRow(key, title, node.numericValue() != null ? node.numericValue().intValue() : 0, node.icon());
                 return;
             case "slider":
                 int min = node.min() != null ? node.min().intValue() : 0;
@@ -697,6 +766,162 @@ final class ScriptBridge {
             registration.close();
         }
         return null;
+    }
+
+    private Object openCustomScreen(JSONObject request) throws Exception {
+        String id = request.getString("id");
+        context.require(AndroidHost.class).openScreen(
+                new dev.nextgram.plugin.ui.DeclarativeScreenAdapter(new ScriptScreen(adapter, id)));
+        return null;
+    }
+
+    private Object ui(String method, JSONObject request) throws Exception {
+        if ("ui.invalidate".equals(method)) {
+            dev.nextgram.plugin.ui.PluginUiInvalidator.invalidate(descriptor.id());
+            return null;
+        }
+        if ("ui.page".equals(method)) {
+            throw new PluginFormatException("E_UNSUPPORTED_API", "Paged lists are not available in this host");
+        }
+        PluginUi ui = context.ui();
+        switch (method) {
+            case "ui.showToast": {
+                String text = request.optString("text", "");
+                MainThreadReads.read(() -> {
+                    ui.showToast(text);
+                    return null;
+                });
+                return null;
+            }
+            case "ui.showBulletin": {
+                String text = request.optString("text", "");
+                MainThreadReads.read(() -> {
+                    ui.showBulletin(text);
+                    return null;
+                });
+                return null;
+            }
+            case "ui.showDialog": {
+                DialogSpec spec = DialogSpec.builder()
+                        .title(optionalString(request, "title"))
+                        .message(optionalString(request, "message"))
+                        .positive(request.optString("positive", "OK"), null)
+                        .negative(optionalString(request, "negative"), null)
+                        .destructive(request.optBoolean("destructive", false))
+                        .build();
+                MainThreadReads.read(() -> {
+                    ui.showDialog(spec);
+                    return null;
+                });
+                return null;
+            }
+            case "ui.showConfirm": {
+                DialogSpec spec = DialogSpec.builder()
+                        .title(optionalString(request, "title"))
+                        .message(optionalString(request, "message"))
+                        .positive(request.optString("positive", "OK"), null)
+                        .negative(request.optString("negative", "Cancel"), null)
+                        .destructive(request.optBoolean("destructive", false))
+                        .build();
+                CompletableFuture<Boolean> future = MainThreadReads.read(() -> ui.showConfirm(spec));
+                return await(future);
+            }
+            case "ui.showInput": {
+                String title = optionalString(request, "title");
+                String message = optionalString(request, "message");
+                String initialValue = optionalString(request, "initialValue");
+                String hint = optionalString(request, "hint");
+                String positive = request.optString("positive", "OK");
+                String negative = request.optString("negative", "Cancel");
+                CompletableFuture<String> future = MainThreadReads.read(() ->
+                        ui.showInputDialog(title, message, initialValue, hint, positive, negative));
+                String value = await(future);
+                return value != null ? value : JSONObject.NULL;
+            }
+            case "ui.showChoice": {
+                String title = optionalString(request, "title");
+                JSONArray items = request.optJSONArray("options");
+                List<CharSequence> options = new ArrayList<>();
+                if (items != null) {
+                    for (int index = 0; index < items.length(); index++) {
+                        options.add(items.optString(index, ""));
+                    }
+                }
+                int selectedIndex = request.optInt("selectedIndex", -1);
+                CompletableFuture<Integer> future = MainThreadReads.read(() ->
+                        ui.showSingleChoiceDialog(title, options, selectedIndex));
+                return await(future);
+            }
+            case "ui.pickChat": {
+                int account = request.optInt("account", 0);
+                String title = optionalString(request, "title");
+                CompletableFuture<Long> future = MainThreadReads.read(() -> ui.pickChat(account, title));
+                return await(future);
+            }
+            case "ui.copyToClipboard": {
+                String text = request.optString("text", "");
+                MainThreadReads.read(() -> {
+                    ui.copyToClipboard(text);
+                    return null;
+                });
+                return null;
+            }
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "UI method is not available: " + method);
+        }
+    }
+
+    private Object accounts(String method) throws Exception {
+        Accounts accounts = context.accounts();
+        switch (method) {
+            case "accounts.list": {
+                JSONArray array = new JSONArray();
+                for (AccountSnapshot snapshot : accounts.list()) {
+                    JSONObject item = new JSONObject();
+                    item.put("id", snapshot.id());
+                    item.put("displayName", snapshot.displayName());
+                    item.put("active", snapshot.active());
+                    array.put(item);
+                }
+                return array;
+            }
+            case "accounts.current":
+                return accounts.current();
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Accounts method is not available: " + method);
+        }
+    }
+
+    private Object users(String method, JSONObject request) throws Exception {
+        Users users = context.users();
+        int account = request.optInt("account", 0);
+        switch (method) {
+            case "users.getUser":
+                return userSnapshot(users.getUser(account, request.getLong("userId")));
+            case "users.getCurrentUser":
+                return userSnapshot(users.getCurrentUser(account));
+            case "users.getUsers": {
+                JSONArray array = new JSONArray();
+                for (UserSnapshot snapshot : users.getUsers(account, longs(request.optJSONArray("userIds")))) {
+                    array.put(userSnapshot(snapshot));
+                }
+                return array;
+            }
+            case "users.searchUsers": {
+                JSONArray array = new JSONArray();
+                for (UserSnapshot snapshot : users.searchUsers(
+                        account, request.optString("query", ""), request.optInt("limit", 20))) {
+                    array.put(userSnapshot(snapshot));
+                }
+                return array;
+            }
+            case "users.getUserBio": {
+                String bio = users.getUserBio(account, request.getLong("userId"));
+                return bio != null ? bio : JSONObject.NULL;
+            }
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Users method is not available: " + method);
+        }
     }
 
     private Object overlays(String method, JSONObject request) throws Exception {
@@ -840,6 +1065,18 @@ final class ScriptBridge {
                 }
                 return null;
             }
+            case "scheduler.cancel": {
+                String taskId = request.getString("taskId");
+                Cancellable pending;
+                synchronized (timers) {
+                    oneShotTimers.remove(taskId);
+                    pending = timers.remove(taskId);
+                }
+                if (pending != null) {
+                    pending.cancel();
+                }
+                return null;
+            }
             case "scheduler.cancelAll": {
                 List<Cancellable> pending;
                 synchronized (timers) {
@@ -876,22 +1113,68 @@ final class ScriptBridge {
         String id = request.optString("id", "");
         String title = request.optString("title", id);
         String permission = request.optString("permission", "");
+        IconRef icon = parseIconRef(request.opt("icon"));
         switch (method) {
-            case "contributions.messageAction":
-                context.contributions().addMessageAction(dev.nextgram.plugin.v1.ui.MessageAction.builder(id)
-                        .title(dev.nextgram.plugin.v1.ui.LocalizedText.of(title))
-                        .permission(permission.isEmpty() ? null : permission)
-                        .handler((messageContext, message) -> adapter.dispatchAction(
-                                "message_action", id, id, "", snapshot(message).toString()))
-                        .build());
+            case "contributions.messageAction": {
+                dev.nextgram.plugin.v1.ui.MessageAction.Builder builder =
+                        dev.nextgram.plugin.v1.ui.MessageAction.builder(id)
+                                .title(LocalizedText.of(title))
+                                .permission(permission.isEmpty() ? null : permission)
+                                .handler((messageContext, message) -> adapter.dispatchAction(
+                                        "message_action", id, id, "", snapshot(message).toString()));
+                if (icon != null) {
+                    builder.icon(icon);
+                }
+                replaceRegistration(messageActionRegistrations, id,
+                        context.contributions().addMessageAction(builder.build()));
                 return null;
-            case "contributions.chatAction":
-                context.contributions().addChatToolbarAction(dev.nextgram.plugin.v1.ui.ChatToolbarAction.builder(id)
-                        .title(dev.nextgram.plugin.v1.ui.LocalizedText.of(title))
-                        .permission(permission.isEmpty() ? null : permission)
-                        .handler((chatContext, dialog) -> adapter.dispatchAction(
-                                "chat_action", id, id, "", dialog(dialog).toString()))
-                        .build());
+            }
+            case "contributions.chatAction": {
+                dev.nextgram.plugin.v1.ui.ChatToolbarAction.Builder builder =
+                        dev.nextgram.plugin.v1.ui.ChatToolbarAction.builder(id)
+                                .title(LocalizedText.of(title))
+                                .permission(permission.isEmpty() ? null : permission)
+                                .handler((chatContext, dialog) -> adapter.dispatchAction(
+                                        "chat_action", id, id, "", dialog(dialog).toString()));
+                if (icon != null) {
+                    builder.icon(icon);
+                }
+                replaceRegistration(chatActionRegistrations, id,
+                        context.contributions().addChatToolbarAction(builder.build()));
+                return null;
+            }
+            case "contributions.messageMenu": {
+                Registration registration = context.contributions().addMessageMenuProvider(menuContext -> {
+                    JSONObject payload = new JSONObject();
+                    try {
+                        payload.put("dialogId", menuContext.dialogId());
+                        payload.put("message", snapshot(menuContext.message()));
+                    } catch (JSONException ignored) {
+                    }
+                    String raw = adapter.buildMessageMenu(id, payload.toString());
+                    if (raw == null || raw.isEmpty() || "null".equals(raw)) {
+                        return null;
+                    }
+                    try {
+                        return parseMessageMenu(new JSONObject(raw));
+                    } catch (JSONException error) {
+                        return null;
+                    }
+                });
+                replaceRegistration(messageMenuRegistrations, id, registration);
+                return null;
+            }
+            case "contributions.removeSettings":
+                removeRegistration(settingsRegistrations, id);
+                return null;
+            case "contributions.removeMessageAction":
+                removeRegistration(messageActionRegistrations, id);
+                return null;
+            case "contributions.removeChatAction":
+                removeRegistration(chatActionRegistrations, id);
+                return null;
+            case "contributions.removeMessageMenu":
+                removeRegistration(messageMenuRegistrations, id);
                 return null;
             default:
                 throw new PluginFormatException("E_UNSUPPORTED_API", "Contribution method is not available: " + method);
@@ -1014,6 +1297,13 @@ final class ScriptBridge {
                 }
                 json.put("type", messageEvent.type().name());
                 json.put("message", snapshot(messageEvent.message()));
+                if (messageEvent.type() == dev.nextgram.plugin.v1.events.MessageEvent.Type.DELETED
+                        && messageEvent.message() != null) {
+                    json.put("dialogId", messageEvent.message().dialogId());
+                    JSONArray ids = new JSONArray();
+                    ids.put(messageEvent.message().messageId());
+                    json.put("messageIds", ids);
+                }
             } else if (event instanceof dev.nextgram.plugin.v1.events.ChatOpenedEvent) {
                 json.put("dialog", dialog(((dev.nextgram.plugin.v1.events.ChatOpenedEvent) event).dialog()));
             } else if (event instanceof dev.nextgram.plugin.v1.events.ChatClosedEvent) {
@@ -1339,6 +1629,33 @@ final class ScriptBridge {
             case "chats.getDialogs":
                 return dialogs(context.chats().getDialogs(
                         request.getInt("account"), request.getInt("limit")));
+            case "chats.searchDialogs":
+                return dialogs(context.chats().searchDialogs(
+                        request.getInt("account"),
+                        request.optString("query", ""),
+                        request.optInt("limit", 20)));
+            case "chats.getDialogByUsername":
+                return dialog(context.chats().getDialogByUsername(
+                        request.getInt("account"),
+                        request.optString("username", "")));
+            case "chats.pinDialog":
+                await(context.chats().pinDialog(
+                        request.getInt("account"),
+                        request.getLong("dialogId"),
+                        request.optBoolean("pinned", true)));
+                return null;
+            case "chats.muteDialog":
+                await(context.chats().muteDialog(
+                        request.getInt("account"),
+                        request.getLong("dialogId"),
+                        request.optInt("muteUntil", 0)));
+                return null;
+            case "chats.archiveDialog":
+                await(context.chats().archiveDialog(
+                        request.getInt("account"),
+                        request.getLong("dialogId"),
+                        request.optBoolean("archived", true)));
+                return null;
             case "chats.getMembers":
                 return members(context.chats().getMembers(
                         request.getInt("account"), request.getLong("dialogId"),
@@ -2001,16 +2318,226 @@ final class ScriptBridge {
             case "appearance.resetMainNavigation":
                 host.resetMainNavigation();
                 return null;
+            case "appearance.apply":
             case "appearance.applyTheme":
                 await(host.applyTheme(theme(request)));
                 return null;
+            case "appearance.reset":
             case "appearance.resetTheme":
                 host.resetTheme();
                 return null;
+            case "appearance.hasTheme":
+                return host.hasTheme();
             case "appearance.themeColor":
                 return host.themeColor(request.optString("token"), request.optInt("fallback", 0));
+            case "appearance.customColor":
+                return host.customColor(request.optString("key"), request.optInt("fallback", 0));
+            case "appearance.phoneDisplay":
+                return new JSONObject()
+                        .put("mode", host.phoneDisplayMode())
+                        .put("scope", host.phoneDisplayScope())
+                        .put("replacement", host.phoneDisplayReplacement());
+            case "appearance.setPhoneDisplay":
+                host.setPhoneDisplay(
+                        request.optInt("mode", AppearanceHost.PHONE_DISPLAY_DEFAULT),
+                        request.optInt("scope", AppearanceHost.PHONE_SCOPE_ALL),
+                        request.optString("replacement", ""));
+                return null;
+            case "appearance.resetPhoneDisplay":
+                host.resetPhoneDisplay();
+                return null;
+            case "appearance.state": {
+                PluginRuntime runtime = PluginRuntime.peek();
+                String provider = runtime != null ? runtime.appearanceRuntime().activePluginId() : null;
+                boolean active = provider != null;
+                return new JSONObject()
+                        .put("active", active)
+                        .put("providerPluginId", active ? provider : JSONObject.NULL)
+                        .put("appliedAt", 0);
+            }
             default:
                 throw new IllegalArgumentException("E_UNSUPPORTED_API: Appearance method is not available: " + method);
+        }
+    }
+
+    private Object privacy(String method, JSONObject request) throws Exception {
+        PrivacyHost host = context.require(PrivacyHost.class);
+        switch (method) {
+            case "privacy.presenceMode":
+                return host.presenceMode();
+            case "privacy.setPresenceMode":
+                host.setPresenceMode(request.optInt("mode", PrivacyHost.PRESENCE_NORMAL));
+                return null;
+            case "privacy.hideTyping":
+                return host.hideTyping();
+            case "privacy.setHideTyping":
+                host.setHideTyping(request.optBoolean("hide", false));
+                return null;
+            case "privacy.hideReadReceipts":
+                return host.hideReadReceipts();
+            case "privacy.setHideReadReceipts":
+                host.setHideReadReceipts(request.optBoolean("hide", false));
+                return null;
+            case "privacy.hideStoryViews":
+                return host.hideStoryViews();
+            case "privacy.setHideStoryViews":
+                host.setHideStoryViews(request.optBoolean("hide", false));
+                return null;
+            case "privacy.sendDelaySeconds":
+                return host.sendDelaySeconds();
+            case "privacy.setSendDelaySeconds":
+                host.setSendDelaySeconds(request.optInt("seconds", 0));
+                return null;
+            case "privacy.goOfflineNow":
+                host.goOfflineNow();
+                return null;
+            case "privacy.goOnlineNow":
+                host.goOnlineNow();
+                return null;
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Privacy method is not available: " + method);
+        }
+    }
+
+    private Object deletedMessages(String method, JSONObject request) throws Exception {
+        DeletedMessagesHost host = context.require(DeletedMessagesHost.class);
+        switch (method) {
+            case "deletedMessages.config": {
+                GhostConfig config = host.config();
+                return new JSONObject()
+                        .put("enabled", config.enabled())
+                        .put("opacityPercent", config.opacityPercent())
+                        .put("icon", config.icon().name())
+                        .put("retentionDays", config.retentionDays())
+                        .put("maxBytes", config.maxBytes());
+            }
+            case "deletedMessages.configure": {
+                GhostIcon icon = GhostIcon.CROSS;
+                String rawIcon = request.optString("icon", "CROSS");
+                try {
+                    icon = GhostIcon.valueOf(enumName(rawIcon));
+                } catch (IllegalArgumentException ignored) {
+                }
+                host.configure(GhostConfig.builder()
+                        .enabled(request.optBoolean("enabled", false))
+                        .opacityPercent(request.optInt("opacityPercent", 45))
+                        .icon(icon)
+                        .retentionDays(request.optInt("retentionDays", 30))
+                        .maxBytes(request.optLong("maxBytes", 256L * 1024 * 1024))
+                        .build());
+                return null;
+            }
+            case "deletedMessages.stats": {
+                GhostStats stats = host.stats();
+                return new JSONObject()
+                        .put("count", stats.count())
+                        .put("bytes", stats.bytes())
+                        .put("oldestDeletedAt", stats.oldestDeletedAt())
+                        .put("newestDeletedAt", stats.newestDeletedAt());
+            }
+            case "deletedMessages.list":
+                return ghostMessages(host.list(
+                        request.optInt("account", 0),
+                        request.optLong("dialogId", 0),
+                        request.optInt("offset", 0),
+                        request.optInt("limit", 50)));
+            case "deletedMessages.search":
+                return ghostMessages(host.search(
+                        request.optInt("account", 0),
+                        request.optString("query", ""),
+                        request.optInt("offset", 0),
+                        request.optInt("limit", 50)));
+            case "deletedMessages.delete":
+                await(host.delete(
+                        request.optInt("account", 0),
+                        request.optLong("dialogId", 0),
+                        request.optInt("messageId", 0)));
+                return null;
+            case "deletedMessages.clear":
+                await(host.clear());
+                return null;
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Deleted messages method is not available: " + method);
+        }
+    }
+
+    private Object protectedContent(String method, JSONObject request) throws Exception {
+        ProtectedContentHost host = context.require(ProtectedContentHost.class);
+        switch (method) {
+            case "protectedContent.isProtected":
+                return host.isProtected(request.optInt("account", 0), request.optLong("dialogId", 0));
+            case "protectedContent.isProtectedMessage":
+                return host.isProtectedMessage(
+                        request.optInt("account", 0),
+                        request.optLong("dialogId", 0),
+                        request.optInt("messageId", 0));
+            case "protectedContent.saveMedia": {
+                SavedMedia saved = await(host.saveMedia(
+                        request.optInt("account", 0),
+                        request.optLong("dialogId", 0),
+                        request.optInt("messageId", 0)));
+                return new JSONObject()
+                        .put("uri", saved.uri())
+                        .put("fileName", saved.fileName() != null ? saved.fileName() : JSONObject.NULL)
+                        .put("mimeType", saved.mimeType() != null ? saved.mimeType() : JSONObject.NULL)
+                        .put("size", saved.size())
+                        .put("kind", saved.kind() != null ? saved.kind().name() : "OTHER");
+            }
+            case "protectedContent.copyMessages":
+                return snapshots(await(host.copyMessages(CopyRequest.builder()
+                        .account(request.optInt("account", 0))
+                        .fromDialogId(request.optLong("fromDialogId", 0))
+                        .toDialogId(request.optLong("toDialogId", 0))
+                        .messageIds(ints(request.optJSONArray("messageIds")))
+                        .silent(request.optBoolean("silent", false))
+                        .build())));
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Protected content method is not available: " + method);
+        }
+    }
+
+    private Object fonts(String method, JSONObject request) throws Exception {
+        FontHost host = context.require(FontHost.class);
+        switch (method) {
+            case "fonts.applyFromUri":
+                await(host.applyFromUri(request.getString("contentUri")));
+                return null;
+            case "fonts.restore":
+                await(host.restore());
+                return null;
+            case "fonts.clear":
+                host.clear();
+                return null;
+            case "fonts.hasStoredFont":
+                return host.hasStoredFont();
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Font method is not available: " + method);
+        }
+    }
+
+    private Object wallpapers(String method, JSONObject request) throws Exception {
+        WallpaperHost host = context.require(WallpaperHost.class);
+        switch (method) {
+            case "wallpapers.applyFromUri":
+                await(host.applyFromUri(
+                        request.getString("contentUri"),
+                        request.optInt("blur", WallpaperHost.DEFAULT_BLUR)));
+                return null;
+            case "wallpapers.restore":
+                await(host.restore(request.optInt("blur", WallpaperHost.DEFAULT_BLUR)));
+                return null;
+            case "wallpapers.setBlur":
+                await(host.setBlur(request.optInt("blur", WallpaperHost.DEFAULT_BLUR)));
+                return null;
+            case "wallpapers.clear":
+                host.clear();
+                return null;
+            case "wallpapers.hasStoredWallpaper":
+                return host.hasStoredWallpaper();
+            case "wallpapers.blur":
+                return host.blur();
+            default:
+                throw new PluginFormatException("E_UNSUPPORTED_API", "Wallpaper method is not available: " + method);
         }
     }
 
@@ -2445,9 +2972,151 @@ final class ScriptBridge {
             json.put("group", dialog.group());
             json.put("channel", dialog.channel());
             json.put("secret", dialog.secret());
+            json.put("unreadCount", dialog.unreadCount());
+            json.put("pinned", dialog.pinned());
+            json.put("muted", dialog.muted());
+            json.put("archived", dialog.archived());
+            json.put("username", dialog.username());
+            json.put("lastMessageDate", dialog.lastMessageDate());
+            json.put("participantsCount", dialog.participantsCount());
+            json.put("folderId", dialog.folderId());
         } catch (JSONException ignored) {
         }
         return json;
+    }
+
+    private static JSONObject userSnapshot(UserSnapshot user) {
+        if (user == null) {
+            return null;
+        }
+        JSONObject json = new JSONObject();
+        try {
+            json.put("id", user.id());
+            json.put("displayName", user.displayName());
+            json.put("username", user.username() != null ? user.username() : "");
+            json.put("bot", user.bot());
+            json.put("firstName", user.firstName());
+            json.put("lastName", user.lastName());
+            json.put("verified", user.verified());
+            json.put("premium", user.premium());
+            json.put("scam", user.scam());
+            json.put("fake", user.fake());
+            json.put("mutualContact", user.mutualContact());
+            json.put("online", user.online());
+            json.put("lastSeenEpochSec", user.lastSeenEpochSec());
+        } catch (JSONException ignored) {
+        }
+        return json;
+    }
+
+    private static JSONArray ghostMessages(List<GhostMessage> list) {
+        JSONArray array = new JSONArray();
+        for (GhostMessage message : list) {
+            JSONObject json = new JSONObject();
+            try {
+                json.put("account", message.account());
+                json.put("dialogId", message.dialogId());
+                json.put("messageId", message.messageId());
+                json.put("date", message.date());
+                json.put("senderId", message.senderId());
+                json.put("senderName", message.senderName());
+                json.put("outgoing", message.outgoing());
+                json.put("kind", message.kind() != null ? message.kind().name() : "OTHER");
+                json.put("text", message.text() != null ? message.text() : JSONObject.NULL);
+                json.put("caption", message.caption() != null ? message.caption() : JSONObject.NULL);
+                json.put("mediaPath", message.mediaPath() != null ? message.mediaPath() : JSONObject.NULL);
+                json.put("mediaName", message.mediaName() != null ? message.mediaName() : JSONObject.NULL);
+                json.put("mediaMime", message.mediaMime() != null ? message.mediaMime() : JSONObject.NULL);
+                json.put("mediaSize", message.mediaSize());
+                json.put("deletedAt", message.deletedAt());
+            } catch (JSONException ignored) {
+            }
+            array.put(json);
+        }
+        return array;
+    }
+
+    private static void replaceRegistration(Map<String, Registration> map, String id, Registration registration) {
+        Registration previous;
+        synchronized (map) {
+            previous = map.put(id, registration);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    private static void removeRegistration(Map<String, Registration> map, String id) {
+        Registration previous;
+        synchronized (map) {
+            previous = map.remove(id);
+        }
+        if (previous != null) {
+            previous.close();
+        }
+    }
+
+    private static void closeRegistrations(Map<String, Registration> map) {
+        List<Registration> copy;
+        synchronized (map) {
+            copy = new ArrayList<>(map.values());
+            map.clear();
+        }
+        for (Registration registration : copy) {
+            registration.close();
+        }
+    }
+
+    private static String optionalString(JSONObject request, String key) {
+        if (!request.has(key) || request.isNull(key)) {
+            return null;
+        }
+        String value = request.optString(key, null);
+        return value != null && !value.isEmpty() ? value : null;
+    }
+
+    private static IconRef parseIconRef(Object value) {
+        if (value instanceof String && !((String) value).isEmpty()) {
+            return IconRef.host((String) value);
+        }
+        if (value instanceof JSONObject) {
+            JSONObject icon = (JSONObject) value;
+            String type = icon.optString("type", "");
+            if ("host".equals(type) && !icon.optString("name", "").isEmpty()) {
+                return IconRef.host(icon.optString("name"));
+            }
+            if ("asset".equals(type) && !icon.optString("path", "").isEmpty()) {
+                return IconRef.asset(icon.optString("path"));
+            }
+        }
+        return null;
+    }
+
+    private static MessageMenuSpec parseMessageMenu(JSONObject json) {
+        MessageMenuSpec.Builder builder = MessageMenuSpec.builder()
+                .showReactions(json.optBoolean("showReactions", true))
+                .blurBackground(json.optBoolean("blurBackground", true))
+                .backgroundBlurStrength(json.optInt("backgroundBlurStrength",
+                        MessageMenuSpec.DEFAULT_BACKGROUND_BLUR_STRENGTH));
+        JSONArray primary = json.optJSONArray("primary");
+        if (primary != null) {
+            for (int index = 0; index < primary.length(); index++) {
+                try {
+                    builder.primary(MessageMenuAction.valueOf(enumName(primary.optString(index, ""))));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        JSONArray secondary = json.optJSONArray("secondary");
+        if (secondary != null) {
+            for (int index = 0; index < secondary.length(); index++) {
+                try {
+                    builder.secondary(MessageMenuAction.valueOf(enumName(secondary.optString(index, ""))));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        return builder.build();
     }
 
     private static JSONArray dialogs(List<DialogSnapshot> dialogs) {

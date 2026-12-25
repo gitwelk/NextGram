@@ -59,6 +59,10 @@ public final class PluginScreenContextImpl implements ScreenContext, ChatListScr
     private final String pluginId;
     private final ScreenKey screenKey;
 
+    public static Navigation standaloneNavigation(String pluginId) {
+        return new PluginScreenContextImpl(null, null, pluginId, null);
+    }
+
     PluginScreenContextImpl(
             BaseFragment fragment,
             View rootView,

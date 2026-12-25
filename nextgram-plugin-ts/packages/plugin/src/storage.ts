@@ -6,3 +6,7 @@ export interface Storage {
   keys(): Promise<readonly string[]>;
   clear(): Promise<void>;
 }
+
+export interface ScopedStorage extends Storage {
+  account(accountId: number): Storage;
+}

@@ -12,8 +12,11 @@ the tree:
 
 - lifecycle callbacks, plugin info, host info, storage, scheduler, logger, permissions,
   declarative settings, message actions, chat toolbar actions and services;
-- `accounts()`, `chats()` and `messages()` with read, send, edit, delete, forward,
+- `accounts()`, `users()`, `chats()` (including search, username lookup, pin/mute/archive and
+  enriched `DialogSnapshot`) and `messages()` with read, send, edit, delete, forward,
   reaction, typing and draft methods;
+- `ui()` including `showInputDialog` and `showSingleChoiceDialog`;
+- discovery constants: `ErrorCodes`, `HostIcons`, `ResourceIcons` and `ResourceStrings`;
 - `chatAdmin()`, `automation()`, `http()`, `media()` and `notifications()`;
 - `files()` for the plugin sandbox and `integrations()` for clipboard, location,
   contacts and WebSocket;
@@ -42,13 +45,15 @@ surfaces. The stable `formatVersion` and `api` stay `1`.
 | `dev.nextgram:plugin-sdk-v1` | Core contracts, data snapshots, permissions, settings spec | Available as `nextgram-plugin-sdk` |
 | `dev.nextgram:plugin-sdk-v1-android` | Android host, screen/slot contracts, view creation | Available as `nextgram-plugin-sdk-android` |
 | `dev.nextgram:plugin-sdk-v1-internal` | Unstable typed facade for trusted Java and hybrid packages | Available as `nextgram-plugin-sdk-internal` |
-| `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit rules, snapshot fixtures | Planned |
-| `@nextgram/plugin` | TypeScript types and helpers for script plugins | Available in `nextgram-plugin-ts/packages/plugin` |
-| `@nextgram/cli` | TypeScript build and `.ngp` packaging | Available in `nextgram-plugin-ts/packages/cli` |
+| `dev.nextgram:plugin-sdk-v1-test` | Fake host, JUnit fixtures (`dev.nextgram.plugin.v1.testing.*`) | Available as `nextgram-plugin-sdk-test` |
+| `@nextgram/plugin` | TypeScript types, catalogs and helpers for script plugins | Available in `nextgram-plugin-ts/packages/plugin` |
+| `@nextgram/cli` | TypeScript scaffold, doctor, inspect, keygen, build and `.ngp` packaging | Available in `nextgram-plugin-ts/packages/cli` |
 
 The repository modules today are `nextgram-plugin-sdk`,
-`nextgram-plugin-sdk-android` and `nextgram-plugin-sdk-internal`. The TypeScript
-packages live in `nextgram-plugin-ts/packages`. The test module is still planned.
+`nextgram-plugin-sdk-android`, `nextgram-plugin-sdk-internal` and
+`nextgram-plugin-sdk-test`. The TypeScript packages live in
+`nextgram-plugin-ts/packages`. Run `tools/export-sdk.sh` to export standalone JARs,
+contracts, schema and `LLMS.md` for building outside this repository (`NGP_SDK_DIR`).
 
 Packages:
 

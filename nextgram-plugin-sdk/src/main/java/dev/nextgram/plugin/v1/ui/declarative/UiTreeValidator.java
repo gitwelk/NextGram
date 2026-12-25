@@ -25,7 +25,8 @@ public final class UiTreeValidator {
 
     private static final Set<String> TYPES = new LinkedHashSet<>(Arrays.asList(
             "column", "row", "stack", "scroll", "list", "grid", "text", "richText",
-            "image", "icon", "button", "iconButton", "settingsPage", "textField", "switch", "slider",
+            "image", "icon", "button", "iconButton", "settingsPage", "section",
+            "textField", "numberField", "switch", "slider",
             "select", "checkbox", "spacer", "divider", "card", "avatar", "badge",
             "progress", "canvas"
     ));
@@ -90,7 +91,7 @@ public final class UiTreeValidator {
     }
 
     private static String checkStrings(UiNode node) {
-        if (tooLong(node.text()) || tooLong(node.src()) || tooLong(node.name())
+        if (tooLong(node.text()) || tooLong(node.subtitle()) || tooLong(node.src()) || tooLong(node.name())
                 || tooLong(node.value()) || tooLong(node.placeholder())
                 || tooLong(node.action()) || tooLong(node.onLongPress())
                 || tooLong(node.onSwipe()) || tooLong(node.onDoubleTap())

@@ -21,9 +21,19 @@ public interface Chats {
 
     List<DialogSnapshot> getDialogs(int account, int limit);
 
+    List<DialogSnapshot> searchDialogs(int account, String query, int limit);
+
+    DialogSnapshot getDialogByUsername(int account, String username);
+
     List<ChatMemberSnapshot> getMembers(int account, long dialogId, int limit, int offset);
 
     ChatPermissionsSnapshot permissions(int account, long dialogId);
+
+    CompletableFuture<Void> pinDialog(int account, long dialogId, boolean pinned);
+
+    CompletableFuture<Void> muteDialog(int account, long dialogId, int muteUntil);
+
+    CompletableFuture<Void> archiveDialog(int account, long dialogId, boolean archived);
 
     CompletableFuture<Void> join(int account, long dialogId);
 

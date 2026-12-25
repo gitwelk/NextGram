@@ -19,10 +19,10 @@ and one of these `type` values:
 | Text | `text`, `richText` |
 | Media | `image`, `icon`, `avatar` |
 | Actions | `button`, `iconButton` |
-| Forms | `textField`, `switch`, `slider`, `select`, `checkbox` |
+| Forms | `textField`, `numberField`, `switch`, `slider`, `select`, `checkbox` |
 | Decoration | `spacer`, `divider`, `card`, `badge`, `progress` |
 | Custom drawing | `canvas` |
-| Settings | `settingsPage` (opens a nested settings screen) |
+| Settings | `settingsPage` (opens a nested settings screen), `section` (section header) |
 
 `list` takes `items` and an optional `itemHeight`; `grid` takes `items` and a positive
 `columns`. A `button` or `iconButton` must declare `onPress`. Interactive nodes should
@@ -133,12 +133,13 @@ The catalogue and required permissions are listed in [screens.md](screens.md). A
 registration is rejected with `E_PERMISSION` when either `ui.screens` or the screen's
 content permissions are missing. Protected surfaces are never replaceable.
 
-Settings entries accept the same declarative tree. The host maps `text`, `divider`,
-`switch`, `checkbox`, `textField`, `slider`, `select` and `button` nodes to native
-settings rows; other containers are flattened. `settingsPage` opens a nested settings
-screen with the same preference namespace. Rows accept an optional `IconRef` through the
-`icon` option. Row keys are storage keys, and an action is dispatched back to the entry
-when a row changes or a button is pressed.
+Settings entries accept the same declarative tree. The host maps `section`, `text`,
+`divider`, `switch`, `checkbox`, `textField` (including `multiline`), `numberField`,
+`slider`, `select` and `button` nodes to native settings rows; `switch` and `checkbox`
+accept an optional `subtitle`, and other containers are flattened. `settingsPage` opens
+a nested settings screen with the same preference namespace. Rows accept an optional
+`IconRef` through the `icon` option. Row keys are storage keys, and an action is
+dispatched back to the entry when a row changes or a button is pressed.
 
 ```ts
 ctx.contributions.addSettingsEntry({

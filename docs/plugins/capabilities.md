@@ -14,7 +14,9 @@ available in Java and, through the bridge, in TypeScript.
 | `Messages.deleteMessages(FOR_ALL)` | `messages.modify` + `chats.admin` |
 | `Messages.sendReaction` | `messages.react` |
 | `Messages.markAsRead` | `telegram.actions` |
-| `Chats.getDialog/getDialogs/permissions` | `chats.read` |
+| `Users.getUser/getCurrentUser/getUsers/searchUsers/getUserBio` | `users.read` (`getCurrentUser` also accepts `accounts.list`) |
+| `Chats.getDialog/getDialogs/searchDialogs/getDialogByUsername/permissions` | `chats.read` |
+| `Chats.pinDialog/muteDialog/archiveDialog` | `telegram.actions` |
 | `Chats.getMembers` | `chats.members.read` |
 | `Chats.join/leave` | `chats.join` |
 | `Chats.createGroup/createChannel` | `chats.create` |
@@ -23,6 +25,8 @@ available in Java and, through the bridge, in TypeScript.
 | `DeletedMessagesHost.*` | `messages.deleted` |
 | `ProtectedContentHost.isProtected/isProtectedMessage/saveMedia/copyMessages` | `protected.content`, plus `messages.read`/`messages.send` for content and copying |
 | `PluginUi.pickChat` | `chats.read` |
+| `PluginUi.showInputDialog/showSingleChoiceDialog` | none |
+| `Screens.openCustom` | `ui.custom_screens` |
 | `Events.*` | matching read permission |
 | `Interceptors.outgoing` | `messages.send` |
 | `Interceptors.notification` | `notifications.manage` |
@@ -40,7 +44,7 @@ available in Java and, through the bridge, in TypeScript.
 | `Notifications.cancel/update` | `notifications.manage` |
 | `ResourcesHost.apply` | `ui.resources`; strings also `ui.strings` |
 | `WallpaperHost.applyFromUri/restore/setBlur/clear` | `ui.resources` + `media.read` for the picker |
-| `FontHost.applyFromUri/restore/clear` (Java only) | `ui.resources` + `media.read` for the picker |
+| `FontHost.applyFromUri/restore/clear` | `ui.resources` + `media.read` for the picker |
 | `AppearanceHost.setPhoneDisplay/resetPhoneDisplay` | `ui.appearance` |
 | `Screens.replace/addSlot` | `ui.screens` plus the screen content permissions |
 | `PrivacyHost.*` | `privacy.control` |

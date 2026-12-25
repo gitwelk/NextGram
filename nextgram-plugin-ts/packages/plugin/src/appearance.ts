@@ -54,16 +54,57 @@ export interface MainNavigationStyle {
   readonly floatingMarginDp: number;
 }
 
+export const PhoneDisplayMode = {
+  Default: 0,
+  Replace: 1,
+  Blur: 2,
+  Hide: 3,
+  Spoiler: 4,
+} as const;
+
+export type PhoneDisplayMode = (typeof PhoneDisplayMode)[keyof typeof PhoneDisplayMode];
+
+export const PhoneDisplayScope = {
+  Own: 1,
+  Others: 2,
+  All: 3,
+} as const;
+
+export type PhoneDisplayScope = (typeof PhoneDisplayScope)[keyof typeof PhoneDisplayScope];
+
+export interface PhoneDisplayState {
+  readonly mode: PhoneDisplayMode;
+  readonly scope: PhoneDisplayScope;
+  readonly replacement: string;
+}
+
+export interface PhoneDisplaySpec {
+  readonly mode: PhoneDisplayMode;
+  readonly scope?: PhoneDisplayScope;
+  readonly replacement?: string;
+}
+
 export interface Appearance {
+  blurStrength(): Promise<number>;
+  setBlurStrength(strength: number): Promise<void>;
+  resetBlurStrength(): Promise<void>;
   avatarShape(): Promise<AvatarShape>;
   setAvatarShape(shape: AvatarShape): Promise<void>;
   resetAvatarShape(): Promise<void>;
   mainNavigation(): Promise<MainNavigationStyle>;
   setMainNavigation(style: Partial<MainNavigationStyle>): Promise<void>;
   resetMainNavigation(): Promise<void>;
+  phoneDisplay(): Promise<PhoneDisplayState>;
+  setPhoneDisplay(spec: PhoneDisplaySpec): Promise<void>;
+  resetPhoneDisplay(): Promise<void>;
   theme(): AppearanceTheme;
   subscribe(listener: () => void): Unsubscribe;
   apply(spec: AppearanceSpec): Promise<void>;
+  applyTheme(spec: AppearanceSpec): Promise<void>;
   reset(): Promise<void>;
+  resetTheme(): Promise<void>;
+  hasTheme(): Promise<boolean>;
+  themeColor(token: string, fallback: number): number;
+  customColor(key: string, fallback: number): number;
   state(): Promise<AppearanceState>;
 }

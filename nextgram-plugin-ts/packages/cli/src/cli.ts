@@ -2,6 +2,10 @@
 import { resolve } from "node:path";
 import { build } from "./build.js";
 import { startDev } from "./dev.js";
+import { runDoctor } from "./doctor.js";
+import { initPlugin, type InitKind, type InitTemplate } from "./init.js";
+import { inspectTopic } from "./inspect.js";
+import { generateKeypair } from "./keygen.js";
 import { formatBytes } from "./limits.js";
 import { pack } from "./pack.js";
 import { verify } from "./verify.js";
@@ -18,10 +22,35 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 const HELP = `nextgram-plugin ${VERSION}
 
 Usage:
-  nextgram-plugin build [root] [options]
-  nextgram-plugin pack  [root] [options]
-  nextgram-plugin verify <package.ngp> [options]
-  nextgram-plugin dev   [root] [options]
+  nextgram-plugin init    [dir] [options]
+  nextgram-plugin doctor  [root] [options]
+  nextgram-plugin inspect [topic] [namespace] [options]
+  nextgram-plugin keygen  [options]
+  nextgram-plugin build   [root] [options]
+  nextgram-plugin pack    [root] [options]
+  nextgram-plugin verify  <package.ngp> [options]
+  nextgram-plugin dev     [root] [options]
+
+Init options:
+  --id <id>             Reverse-DNS plugin id
+  --name <name>         Display name
+  --kind <kind>         ts | java | hybrid
+  --template <tpl>      basic | settings | commands | appearance | screen | overlay | hybrid
+  --author <name>       Author name
+  --description <text>  Short plugin description
+  --force               Overwrite existing files
+
+Doctor options:
+  --json                Print report as JSON
+
+Inspect options:
+  --json                Print catalog output as JSON
+
+Keygen options:
+  --out <dir>           Output directory (default keys)
+  --name <cn>           Certificate common name
+  --type <ec|rsa>       Key algorithm (default ec)
+  --openssl <path>      OpenSSL binary
 
 Build options:
   --entry <path>        Plugin entry file (default src/index.ts)
@@ -56,6 +85,13 @@ function parseArguments(arguments_: readonly string[]): Parsed {
   const positional: string[] = [];
   const flags = new Map<string, string | true>();
   const valueFlags = new Set([
+    "--id",
+    "--name",
+    "--kind",
+    "--template",
+    "--author",
+    "--description",
+    "--type",
     "--entry",
     "--out",
     "--tsc",
@@ -210,6 +246,59 @@ async function main(): Promise<void> {
   }
   const root = resolve(parsed.positional[0] ?? ".");
   switch (parsed.command) {
+    case "init": {
+      const result = initPlugin({
+        dir: root,
+        ...(value(parsed.flags, "--id") === undefined ? {} : { id: value(parsed.flags, "--id")! }),
+        ...(value(parsed.flags, "--name") === undefined ? {} : { name: value(parsed.flags, "--name")! }),
+        ...(value(parsed.flags, "--kind") === undefined ? {} : { kind: value(parsed.flags, "--kind") as InitKind }),
+        ...(value(parsed.flags, "--template") === undefined ? {} : { template: value(parsed.flags, "--template") as InitTemplate }),
+        ...(value(parsed.flags, "--author") === undefined ? {} : { author: value(parsed.flags, "--author")! }),
+        ...(value(parsed.flags, "--description") === undefined ? {} : { description: value(parsed.flags, "--description")! }),
+        ...(bool(parsed.flags, "--force") ? { force: true } : {}),
+      });
+      process.stdout.write(`created ${result.id} (${result.kind}/${result.template}) in ${result.dir}\n`);
+      for (const file of result.files) {
+        process.stdout.write(`  ${file}\n`);
+      }
+      return;
+    }
+    case "doctor": {
+      const report = runDoctor(root);
+      if (bool(parsed.flags, "--json")) {
+        process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      } else {
+        process.stdout.write(`${report.pluginId ?? report.root}: ${report.ok ? "ok" : "failed"}\n`);
+        for (const issue of report.issues) {
+          const where = issue.path ? ` (${issue.path})` : "";
+          process.stdout.write(`  [${issue.severity}] ${issue.code}: ${issue.message}${where}\n`);
+        }
+      }
+      if (!report.ok) {
+        process.exitCode = 1;
+      }
+      return;
+    }
+    case "inspect": {
+      const topic = parsed.positional[0] ?? "overview";
+      const argument = parsed.positional[1];
+      process.stdout.write(inspectTopic(topic, argument, bool(parsed.flags, "--json")));
+      return;
+    }
+    case "keygen": {
+      const outDir = value(parsed.flags, "--out") ?? "keys";
+      const typeFlag = value(parsed.flags, "--type");
+      const result = generateKeypair({
+        outDir,
+        ...(value(parsed.flags, "--name") === undefined ? {} : { name: value(parsed.flags, "--name")! }),
+        ...(typeFlag === "rsa" || typeFlag === "ec" ? { type: typeFlag } : {}),
+        ...(value(parsed.flags, "--openssl") === undefined ? {} : { opensslPath: value(parsed.flags, "--openssl")! }),
+      });
+      process.stdout.write(`key: ${result.keyPath}\n`);
+      process.stdout.write(`cert: ${result.certPath}\n`);
+      process.stdout.write(`sha256: ${result.fingerprintSha256}\n`);
+      return;
+    }
     case "build":
       runBuild(parsed.flags, root);
       return;

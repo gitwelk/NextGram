@@ -375,7 +375,32 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
 
     public dev.nextgram.plugin.v1.android.Navigation navigation() {
         dev.nextgram.plugin.v1.android.ScreenContext current = screenContext;
-        return current != null ? current.navigation() : null;
+        return current != null
+                ? current.navigation()
+                : dev.nextgram.plugin.host.PluginScreenContextImpl.standaloneNavigation(descriptor.id());
+    }
+
+    public String buildMessageMenu(String id, String contextJson) {
+        ScriptThread current = thread;
+        if (current == null) {
+            return null;
+        }
+        return PluginGuard.callValue(descriptor.id(), "message menu", () -> current.sync(() -> callWithOrigin(ScriptOrigin.forUi(), () -> {
+            QuickJSContext running = engine;
+            if (running == null) {
+                return null;
+            }
+            armDeadline(running, INTERCEPTOR_BUDGET_MS);
+            QuickJSContext.Result result;
+            try {
+                result = running.call("__ngp_message_menu", List.of(id, contextJson != null ? contextJson : "{}"));
+                running.executePendingJobs();
+                checkDeadline(running);
+            } finally {
+                disarmDeadline(running);
+            }
+            return result.string();
+        }), INTERCEPTOR_TIMEOUT_MS), null);
     }
 
     public String interceptOutgoing(int account, long dialogId, String text) {
@@ -587,6 +612,15 @@ public final class ScriptPluginAdapter implements NextGramPlugin {
             json.put("builtIn", descriptor.builtIn());
             json.put("developer", descriptor.developer());
             json.put("unsigned", descriptor.unsigned());
+            json.put("dark", org.telegram.ui.ActionBar.Theme.isCurrentThemeDark());
+            if (context != null && context.host() != null) {
+                JSONObject host = new JSONObject();
+                host.put("versionName", context.host().versionName());
+                host.put("versionCode", context.host().versionCode());
+                host.put("apiVersion", context.host().apiVersion());
+                host.put("androidSdk", context.host().androidSdk());
+                json.put("host", host);
+            }
             JSONArray granted = new JSONArray();
             for (String permission : descriptor.granted()) {
                 granted.put(permission);

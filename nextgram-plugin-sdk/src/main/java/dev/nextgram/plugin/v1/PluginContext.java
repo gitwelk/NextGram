@@ -25,6 +25,8 @@ public interface PluginContext {
 
     Accounts accounts();
 
+    Users users();
+
     Chats chats();
 
     Messages messages();

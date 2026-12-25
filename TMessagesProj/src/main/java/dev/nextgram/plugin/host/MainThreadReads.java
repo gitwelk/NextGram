@@ -9,7 +9,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-final class MainThreadReads {
+public final class MainThreadReads {
 
     private static final long TIMEOUT_MS = 5000L;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -17,7 +17,7 @@ final class MainThreadReads {
     private MainThreadReads() {
     }
 
-    static <T> T read(Callable<T> task) {
+    public static <T> T read(Callable<T> task) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             return call(task);
         }

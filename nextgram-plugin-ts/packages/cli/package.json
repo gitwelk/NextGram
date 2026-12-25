@@ -20,7 +20,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('dist/data',{recursive:true});for(const [src,dst] of [['../../contracts/sdk-catalog.json','dist/data/sdk-catalog.json'],['../../contracts/sdk-contract.json','dist/data/sdk-contract.json'],['../plugin/llms.txt','dist/data/llms.txt']])if(fs.existsSync(src))fs.copyFileSync(src,dst)\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

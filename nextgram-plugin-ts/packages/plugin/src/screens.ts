@@ -103,5 +103,6 @@ export interface SlotSpec {
 export interface Screens {
   replace(screen: ScreenKey, handler: ScreenHandler): Registration;
   addSlot(slot: SlotKey, spec: SlotSpec): Registration;
+  openCustom(handler: ScreenHandler): Promise<void>;
   open?(screen: ScreenKey, parameters?: Readonly<Record<string, unknown>>): void;
 }

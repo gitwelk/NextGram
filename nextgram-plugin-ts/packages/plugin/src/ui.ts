@@ -196,6 +196,7 @@ export interface IconNode extends NodeBase {
 export interface ButtonNode extends NodeBase {
   readonly type: "button";
   readonly text: string;
+  readonly subtitle?: string;
   readonly icon?: IconRef;
   readonly onPress?: string;
 }
@@ -210,14 +211,32 @@ export interface SettingsPageNode extends NodeBase {
   readonly type: "settingsPage";
   readonly key: string;
   readonly text: string;
+  readonly subtitle?: string;
   readonly children: readonly UiNode[];
   readonly icon?: IconRef;
+}
+
+export interface SectionNode extends NodeBase {
+  readonly type: "section";
+  readonly text: string;
 }
 
 export interface TextFieldNode extends NodeBase {
   readonly type: "textField";
   readonly value: string;
   readonly placeholder?: string;
+  readonly multiline?: boolean;
+  readonly icon?: IconRef;
+  readonly onChange?: string;
+}
+
+export interface NumberFieldNode extends NodeBase {
+  readonly type: "numberField";
+  readonly value: number;
+  readonly text?: string;
+  readonly placeholder?: string;
+  readonly min?: number;
+  readonly max?: number;
   readonly icon?: IconRef;
   readonly onChange?: string;
 }
@@ -226,6 +245,7 @@ export interface SwitchNode extends NodeBase {
   readonly type: "switch";
   readonly value: boolean;
   readonly text?: string;
+  readonly subtitle?: string;
   readonly icon?: IconRef;
   readonly onChange?: string;
 }
@@ -253,6 +273,7 @@ export interface CheckboxNode extends NodeBase {
   readonly type: "checkbox";
   readonly value: boolean;
   readonly label?: string;
+  readonly subtitle?: string;
   readonly icon?: IconRef;
   readonly onChange?: string;
 }
@@ -306,7 +327,9 @@ export type UiNode =
   | ButtonNode
   | IconButtonNode
   | SettingsPageNode
+  | SectionNode
   | TextFieldNode
+  | NumberFieldNode
   | SwitchNode
   | SliderNode
   | SelectNode
@@ -446,21 +469,36 @@ export type TextOptions = NodeBase;
 export type RichTextOptions = NodeBase;
 export type ImageOptions = NodeBase;
 export type IconOptions = NodeBase;
-export type ButtonOptions = NodeBase & { readonly onPress?: string; readonly icon?: IconRef };
+export type ButtonOptions = NodeBase & {
+  readonly onPress?: string;
+  readonly subtitle?: string;
+  readonly icon?: IconRef;
+};
 export type IconButtonOptions = NodeBase & { readonly onPress?: string };
 export type SettingsPageOptions = NodeBase & {
   readonly key: string;
+  readonly subtitle?: string;
   readonly children: readonly UiNode[];
   readonly icon?: IconRef;
 };
 export type TextFieldOptions = NodeBase & {
   readonly placeholder?: string;
+  readonly multiline?: boolean;
+  readonly onChange?: string;
+  readonly icon?: IconRef;
+};
+export type NumberFieldOptions = NodeBase & {
+  readonly text?: string;
+  readonly placeholder?: string;
+  readonly min?: number;
+  readonly max?: number;
   readonly onChange?: string;
   readonly icon?: IconRef;
 };
 export type SwitchOptions = NodeBase & {
   readonly onChange?: string;
   readonly text?: string;
+  readonly subtitle?: string;
   readonly icon?: IconRef;
 };
 export type SliderOptions = NodeBase & {
@@ -477,6 +515,7 @@ export type SelectOptions = NodeBase & {
 };
 export type CheckboxOptions = NodeBase & {
   readonly label?: string;
+  readonly subtitle?: string;
   readonly onChange?: string;
   readonly icon?: IconRef;
 };
@@ -538,8 +577,16 @@ export function settingsPage(title: string, options: SettingsPageOptions): Setti
   return { type: "settingsPage", text: title, ...options };
 }
 
+export function settingsSection(title: string, options: NodeOptions = {}): SectionNode {
+  return { type: "section", text: title, ...options };
+}
+
 export function textField(value: string, options: TextFieldOptions = {}): TextFieldNode {
   return { type: "textField", value, ...options };
+}
+
+export function numberField(value: number, options: NumberFieldOptions = {}): NumberFieldNode {
+  return { type: "numberField", value, ...options };
 }
 
 export function toggle(value: boolean, options: SwitchOptions = {}): SwitchNode {

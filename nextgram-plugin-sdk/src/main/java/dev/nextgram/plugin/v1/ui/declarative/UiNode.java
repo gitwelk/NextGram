@@ -24,11 +24,13 @@ public final class UiNode {
     private final List<SelectOption> options;
     private final List<CanvasOp> ops;
     private final String text;
+    private final String subtitle;
     private final String src;
     private final String name;
     private final IconRef icon;
     private final String value;
     private final String placeholder;
+    private final boolean multiline;
     private final String action;
     private final String onLongPress;
     private final String onSwipe;
@@ -58,11 +60,13 @@ public final class UiNode {
         this.options = immutableCopy(builder.options);
         this.ops = immutableCopy(builder.ops);
         this.text = builder.text != null ? builder.text : "";
+        this.subtitle = builder.subtitle != null ? builder.subtitle : "";
         this.src = builder.src != null ? builder.src : "";
         this.name = builder.name != null ? builder.name : "";
         this.icon = builder.icon;
         this.value = builder.value != null ? builder.value : "";
         this.placeholder = builder.placeholder != null ? builder.placeholder : "";
+        this.multiline = builder.multiline;
         this.action = builder.action != null ? builder.action : "";
         this.onLongPress = builder.onLongPress != null ? builder.onLongPress : "";
         this.onSwipe = builder.onSwipe != null ? builder.onSwipe : "";
@@ -250,6 +254,10 @@ public final class UiNode {
         return text;
     }
 
+    public String subtitle() {
+        return subtitle;
+    }
+
     public String src() {
         return src;
     }
@@ -268,6 +276,10 @@ public final class UiNode {
 
     public String placeholder() {
         return placeholder;
+    }
+
+    public boolean multiline() {
+        return multiline;
     }
 
     public String action() {
@@ -357,11 +369,13 @@ public final class UiNode {
         private List<SelectOption> options;
         private List<CanvasOp> ops;
         private String text;
+        private String subtitle;
         private String src;
         private String name;
         private IconRef icon;
         private String value;
         private String placeholder;
+        private boolean multiline;
         private String action;
         private String onLongPress;
         private String onSwipe;
@@ -458,6 +472,11 @@ public final class UiNode {
             return this;
         }
 
+        public Builder subtitle(String subtitle) {
+            this.subtitle = subtitle;
+            return this;
+        }
+
         public Builder src(String src) {
             this.src = src;
             return this;
@@ -480,6 +499,11 @@ public final class UiNode {
 
         public Builder placeholder(String placeholder) {
             this.placeholder = placeholder;
+            return this;
+        }
+
+        public Builder multiline(boolean multiline) {
+            this.multiline = multiline;
             return this;
         }
 

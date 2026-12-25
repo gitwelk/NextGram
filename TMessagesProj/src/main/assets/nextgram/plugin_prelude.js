@@ -8,8 +8,39 @@
   var settings = new Map();
   var messageActions = new Map();
   var chatActions = new Map();
+  var messageMenus = new Map();
+  var messageMenuSequence = 0;
+  var customScreens = new Map();
+  var customScreenSequence = 0;
+  var appearanceListeners = [];
   var timers = new Map();
   var timerSequence = 0;
+
+  function resolveText(value) {
+    if (typeof value === "string") {
+      return value;
+    }
+    if (value && typeof value === "object") {
+      if (typeof value.default === "string") { return value.default; }
+      if (typeof value.en === "string") { return value.en; }
+      var keys = Object.keys(value);
+      if (keys.length > 0 && typeof value[keys[0]] === "string") { return value[keys[0]]; }
+    }
+    return "";
+  }
+
+  function makeRegistration(id, onCancel) {
+    var active = true;
+    return {
+      id: id,
+      get active() { return active; },
+      cancel: function () {
+        if (!active) { return; }
+        active = false;
+        onCancel();
+      }
+    };
+  }
 
   function parse(raw) {
     if (raw === undefined || raw === null || raw === "") {
@@ -74,14 +105,34 @@
     return {
       getDialog: function (account, dialogId) { return call("chats.getDialog", { account: account, dialogId: dialogId }); },
       getDialogs: function (account, limit, offset) { return call("chats.getDialogs", { account: account, limit: limit, offset: offset }); },
+      searchDialogs: function (account, query, limit) { return call("chats.searchDialogs", { account: account, query: query, limit: limit }); },
+      getDialogByUsername: function (account, username) { return call("chats.getDialogByUsername", { account: account, username: username }); },
       getMembers: function (account, dialogId, limit, offset) { return call("chats.getMembers", { account: account, dialogId: dialogId, limit: limit, offset: offset }); },
       permissions: function (account, dialogId) { return call("chats.permissions", { account: account, dialogId: dialogId }); },
+      pinDialog: function (account, dialogId, pinned) { return call("chats.pinDialog", { account: account, dialogId: dialogId, pinned: pinned }); },
+      muteDialog: function (account, dialogId, muteUntil) { return call("chats.muteDialog", { account: account, dialogId: dialogId, muteUntil: muteUntil }); },
+      archiveDialog: function (account, dialogId, archived) { return call("chats.archiveDialog", { account: account, dialogId: dialogId, archived: archived }); },
       join: function (account, dialogId) { return call("chats.join", { account: account, dialogId: dialogId }); },
       leave: function (account, dialogId) { return call("chats.leave", { account: account, dialogId: dialogId }); },
       createGroup: function (request) { return call("chats.createGroup", request); },
       createChannel: function (request) { return call("chats.createChannel", request); }
     };
   }
+
+  var host = info.host || { versionName: "", versionCode: 0, apiVersion: 1, androidSdk: 0 };
+
+  var accounts = {
+    list: function () { return call("accounts.list", {}); },
+    current: function () { return call("accounts.current", {}); }
+  };
+
+  var users = {
+    getUser: function (account, userId) { return call("users.getUser", { account: account, userId: userId }); },
+    getCurrentUser: function (account) { return call("users.getCurrentUser", { account: account }); },
+    getUsers: function (account, userIds) { return call("users.getUsers", { account: account, userIds: userIds }); },
+    searchUsers: function (account, query, limit) { return call("users.searchUsers", { account: account, query: query, limit: limit }); },
+    getUserBio: function (account, userId) { return call("users.getUserBio", { account: account, userId: userId }); }
+  };
 
   function chatAdmin() {
     var methods = {
@@ -163,14 +214,26 @@
     };
   }
 
-  var storage = {
-    get: function (key) { return call("storage.get", { key: key }); },
-    set: function (key, value) { return call("storage.set", { key: key, value: value }); },
-    remove: function (key) { return call("storage.remove", { key: key }); },
-    has: function (key) { return call("storage.has", { key: key }); },
-    keys: function () { return call("storage.keys", {}); },
-    clear: function () { return call("storage.clear", {}); }
-  };
+  function makeStorage(accountId) {
+    function withAccount(payload) {
+      if (accountId !== undefined && accountId !== null) {
+        return Object.assign({ account: accountId }, payload);
+      }
+      return payload;
+    }
+    return {
+      get: function (key) { return call("storage.get", withAccount({ key: key })); },
+      set: function (key, value) { return call("storage.set", withAccount({ key: key, value: value })); },
+      remove: function (key) { return call("storage.remove", withAccount({ key: key })); },
+      has: function (key) { return call("storage.has", withAccount({ key: key })); },
+      keys: function () { return call("storage.keys", withAccount({})); },
+      clear: function () { return call("storage.clear", withAccount({})); }
+    };
+  }
+
+  var storage = Object.assign(makeStorage(null), {
+    account: function (accountId) { return makeStorage(accountId); }
+  });
 
   var logger = {
     debug: function (message) { syncCall("log", { level: "debug", message: String(message) }); },
@@ -179,10 +242,23 @@
     error: function (message, error) { syncCall("log", { level: "error", message: String(message) + (error ? ": " + String(error) : "") }); }
   };
 
-  function schedule(id, delayMs, task, periodic, periodMs) {
-    timers.set(id, task);
+  function schedule(id, delayMs, taskOrEvent, periodic, periodMs, payload) {
+    if (typeof taskOrEvent === "function") {
+      timers.set(id, taskOrEvent);
+    } else if (typeof taskOrEvent === "string") {
+      timers.set(id, function () {
+        for (var i = 0; i < globalThis.__ngp_listeners.length; i++) {
+          var item = globalThis.__ngp_listeners[i];
+          if (item.type === taskOrEvent && item.listener) {
+            item.listener(payload);
+          }
+        }
+      });
+    }
     var method = periodic ? "scheduler.every" : "scheduler.after";
-    return call(method, { taskId: id, delayMs: delayMs, periodMs: periodMs }).catch(function (error) {
+    return call(method, { taskId: id, delayMs: delayMs, periodMs: periodMs }).then(function () {
+      return { id: id };
+    }).catch(function (error) {
       timers.delete(id);
       throw error;
     });
@@ -191,13 +267,22 @@
   var scheduler = {
     runOnMain: function (task) { return Promise.resolve().then(task); },
     runOnBackground: function (task) { return Promise.resolve().then(task); },
-    after: function (delayMs, task) {
+    after: function (delayMs, taskOrEvent, payload) {
       var id = "t" + (++timerSequence);
-      return schedule(id, delayMs, task, false, 0);
+      return schedule(id, delayMs, taskOrEvent, false, 0, payload);
     },
-    every: function (periodMs, task) {
+    at: function (epochMs, taskOrEvent, payload) {
+      var id = "t" + (++timerSequence);
+      var delayMs = Math.max(0, epochMs - Date.now());
+      return schedule(id, delayMs, taskOrEvent, false, 0, payload);
+    },
+    every: function (periodMs, taskOrEvent, payload) {
       var id = "p" + (++timerSequence);
-      return schedule(id, periodMs, task, true, periodMs);
+      return schedule(id, periodMs, taskOrEvent, true, periodMs, payload);
+    },
+    cancel: function (id) {
+      timers.delete(id);
+      return call("scheduler.cancel", { taskId: id });
     },
     cancelAll: function () { timers.clear(); return call("scheduler.cancelAll", {}); }
   };
@@ -224,9 +309,86 @@
     mainNavigation: function () { return call("appearance.mainNavigation", {}); },
     setMainNavigation: function (style) { return call("appearance.setMainNavigation", style); },
     resetMainNavigation: function () { return call("appearance.resetMainNavigation", {}); },
+    phoneDisplay: function () { return call("appearance.phoneDisplay", {}); },
+    setPhoneDisplay: function (spec) { return call("appearance.setPhoneDisplay", spec || {}); },
+    resetPhoneDisplay: function () { return call("appearance.resetPhoneDisplay", {}); },
+    apply: function (theme) { return call("appearance.applyTheme", theme); },
     applyTheme: function (theme) { return call("appearance.applyTheme", theme); },
+    reset: function () { return call("appearance.resetTheme", {}); },
     resetTheme: function () { return call("appearance.resetTheme", {}); },
-    themeColor: function (token, fallback) { return syncCall("appearance.themeColor", { token: token, fallback: fallback }); }
+    hasTheme: function () { return call("appearance.hasTheme", {}); },
+    state: function () { return call("appearance.state", {}); },
+    theme: function () { return appearanceSnapshot; },
+    subscribe: function (listener) {
+      appearanceListeners.push(listener);
+      return function () {
+        appearanceListeners = appearanceListeners.filter(function (candidate) { return candidate !== listener; });
+      };
+    },
+    themeColor: function (token, fallback) { return syncCall("appearance.themeColor", { token: token, fallback: fallback }); },
+    customColor: function (key, fallback) { return syncCall("appearance.customColor", { key: key, fallback: fallback }); }
+  };
+
+  var privacy = {
+    presenceMode: function () { return call("privacy.presenceMode", {}); },
+    setPresenceMode: function (mode) { return call("privacy.setPresenceMode", { mode: mode }); },
+    hideTyping: function () { return call("privacy.hideTyping", {}); },
+    setHideTyping: function (hide) { return call("privacy.setHideTyping", { hide: !!hide }); },
+    hideReadReceipts: function () { return call("privacy.hideReadReceipts", {}); },
+    setHideReadReceipts: function (hide) { return call("privacy.setHideReadReceipts", { hide: !!hide }); },
+    hideStoryViews: function () { return call("privacy.hideStoryViews", {}); },
+    setHideStoryViews: function (hide) { return call("privacy.setHideStoryViews", { hide: !!hide }); },
+    sendDelaySeconds: function () { return call("privacy.sendDelaySeconds", {}); },
+    setSendDelaySeconds: function (seconds) { return call("privacy.setSendDelaySeconds", { seconds: seconds }); },
+    goOfflineNow: function () { return call("privacy.goOfflineNow", {}); },
+    goOnlineNow: function () { return call("privacy.goOnlineNow", {}); }
+  };
+
+  var deletedMessages = {
+    config: function () { return call("deletedMessages.config", {}); },
+    configure: function (config) { return call("deletedMessages.configure", config || {}); },
+    stats: function () { return call("deletedMessages.stats", {}); },
+    list: function (account, dialogId, offset, limit) {
+      return call("deletedMessages.list", { account: account, dialogId: dialogId, offset: offset || 0, limit: limit || 50 });
+    },
+    search: function (account, query, offset, limit) {
+      return call("deletedMessages.search", { account: account, query: query || "", offset: offset || 0, limit: limit || 50 });
+    },
+    delete: function (account, dialogId, messageId) {
+      return call("deletedMessages.delete", { account: account, dialogId: dialogId, messageId: messageId });
+    },
+    clear: function () { return call("deletedMessages.clear", {}); }
+  };
+
+  var protectedContent = {
+    isProtected: function (account, dialogId) {
+      return call("protectedContent.isProtected", { account: account, dialogId: dialogId });
+    },
+    isProtectedMessage: function (account, dialogId, messageId) {
+      return call("protectedContent.isProtectedMessage", { account: account, dialogId: dialogId, messageId: messageId });
+    },
+    saveMedia: function (account, dialogId, messageId) {
+      return call("protectedContent.saveMedia", { account: account, dialogId: dialogId, messageId: messageId });
+    },
+    copyMessages: function (request) { return call("protectedContent.copyMessages", request || {}); }
+  };
+
+  var fonts = {
+    applyFromUri: function (contentUri) { return call("fonts.applyFromUri", { contentUri: contentUri }); },
+    restore: function () { return call("fonts.restore", {}); },
+    clear: function () { return call("fonts.clear", {}); },
+    hasStoredFont: function () { return call("fonts.hasStoredFont", {}); }
+  };
+
+  var wallpapers = {
+    applyFromUri: function (contentUri, blur) {
+      return call("wallpapers.applyFromUri", { contentUri: contentUri, blur: blur });
+    },
+    restore: function (blur) { return call("wallpapers.restore", { blur: blur }); },
+    setBlur: function (blur) { return call("wallpapers.setBlur", { blur: blur }); },
+    clear: function () { return call("wallpapers.clear", {}); },
+    hasStoredWallpaper: function () { return call("wallpapers.hasStoredWallpaper", {}); },
+    blur: function () { return call("wallpapers.blur", {}); }
   };
 
   var resources = {
@@ -352,15 +514,52 @@
   var contributions = {
     addSettingsEntry: function (entry) {
       settings.set(entry.id, entry);
-      return syncCall("settings.add", { id: entry.id, title: entry.title || "", icon: entry.icon || "", order: entry.order || 0 });
+      syncCall("settings.add", {
+        id: entry.id,
+        title: resolveText(entry.title),
+        subtitle: resolveText(entry.subtitle),
+        icon: entry.icon || null,
+        order: entry.order || 0
+      });
+      return makeRegistration(entry.id, function () {
+        settings.delete(entry.id);
+        syncCall("contributions.removeSettings", { id: entry.id });
+      });
     },
     addMessageAction: function (action) {
       messageActions.set(action.id, action);
-      return syncCall("contributions.messageAction", { id: action.id, title: action.title || "", permission: action.permission || "" });
+      syncCall("contributions.messageAction", {
+        id: action.id,
+        title: resolveText(action.title),
+        icon: action.icon || null,
+        permission: action.permission || ""
+      });
+      return makeRegistration(action.id, function () {
+        messageActions.delete(action.id);
+        syncCall("contributions.removeMessageAction", { id: action.id });
+      });
     },
     addChatToolbarAction: function (action) {
       chatActions.set(action.id, action);
-      return syncCall("contributions.chatAction", { id: action.id, title: action.title || "", permission: action.permission || "" });
+      syncCall("contributions.chatAction", {
+        id: action.id,
+        title: resolveText(action.title),
+        icon: action.icon || null,
+        permission: action.permission || ""
+      });
+      return makeRegistration(action.id, function () {
+        chatActions.delete(action.id);
+        syncCall("contributions.removeChatAction", { id: action.id });
+      });
+    },
+    addMessageMenuProvider: function (provider) {
+      var id = "menu-" + (++messageMenuSequence);
+      messageMenus.set(id, provider);
+      syncCall("contributions.messageMenu", { id: id });
+      return makeRegistration(id, function () {
+        messageMenus.delete(id);
+        syncCall("contributions.removeMessageMenu", { id: id });
+      });
     }
   };
 
@@ -453,15 +652,36 @@
   var screenList = { replace: function (key, handler) {
     screens.set(key, handler);
     syncCall("screens.replace", { key: key });
-    return { cancel: function () { screens.delete(key); syncCall("screens.remove", { key: key }); } };
+    return makeRegistration(key, function () {
+      screens.delete(key);
+      syncCall("screens.remove", { key: key });
+    });
   }, addSlot: function (key, handler) {
     var id = handler.id || "slot";
     slots.set(key + ":" + id, handler);
     syncCall("screens.addSlot", { key: key, id: id, order: handler.spec && handler.spec.order || 0, height: handler.spec && handler.spec.height || "wrap" });
-    return { cancel: function () { slots.delete(key + ":" + id); syncCall("screens.removeSlot", { key: key, id: id }); } };
+    return makeRegistration(key + ":" + id, function () {
+      slots.delete(key + ":" + id);
+      syncCall("screens.removeSlot", { key: key, id: id });
+    });
+  }, openCustom: function (handler) {
+    var id = "custom-" + (++customScreenSequence);
+    customScreens.set(id, handler);
+    return call("screens.openCustom", { id: id });
   } };
 
-  var ui = { invalidate: function () { syncCall("ui.invalidate", {}); }, page: function (request) { return call("ui.page", request); } };
+  var ui = {
+    invalidate: function () { syncCall("ui.invalidate", {}); },
+    page: function (request) { return call("ui.page", request); },
+    showToast: function (text) { return call("ui.showToast", { text: String(text) }); },
+    showBulletin: function (text) { return call("ui.showBulletin", { text: String(text) }); },
+    showDialog: function (spec) { return call("ui.showDialog", spec || {}); },
+    showConfirm: function (spec) { return call("ui.showConfirm", spec || {}); },
+    showInput: function (options) { return call("ui.showInput", options || {}); },
+    showChoice: function (options) { return call("ui.showChoice", options || {}); },
+    pickChat: function (account, title) { return call("ui.pickChat", { account: account, title: title }); },
+    copyToClipboard: function (text) { return call("ui.copyToClipboard", { text: String(text) }); }
+  };
 
   var BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   function bytesToBase64(bytes) {
@@ -563,6 +783,7 @@
   var ctx = {
     api: 1,
     plugin: info,
+    host: host,
     storage: storage,
     scheduler: scheduler,
     logger: logger,
@@ -572,6 +793,11 @@
     screens: screenList,
     overlays: overlayList,
     appearance: appearance,
+    privacy: privacy,
+    deletedMessages: deletedMessages,
+    protectedContent: protectedContent,
+    fonts: fonts,
+    wallpapers: wallpapers,
     resources: resources,
     permissions: permissions,
     events: events,
@@ -585,13 +811,22 @@
     contacts: contacts,
     webSockets: webSockets,
     native: nativeBridge,
+    accounts: accounts,
+    users: users,
     messages: function () { return Promise.resolve(messages()); },
     chats: function () { return Promise.resolve(chats()); },
     chatAdmin: function () { return Promise.resolve(chatAdmin()); },
     automation: function () { return Promise.resolve(automation()); },
     require: function (token) {
-      if (token && token.key === "resources") { return resources; }
-      throw new Error("E_UNSUPPORTED: host token " + (token && token.key));
+      var key = token && token.key;
+      if (key === "resources") { return resources; }
+      if (key === "appearance") { return appearance; }
+      if (key === "privacy") { return privacy; }
+      if (key === "deletedMessages") { return deletedMessages; }
+      if (key === "protectedContent") { return protectedContent; }
+      if (key === "fonts") { return fonts; }
+      if (key === "wallpapers") { return wallpapers; }
+      throw new Error("E_UNSUPPORTED: host token " + key);
     }
   };
 
@@ -641,7 +876,9 @@
   globalThis.__ngp_render = function (surface, id, json) {
     var handler = surface === "slot"
       ? slots.get(id)
-      : surface === "overlay" ? overlays.get(id) : screens.get(id);
+      : surface === "overlay"
+        ? overlays.get(id)
+        : (screens.get(id) || customScreens.get(id));
     if (!handler) {
       throw new Error("E_INVALID_ARGUMENT: no handler for " + id);
     }
@@ -682,22 +919,45 @@
     }
     if (surface === "message_action") {
       var messageAction = messageActions.get(action);
-      if (messageAction && messageAction.onSelect) {
-        messageAction.onSelect(value);
+      if (messageAction) {
+        if (typeof messageAction.handler === "function") {
+          messageAction.handler({ message: value, account: value ? value.account : 0 });
+        } else if (typeof messageAction.onSelect === "function") {
+          messageAction.onSelect(value);
+        }
       }
       return;
     }
     if (surface === "chat_action") {
       var chatAction = chatActions.get(action);
-      if (chatAction && chatAction.onSelect) {
-        chatAction.onSelect(value);
+      if (chatAction) {
+        if (typeof chatAction.handler === "function") {
+          chatAction.handler({
+            account: value ? value.account : 0,
+            dialogId: value ? value.dialogId : 0,
+            dialog: value,
+            selectedMessageIds: []
+          });
+        } else if (typeof chatAction.onSelect === "function") {
+          chatAction.onSelect(value);
+        }
       }
       return;
     }
-    var handler = surface === "slot" ? slots.get(id) : screens.get(id);
+    var handler = surface === "slot" ? slots.get(id) : (screens.get(id) || customScreens.get(id));
     if (handler && handler.onAction) {
       handler.onAction(action, nodeKey || undefined, value);
     }
+  };
+
+  globalThis.__ngp_message_menu = function (id, json) {
+    var provider = messageMenus.get(id);
+    if (!provider || typeof provider !== "function") {
+      return "";
+    }
+    var context = json ? JSON.parse(json) : {};
+    var spec = provider(context);
+    return spec ? JSON.stringify(spec) : "";
   };
 
   globalThis.__ngp_settings_render = function (id, json) {
@@ -821,6 +1081,12 @@
         if (socketListener.onFailure) { socketListener.onFailure(socket, event.payload.code || "E_NETWORK", event.payload.message || ""); }
       }
       return;
+    }
+    if (event.type === "theme_changed") {
+      appearanceSnapshot.dark = !!(event.payload && event.payload.dark);
+      for (var j = 0; j < appearanceListeners.length; j++) {
+        appearanceListeners[j]();
+      }
     }
     for (var i = 0; i < globalThis.__ngp_listeners.length; i++) {
       var item = globalThis.__ngp_listeners[i];

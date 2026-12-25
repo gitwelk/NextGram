@@ -4,6 +4,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -58,6 +60,113 @@ final class PluginChatsImpl implements Chats {
             return Collections.emptyList();
         }
         return MainThreadReads.read(() -> dialogs(account, safeLimit));
+    }
+
+    @Override
+    public List<DialogSnapshot> searchDialogs(int account, String query, int limit) {
+        permissions.require(Permissions.CHATS_READ);
+        int safeLimit = ReadLimits.search(limit);
+        if (!UserConfig.isValidAccount(account) || query == null || safeLimit == 0) {
+            return Collections.emptyList();
+        }
+        String needle = query.trim().toLowerCase(Locale.ROOT);
+        if (needle.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return MainThreadReads.read(() -> search(account, needle, safeLimit));
+    }
+
+    @Override
+    public DialogSnapshot getDialogByUsername(int account, String username) {
+        permissions.require(Permissions.CHATS_READ);
+        if (!UserConfig.isValidAccount(account) || username == null) {
+            return null;
+        }
+        String normalized = username.trim();
+        if (normalized.startsWith("@")) {
+            normalized = normalized.substring(1);
+        }
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        String needle = normalized.toLowerCase(Locale.ROOT);
+        return MainThreadReads.read(() -> findByUsername(account, needle));
+    }
+
+    @Override
+    public CompletableFuture<Void> pinDialog(int account, long dialogId, boolean pinned) {
+        permissions.require(Permissions.TELEGRAM_ACTIONS);
+        if (!available(account, dialogId)) {
+            return CapabilityValidation.failed(CapabilityValidation.E_INVALID_ARGUMENT, "invalid dialog");
+        }
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        try {
+            MainThreadReads.read(() -> {
+                boolean ok = MessagesController.getInstance(account).pinDialog(dialogId, pinned, null, 0);
+                if (!ok) {
+                    throw CapabilityValidation.error(CapabilityValidation.E_TELEGRAM, "dialog is not available");
+                }
+                return null;
+            });
+            record("pin_dialog", account, dialogId, 0, "ok");
+            result.complete(null);
+        } catch (RuntimeException error) {
+            record("pin_dialog", account, dialogId, 0, CapabilityValidation.E_TELEGRAM);
+            result.completeExceptionally(
+                    CapabilityValidation.error(CapabilityValidation.E_TELEGRAM, messageOf(error)));
+        }
+        return result;
+    }
+
+    @Override
+    public CompletableFuture<Void> muteDialog(int account, long dialogId, int muteUntil) {
+        permissions.require(Permissions.TELEGRAM_ACTIONS);
+        if (!available(account, dialogId)) {
+            return CapabilityValidation.failed(CapabilityValidation.E_INVALID_ARGUMENT, "invalid dialog");
+        }
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        try {
+            MainThreadReads.read(() -> {
+                NotificationsController notifications = NotificationsController.getInstance(account);
+                if (muteUntil <= 0) {
+                    notifications.muteDialog(dialogId, 0, false);
+                } else if (muteUntil == Integer.MAX_VALUE) {
+                    notifications.muteDialog(dialogId, 0, true);
+                } else {
+                    notifications.muteUntil(dialogId, 0, muteUntil);
+                }
+                return null;
+            });
+            record("mute_dialog", account, dialogId, 0, "ok");
+            result.complete(null);
+        } catch (RuntimeException error) {
+            record("mute_dialog", account, dialogId, 0, CapabilityValidation.E_TELEGRAM);
+            result.completeExceptionally(
+                    CapabilityValidation.error(CapabilityValidation.E_TELEGRAM, messageOf(error)));
+        }
+        return result;
+    }
+
+    @Override
+    public CompletableFuture<Void> archiveDialog(int account, long dialogId, boolean archived) {
+        permissions.require(Permissions.TELEGRAM_ACTIONS);
+        if (!available(account, dialogId) || dialogId == clientUserId(account) || dialogId == 777000L) {
+            return CapabilityValidation.failed(CapabilityValidation.E_INVALID_ARGUMENT, "invalid dialog");
+        }
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        try {
+            MainThreadReads.read(() -> {
+                MessagesController.getInstance(account).addDialogToFolder(dialogId, archived ? 1 : 0, -1, 0);
+                return null;
+            });
+            record("archive_dialog", account, dialogId, 0, "ok");
+            result.complete(null);
+        } catch (RuntimeException error) {
+            record("archive_dialog", account, dialogId, 0, CapabilityValidation.E_TELEGRAM);
+            result.completeExceptionally(
+                    CapabilityValidation.error(CapabilityValidation.E_TELEGRAM, messageOf(error)));
+        }
+        return result;
     }
 
     @Override
@@ -393,19 +502,65 @@ final class PluginChatsImpl implements Chats {
         return result;
     }
 
+    private static List<DialogSnapshot> search(int account, String needle, int limit) {
+        MessagesController controller = MessagesController.getInstance(account);
+        List<DialogSnapshot> result = new ArrayList<>();
+        Set<Long> seen = new LinkedHashSet<>();
+        for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
+            if (dialog == null || !available(account, dialog.id) || !seen.add(dialog.id)) {
+                continue;
+            }
+            DialogSnapshot snapshot = dialog(account, dialog.id);
+            if (snapshot == null) {
+                continue;
+            }
+            if (snapshot.title().toLowerCase(Locale.ROOT).contains(needle)
+                    || snapshot.username().toLowerCase(Locale.ROOT).contains(needle)) {
+                result.add(snapshot);
+                if (result.size() >= limit) {
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    private static DialogSnapshot findByUsername(int account, String needle) {
+        MessagesController controller = MessagesController.getInstance(account);
+        for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
+            if (dialog == null || !available(account, dialog.id)) {
+                continue;
+            }
+            DialogSnapshot snapshot = dialog(account, dialog.id);
+            if (snapshot != null && snapshot.username().equalsIgnoreCase(needle)) {
+                return snapshot;
+            }
+        }
+        return null;
+    }
+
     private static DialogSnapshot dialog(int account, long dialogId) {
         MessagesController controller = MessagesController.getInstance(account);
         TLRPC.Dialog dialog = controller.getDialog(dialogId);
         if (dialog instanceof TLRPC.TL_dialogFolder) {
             return null;
         }
+        int unreadCount = dialog != null ? dialog.unread_count : 0;
+        boolean pinned = dialog != null && dialog.pinned;
+        int folderId = dialog != null ? dialog.folder_id : 0;
+        boolean archived = folderId == 1;
+        long lastMessageDate = dialog != null ? dialog.last_message_date : 0L;
         if (dialogId > 0) {
             TLRPC.User user = controller.getUser(dialogId);
             if (dialog == null && user == null) {
                 return null;
             }
             String title = user != null ? UserObject.getUserName(user) : "";
-            return new DialogSnapshot(account, dialogId, title, false, false, false);
+            String username = user != null && user.username != null ? user.username : "";
+            boolean muted = controller.isDialogMuted(dialogId, 0);
+            return new DialogSnapshot(
+                    account, dialogId, title, false, false, false,
+                    unreadCount, pinned, muted, archived, username, lastMessageDate, 0, folderId);
         }
         TLRPC.Chat chat = controller.getChat(-dialogId);
         if (dialog == null && chat == null) {
@@ -414,6 +569,11 @@ final class PluginChatsImpl implements Chats {
         boolean channel = chat != null && ChatObject.isChannelAndNotMegaGroup(chat);
         boolean group = chat != null && !channel;
         String title = chat != null && chat.title != null ? chat.title : "";
-        return new DialogSnapshot(account, dialogId, title, group, channel, false);
+        String username = chat != null && chat.username != null ? chat.username : "";
+        int participantsCount = chat != null ? chat.participants_count : 0;
+        boolean muted = controller.isDialogMuted(dialogId, 0, chat);
+        return new DialogSnapshot(
+                account, dialogId, title, group, channel, false,
+                unreadCount, pinned, muted, archived, username, lastMessageDate, participantsCount, folderId);
     }
 }

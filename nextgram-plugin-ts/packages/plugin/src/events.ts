@@ -27,6 +27,7 @@ export interface MessageDeletedEvent {
   readonly account: number;
   readonly dialogId: number;
   readonly messageIds: readonly number[];
+  readonly message?: MessageSnapshot;
 }
 
 export interface MessageReactionEvent {
@@ -129,6 +130,29 @@ export interface MessageActionEvent {
   readonly timestamp: number;
 }
 
+export interface ThemeChangedEvent {
+  readonly themeId: string;
+  readonly dark: boolean;
+  readonly timestamp?: number;
+}
+
+export interface AccountEvent {
+  readonly account: number;
+  readonly type: "STARTED" | "STOPPED" | "SWITCHED";
+  readonly timestamp?: number;
+}
+
+export interface PluginStateEvent {
+  readonly pluginId: string;
+  readonly enabled: boolean;
+  readonly timestamp?: number;
+}
+
+export interface AppLifecycleEvent {
+  readonly type: "START" | "RESUME" | "PAUSE" | "STOP";
+  readonly timestamp?: number;
+}
+
 export interface NextGramEventMap {
   readonly message_received: MessageReceivedEvent;
   readonly message_sent: MessageSentEvent;
@@ -149,6 +173,10 @@ export interface NextGramEventMap {
   readonly typing: TypingEvent;
   readonly user_status: UserStatusEvent;
   readonly message_action: MessageActionEvent;
+  readonly theme_changed: ThemeChangedEvent;
+  readonly account: AccountEvent;
+  readonly plugin_state: PluginStateEvent;
+  readonly app_lifecycle: AppLifecycleEvent;
 }
 
 export type NextGramEventType = keyof NextGramEventMap;

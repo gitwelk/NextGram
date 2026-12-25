@@ -1,0 +1,1294 @@
+{
+  "api": 1,
+  "targetHost": "NextGram Android 13.4.6 (minSdk 23, compileSdk 36)",
+  "manifest": {
+    "format": "ngp",
+    "formatVersion": 1,
+    "api": 1,
+    "kinds": [
+      "ts",
+      "java",
+      "hybrid"
+    ],
+    "legacyKindAliases": {
+      "script": "ts",
+      "code": "java"
+    },
+    "blockedPermissions": [
+      "secret_chats",
+      "passcode",
+      "payments",
+      "calls"
+    ],
+    "idPattern": "^[a-z][a-z0-9]*(\\.[a-z0-9][a-z0-9_-]*)+$",
+    "limits": {
+      "packageBytes": 67108864,
+      "uncompressedBytes": 201326592,
+      "entries": 4096,
+      "dexBytes": 33554432,
+      "scriptBytes": 8388608,
+      "manifestBytes": 262144,
+      "iconBytes": 2097152,
+      "iconMaxDimension": 1024,
+      "screenshotMaxCount": 6,
+      "screenshotBytes": 4194304,
+      "maxCompressionRatio": 200
+    }
+  },
+  "uiLimits": {
+    "maxNodes": 10000,
+    "maxDepth": 64,
+    "maxStringLength": 10000,
+    "maxCanvasOps": 10000,
+    "maxSerializedBytes": 2097152
+  },
+  "uiNodes": [
+    "column",
+    "row",
+    "stack",
+    "scroll",
+    "list",
+    "grid",
+    "text",
+    "richText",
+    "image",
+    "icon",
+    "button",
+    "iconButton",
+    "settingsPage",
+    "section",
+    "textField",
+    "numberField",
+    "switch",
+    "slider",
+    "select",
+    "checkbox",
+    "spacer",
+    "divider",
+    "card",
+    "avatar",
+    "badge",
+    "progress",
+    "canvas"
+  ],
+  "canvasOps": [
+    "save",
+    "restore",
+    "translate",
+    "rotate",
+    "scale",
+    "alpha",
+    "rect",
+    "circle",
+    "line",
+    "path",
+    "text",
+    "image",
+    "clip"
+  ],
+  "messageMenuActions": [
+    "REPLY",
+    "COPY",
+    "EDIT",
+    "DELETE",
+    "FORWARD",
+    "PIN",
+    "UNPIN",
+    "SELECT",
+    "SHARE",
+    "SAVE_TO_GALLERY",
+    "SAVE_TO_DOWNLOADS"
+  ],
+  "permissions": [
+    {
+      "name": "ui.settings",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": false,
+      "description": "Settings entry and settings slots",
+      "apis": [
+        "ctx.contributions.addSettingsEntry",
+        "settings_header",
+        "settings_footer"
+      ]
+    },
+    {
+      "name": "ui.appearance",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": false,
+      "description": "Theme colors, blur, avatar shape, main navigation style and phone masking",
+      "apis": [
+        "ctx.appearance.*"
+      ]
+    },
+    {
+      "name": "ui.resources",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Fonts, sounds, wallpapers, icons, haptics, motion and system chrome",
+      "apis": [
+        "ctx.resources.*",
+        "ctx.fonts.*",
+        "ctx.wallpapers.*"
+      ]
+    },
+    {
+      "name": "ui.strings",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Allowlisted UI string overrides",
+      "apis": [
+        "ctx.resources.apply"
+      ]
+    },
+    {
+      "name": "ui.chat",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Message actions, chat toolbar actions, message menu provider and chat slots",
+      "apis": [
+        "ctx.contributions.addMessageAction",
+        "ctx.contributions.addChatToolbarAction",
+        "ctx.contributions.addMessageMenuProvider"
+      ]
+    },
+    {
+      "name": "ui.chatlist",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Chat list slots",
+      "apis": [
+        "chat_list_header",
+        "chat_list_footer"
+      ]
+    },
+    {
+      "name": "ui.profile",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Profile header slot",
+      "apis": [
+        "profile_header"
+      ]
+    },
+    {
+      "name": "ui.drawer",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": false,
+      "description": "Reserved drawer contribution permission",
+      "apis": []
+    },
+    {
+      "name": "ui.composer",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Composer UI contribution permission",
+      "apis": []
+    },
+    {
+      "name": "ui.screens",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Replace catalogue screens and main navigation slots",
+      "apis": [
+        "ctx.screens.replace",
+        "main_navigation_start",
+        "main_navigation_end"
+      ]
+    },
+    {
+      "name": "ui.overlay",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Floating overlay layer above app UI",
+      "apis": [
+        "ctx.overlays.show"
+      ]
+    },
+    {
+      "name": "ui.custom_screens",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": false,
+      "description": "Open plugin-owned full-screen views",
+      "apis": [
+        "ctx.screens.openCustom",
+        "AndroidHost.openScreen"
+      ]
+    },
+    {
+      "name": "messages.read",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Read message text, snapshots and message events",
+      "apis": [
+        "messages.getMessage",
+        "messages.getMessages",
+        "messages.searchMessages",
+        "events:message_*"
+      ]
+    },
+    {
+      "name": "messages.send",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Send text and media, outgoing interceptor, typing and drafts",
+      "apis": [
+        "messages.sendText",
+        "messages.sendMedia",
+        "messages.forwardMessages",
+        "ctx.interceptors.outgoing"
+      ]
+    },
+    {
+      "name": "messages.modify",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Edit and delete messages",
+      "apis": [
+        "messages.editText",
+        "messages.deleteMessages"
+      ]
+    },
+    {
+      "name": "messages.react",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Add and remove message reactions",
+      "apis": [
+        "messages.sendReaction"
+      ]
+    },
+    {
+      "name": "messages.automation",
+      "risk": "critical",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Automation rules engine",
+      "apis": [
+        "ctx.automation.*"
+      ]
+    },
+    {
+      "name": "messages.deleted",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Retained deleted-message vault",
+      "apis": [
+        "ctx.deletedMessages.*"
+      ]
+    },
+    {
+      "name": "protected.content",
+      "risk": "critical",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Save protected media and copy protected messages (excludes secret chats)",
+      "apis": [
+        "ctx.protectedContent.*"
+      ]
+    },
+    {
+      "name": "messages.background",
+      "risk": "critical",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Legacy inert permission kept for backward compatibility",
+      "apis": []
+    },
+    {
+      "name": "chats.read",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Dialog snapshots, search, permissions and chat open/close/title events",
+      "apis": [
+        "chats.getDialog",
+        "chats.getDialogs",
+        "chats.searchDialogs",
+        "chats.getDialogByUsername",
+        "chats.permissions",
+        "ui.pickChat"
+      ]
+    },
+    {
+      "name": "chats.members.read",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Chat member lists and member/admin change events",
+      "apis": [
+        "chats.getMembers",
+        "events:chat_member",
+        "events:chat_admin_changed"
+      ]
+    },
+    {
+      "name": "chats.join",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Join and leave public chats",
+      "apis": [
+        "chats.join",
+        "chats.leave"
+      ]
+    },
+    {
+      "name": "chats.create",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Create groups and channels",
+      "apis": [
+        "chats.createGroup",
+        "chats.createChannel"
+      ]
+    },
+    {
+      "name": "chats.admin",
+      "risk": "critical",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Ban, mute, promote, restrict, pin, edit info, invite links and delete",
+      "apis": [
+        "ctx.chatAdmin.*"
+      ]
+    },
+    {
+      "name": "users.read",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "User snapshots, search, bio and profile screen context",
+      "apis": [
+        "ctx.users.*"
+      ]
+    },
+    {
+      "name": "contacts.read",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Read-only device contacts",
+      "apis": [
+        "ctx.contacts.list"
+      ]
+    },
+    {
+      "name": "media.read",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Pick files and read packaged assets",
+      "apis": [
+        "ctx.media.pickFile",
+        "ctx.media.readAsset"
+      ]
+    },
+    {
+      "name": "media.write",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Send photos, documents, voice and stickers",
+      "apis": [
+        "ctx.media.sendPhoto",
+        "ctx.media.sendDocument",
+        "ctx.media.sendVoice",
+        "ctx.media.sendSticker"
+      ]
+    },
+    {
+      "name": "media.playback",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": true,
+      "description": "Audio playback",
+      "apis": [
+        "ctx.media.openPlayer"
+      ]
+    },
+    {
+      "name": "media.record",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Voice recording",
+      "apis": [
+        "ctx.media.startVoiceRecording"
+      ]
+    },
+    {
+      "name": "media.camera",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Camera photo capture",
+      "apis": [
+        "ctx.media.capturePhoto"
+      ]
+    },
+    {
+      "name": "media.tts",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": true,
+      "description": "Text-to-speech synthesis",
+      "apis": [
+        "ctx.media.speak",
+        "ctx.media.stopSpeaking",
+        "ctx.media.isSpeaking"
+      ]
+    },
+    {
+      "name": "notifications.read",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Notification snapshots and events",
+      "apis": [
+        "ctx.notifications.list",
+        "events:notification"
+      ]
+    },
+    {
+      "name": "notifications.manage",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Cancel, update and intercept notifications",
+      "apis": [
+        "ctx.notifications.cancel",
+        "ctx.notifications.update",
+        "ctx.interceptors.notification"
+      ]
+    },
+    {
+      "name": "accounts.list",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": false,
+      "description": "List signed-in accounts and current account index",
+      "apis": [
+        "ctx.accounts.list",
+        "ctx.accounts.current"
+      ]
+    },
+    {
+      "name": "accounts.switch",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Reserved account switching permission (not implemented in host)",
+      "apis": []
+    },
+    {
+      "name": "telegram.actions",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Mark read, pin, mute and archive dialogs",
+      "apis": [
+        "messages.markAsRead",
+        "chats.pinDialog",
+        "chats.muteDialog",
+        "chats.archiveDialog"
+      ]
+    },
+    {
+      "name": "privacy.control",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Presence, typing, read receipts, story views and send delay",
+      "apis": [
+        "ctx.privacy.*"
+      ]
+    },
+    {
+      "name": "network",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "HTTPS HTTP requests and WSS WebSockets",
+      "apis": [
+        "ctx.http.request",
+        "ctx.webSockets.connect"
+      ]
+    },
+    {
+      "name": "clipboard.read",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Read plain text from clipboard",
+      "apis": [
+        "ctx.clipboard.read"
+      ]
+    },
+    {
+      "name": "clipboard.write",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": true,
+      "description": "Copy plain text to clipboard",
+      "apis": [
+        "ctx.clipboard.write",
+        "ctx.ui.copyToClipboard"
+      ]
+    },
+    {
+      "name": "location",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "One-shot device location",
+      "apis": [
+        "ctx.location.lastKnown",
+        "ctx.location.requestCurrent"
+      ]
+    },
+    {
+      "name": "files.read",
+      "risk": "low",
+      "defaultGranted": true,
+      "requiresMinHost": true,
+      "description": "Read files inside plugin sandbox",
+      "apis": [
+        "ctx.files.list",
+        "ctx.files.read",
+        "ctx.files.stat",
+        "ctx.files.usage"
+      ]
+    },
+    {
+      "name": "files.write",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Write and delete files inside plugin sandbox",
+      "apis": [
+        "ctx.files.write",
+        "ctx.files.delete",
+        "ctx.files.mkdir"
+      ]
+    },
+    {
+      "name": "background",
+      "risk": "medium",
+      "defaultGranted": false,
+      "requiresMinHost": false,
+      "description": "Background work permission",
+      "apis": [
+        "ctx.scheduler.*"
+      ]
+    },
+    {
+      "name": "internal.access",
+      "risk": "critical",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Unstable InternalHost facade (java and hybrid only)",
+      "apis": [
+        "InternalHost"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "message_received",
+      "requiredPermission": "messages.read",
+      "description": "Incoming message (non-secret chats)"
+    },
+    {
+      "name": "message_sent",
+      "requiredPermission": "messages.read",
+      "description": "Outgoing message (non-secret chats)"
+    },
+    {
+      "name": "message_edited",
+      "requiredPermission": "messages.read",
+      "description": "Message text or caption edited"
+    },
+    {
+      "name": "message_deleted",
+      "requiredPermission": "messages.read",
+      "description": "Message deleted"
+    },
+    {
+      "name": "message_send_failed",
+      "requiredPermission": null,
+      "description": "Sending a message failed"
+    },
+    {
+      "name": "message_action",
+      "requiredPermission": null,
+      "description": "User tapped a nextgram://action/... link belonging to this plugin"
+    },
+    {
+      "name": "message_reaction",
+      "requiredPermission": "messages.read",
+      "description": "Message reaction changed"
+    },
+    {
+      "name": "message_pinned",
+      "requiredPermission": "messages.read",
+      "description": "Message pinned or unpinned"
+    },
+    {
+      "name": "message_read",
+      "requiredPermission": "messages.read",
+      "description": "Messages marked read"
+    },
+    {
+      "name": "chat_opened",
+      "requiredPermission": "chats.read",
+      "description": "User opened a chat"
+    },
+    {
+      "name": "chat_closed",
+      "requiredPermission": "chats.read",
+      "description": "User closed a chat"
+    },
+    {
+      "name": "chat_title_changed",
+      "requiredPermission": "chats.read",
+      "description": "Chat title updated"
+    },
+    {
+      "name": "chat_member",
+      "requiredPermission": "chats.members.read",
+      "description": "Chat member joined, left or was banned"
+    },
+    {
+      "name": "chat_admin_changed",
+      "requiredPermission": "chats.members.read",
+      "description": "Chat admin rights changed"
+    },
+    {
+      "name": "theme_changed",
+      "requiredPermission": null,
+      "description": "App theme changed"
+    },
+    {
+      "name": "account",
+      "requiredPermission": null,
+      "description": "Account started or stopped"
+    },
+    {
+      "name": "plugin_state",
+      "requiredPermission": null,
+      "description": "A plugin was enabled or disabled"
+    },
+    {
+      "name": "app_lifecycle",
+      "requiredPermission": null,
+      "description": "App lifecycle event"
+    },
+    {
+      "name": "resource_changed",
+      "requiredPermission": "ui.resources",
+      "description": "Active resource overrides changed"
+    },
+    {
+      "name": "automation",
+      "requiredPermission": "messages.automation",
+      "description": "Automation rule status event"
+    },
+    {
+      "name": "notification",
+      "requiredPermission": "notifications.read",
+      "description": "Incoming notification event"
+    }
+  ],
+  "screens": [
+    {
+      "key": "chat_list",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.read"
+      ],
+      "description": "Main chat list screen"
+    },
+    {
+      "key": "chat",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.read",
+        "messages.read"
+      ],
+      "description": "Conversation screen"
+    },
+    {
+      "key": "settings",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens"
+      ],
+      "description": "Main settings screen"
+    },
+    {
+      "key": "profile",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens",
+        "users.read"
+      ],
+      "description": "User or chat profile screen"
+    },
+    {
+      "key": "main_navigation",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens"
+      ],
+      "description": "Bottom main navigation tab bar"
+    },
+    {
+      "key": "contacts",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "users.read"
+      ],
+      "description": "Catalogued contacts screen"
+    },
+    {
+      "key": "chat_topics",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.read",
+        "messages.read"
+      ],
+      "description": "Catalogued forum topics screen"
+    },
+    {
+      "key": "chat_edit",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.admin"
+      ],
+      "description": "Catalogued chat edit screen"
+    },
+    {
+      "key": "chat_members",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.members.read"
+      ],
+      "description": "Catalogued chat members screen"
+    },
+    {
+      "key": "invite_links",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.admin"
+      ],
+      "description": "Catalogued invite links screen"
+    },
+    {
+      "key": "group_create",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.create"
+      ],
+      "description": "Catalogued group creation screen"
+    },
+    {
+      "key": "channel_create",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens",
+        "chats.create"
+      ],
+      "description": "Catalogued channel creation screen"
+    },
+    {
+      "key": "theme",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens"
+      ],
+      "description": "Catalogued theme screen"
+    },
+    {
+      "key": "data",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.screens"
+      ],
+      "description": "Catalogued data settings screen"
+    }
+  ],
+  "slots": [
+    {
+      "key": "chat_list_header",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.chatlist"
+      ],
+      "description": "Header above chat list"
+    },
+    {
+      "key": "chat_list_footer",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.chatlist"
+      ],
+      "description": "Footer below chat list"
+    },
+    {
+      "key": "settings_header",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.settings"
+      ],
+      "description": "Header above settings"
+    },
+    {
+      "key": "settings_footer",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.settings"
+      ],
+      "description": "Footer below settings"
+    },
+    {
+      "key": "chat_header",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.chat"
+      ],
+      "description": "Header inside chat screen"
+    },
+    {
+      "key": "chat_composer",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.chat"
+      ],
+      "description": "Slot above/near message composer"
+    },
+    {
+      "key": "profile_header",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.profile"
+      ],
+      "description": "Header inside profile screen"
+    },
+    {
+      "key": "main_navigation_start",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens"
+      ],
+      "description": "Leading slot on main tab bar"
+    },
+    {
+      "key": "main_navigation_end",
+      "wired": true,
+      "requiredPermissions": [
+        "ui.screens"
+      ],
+      "description": "Trailing slot on main tab bar"
+    },
+    {
+      "key": "chat_list_item_badge",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.chatlist"
+      ],
+      "description": "Catalogued per-cell chat badge slot"
+    },
+    {
+      "key": "message_bubble_header",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.chat"
+      ],
+      "description": "Catalogued per-bubble header slot"
+    },
+    {
+      "key": "message_bubble_footer",
+      "wired": false,
+      "requiredPermissions": [
+        "ui.chat"
+      ],
+      "description": "Catalogued per-bubble footer slot"
+    },
+    {
+      "key": "notification_footer",
+      "wired": false,
+      "requiredPermissions": [
+        "notifications.manage"
+      ],
+      "description": "Catalogued notification footer slot"
+    }
+  ],
+  "hostIcons": [
+    "msg_info",
+    "msg_settings",
+    "msg_delete",
+    "msg_add",
+    "msg_stats",
+    "msg_share",
+    "msg_forward",
+    "msg_gallery",
+    "msg_download",
+    "msg_copy",
+    "msg_help",
+    "msg_question",
+    "msg_translate",
+    "msg_premium_translate",
+    "next_plugin_manager",
+    "next_ws_proxy"
+  ],
+  "appearance": {
+    "bases": [
+      "light",
+      "dark",
+      "amoled"
+    ],
+    "tokens": [
+      "window.background",
+      "window.backgroundGray",
+      "actionBar.background",
+      "actionBar.text",
+      "chat.background",
+      "chat.bubbleIn",
+      "chat.bubbleOut",
+      "chat.bubbleTextIn",
+      "chat.bubbleTextOut",
+      "chat.service",
+      "text.primary",
+      "text.secondary",
+      "text.disabled",
+      "accent",
+      "divider",
+      "link",
+      "button.background",
+      "button.text",
+      "badge",
+      "dialog.background",
+      "dialog.text",
+      "notification.background",
+      "selection.background",
+      "danger",
+      "warning",
+      "success"
+    ],
+    "commonRawKeys": {
+      "window": [
+        "windowBackgroundWhite",
+        "windowBackgroundGray",
+        "windowBackgroundWhiteBlackText",
+        "windowBackgroundWhiteGrayText",
+        "windowBackgroundWhiteGrayText2",
+        "windowBackgroundWhiteGrayText4",
+        "windowBackgroundWhiteLinkText",
+        "windowBackgroundWhiteBlueText",
+        "windowBackgroundWhiteBlueHeader",
+        "windowBackgroundWhiteValueText",
+        "windowBackgroundWhiteGreenText",
+        "windowBackgroundWhiteHintText",
+        "windowBackgroundWhiteGrayIcon",
+        "divider",
+        "switchTrackChecked",
+        "listSelectorSDK21",
+        "text_RedRegular",
+        "color_orange"
+      ],
+      "actionBar": [
+        "actionBarDefault",
+        "actionBarDefaultIcon",
+        "actionBarDefaultTitle",
+        "actionBarDefaultSubtitle",
+        "actionBarDefaultSelector",
+        "actionBarDefaultSubmenuBackground",
+        "actionBarDefaultSubmenuItem"
+      ],
+      "chats": [
+        "chats_name",
+        "chats_message",
+        "chats_date",
+        "chats_unreadCounter",
+        "chats_unreadCounterMuted",
+        "chats_unreadCounterText",
+        "chats_actionBackground",
+        "chats_actionPressedBackground",
+        "chats_actionMessage",
+        "chats_draft"
+      ],
+      "chat": [
+        "chat_wallpaper",
+        "chat_inBubble",
+        "chat_inBubbleSelected",
+        "chat_inBubbleShadow",
+        "chat_outBubble",
+        "chat_outBubbleSelected",
+        "chat_outBubbleShadow",
+        "chat_messageTextIn",
+        "chat_messageTextOut",
+        "chat_messageLinkIn",
+        "chat_messageLinkOut",
+        "chat_messagePanelBackground",
+        "chat_messagePanelText",
+        "chat_messagePanelHint",
+        "chat_messagePanelIcons",
+        "chat_messagePanelSend",
+        "chat_serviceBackground",
+        "chat_serviceBackgroundSelected",
+        "chat_topPanelBackground",
+        "chat_topPanelTitle",
+        "chat_topPanelMessage",
+        "chat_topPanelLine"
+      ],
+      "dialogs": [
+        "dialogBackground",
+        "dialogBackgroundGray",
+        "dialogTextBlack",
+        "dialogTextGray2",
+        "dialogTextGray4",
+        "dialogTextBlue2",
+        "dialogTextLink",
+        "dialogButton",
+        "dialogGrayLine",
+        "dialogInputFieldActivated"
+      ],
+      "glass": [
+        "glass_targetMainTabs",
+        "glass_targetMainTopPanel"
+      ],
+      "buttons": [
+        "featuredStickers_addButton",
+        "featuredStickers_addButton2",
+        "featuredStickers_addButtonPressed",
+        "featuredStickers_buttonText"
+      ]
+    },
+    "avatarShapes": {
+      "Circle": 0,
+      "Squircle": 1,
+      "Rounded": 2,
+      "Square": 3,
+      "ExtraSmall": 4,
+      "Small": 5,
+      "Medium": 6,
+      "Large": 7,
+      "ExtraLarge": 8,
+      "Arch": 9,
+      "Leaf": 10,
+      "Diamond": 11,
+      "Pentagon": 12,
+      "Hexagon": 13,
+      "Flower": 14,
+      "Cookie": 15,
+      "Clover": 16,
+      "Burst": 17
+    },
+    "phoneDisplayModes": {
+      "Default": 0,
+      "Replace": 1,
+      "Blur": 2,
+      "Hide": 3,
+      "Spoiler": 4
+    },
+    "phoneDisplayScopes": {
+      "Own": 1,
+      "Others": 2,
+      "All": 3
+    },
+    "mainNavigationPlacements": [
+      "floating",
+      "docked"
+    ],
+    "mainNavigationVisualStyles": [
+      "liquidGlass",
+      "material3"
+    ]
+  },
+  "privacy": {
+    "presenceModes": {
+      "Normal": 0,
+      "Invisible": 1,
+      "AlwaysOnline": 2
+    },
+    "maxSendDelaySeconds": 120
+  },
+  "deletedMessages": {
+    "icons": [
+      "CROSS",
+      "EYE",
+      "TRASH"
+    ],
+    "minOpacity": 5,
+    "maxOpacity": 100,
+    "maxRetentionDays": 3650
+  },
+  "resources": {
+    "icons": [
+      "chat.action.reply",
+      "chat.action.forward",
+      "chat.action.delete",
+      "settings.icon",
+      "tab.chat",
+      "tab.contacts",
+      "tab.profile",
+      "chatlist.badge"
+    ],
+    "strings": [
+      "app.name",
+      "settings.title",
+      "settings.general",
+      "chat_list.title",
+      "tab.chats",
+      "tab.contacts",
+      "profile.title"
+    ],
+    "pluginStringPrefix": "plugin.ui.",
+    "deniedStringPrefixes": [
+      "login.",
+      "passcode.",
+      "payment.",
+      "permission.",
+      "consent.",
+      "warning.",
+      "secret.",
+      "plugin_manager."
+    ]
+  },
+  "errors": [
+    {
+      "code": "E_MANIFEST",
+      "description": "Missing field, wrong type, invalid ID or duplicate permission in plugin.json"
+    },
+    {
+      "code": "E_FORMAT",
+      "description": "Package formatVersion is not 1"
+    },
+    {
+      "code": "E_PERMISSION",
+      "description": "Unknown, blocked or missing permission grant"
+    },
+    {
+      "code": "E_PLATFORM",
+      "description": "Code plugin does not declare android in platforms"
+    },
+    {
+      "code": "E_PAYLOAD",
+      "description": "Missing classes.dex or script/main.js payload"
+    },
+    {
+      "code": "E_DEX",
+      "description": "Invalid DEX magic, unsupported DEX version or multiple dex files"
+    },
+    {
+      "code": "E_SIGNATURE",
+      "description": "Missing, invalid or cross-key package signature"
+    },
+    {
+      "code": "E_UNSIGNED",
+      "description": "Unsigned package rejected outside developer mode"
+    },
+    {
+      "code": "E_KEY_MISMATCH",
+      "description": "Update signed with a different key than the installed plugin"
+    },
+    {
+      "code": "E_DOWNGRADE",
+      "description": "versionCode is not higher than the installed plugin"
+    },
+    {
+      "code": "E_TOO_LARGE",
+      "description": "Package, entry, asset or compression ratio limit exceeded"
+    },
+    {
+      "code": "E_UNSAFE_PATH",
+      "description": "Path traversal, absolute path, backslash, symlink or non-NFC entry"
+    },
+    {
+      "code": "E_DUPLICATE_ENTRY",
+      "description": "Duplicate ZIP entry in package"
+    },
+    {
+      "code": "E_UNSUPPORTED",
+      "description": "Capability is unavailable or removed in this host build"
+    },
+    {
+      "code": "E_UNSUPPORTED_KIND",
+      "description": "Removed package kind (such as theme); use java/ts with ui.appearance"
+    },
+    {
+      "code": "E_UNSUPPORTED_API",
+      "description": "Unsupported API version, minHost range or bridge method"
+    },
+    {
+      "code": "E_INVALID_ARGUMENT",
+      "description": "Invalid argument or malformed JSON payload"
+    },
+    {
+      "code": "E_TELEGRAM",
+      "description": "Telegram server rejected the action or account lacks rights"
+    },
+    {
+      "code": "E_TIMEOUT",
+      "description": "Host call, script callback or native call exceeded its time budget"
+    },
+    {
+      "code": "E_RATE_LIMITED",
+      "description": "Plugin hit a host rate limit"
+    },
+    {
+      "code": "E_LIMIT",
+      "description": "Plugin exceeded timer, subscription, slot or node count limit"
+    },
+    {
+      "code": "E_BRIDGE",
+      "description": "Unexpected host bridge error"
+    },
+    {
+      "code": "E_PROTOCOL",
+      "description": "Bridge response exceeded limits or returned non-JSON value"
+    },
+    {
+      "code": "E_SANDBOX",
+      "description": "Sandbox violation such as prototype pollution keys in bridge payload"
+    },
+    {
+      "code": "E_NOT_FOUND",
+      "description": "Requested entity or file was not found"
+    },
+    {
+      "code": "E_NETWORK",
+      "description": "Network request or WebSocket failure"
+    },
+    {
+      "code": "E_STORAGE",
+      "description": "Plugin storage failure"
+    }
+  ]
+}

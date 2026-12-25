@@ -62,6 +62,14 @@ export interface DialogSnapshot {
   readonly group: boolean;
   readonly channel: boolean;
   readonly secret: boolean;
+  readonly unreadCount?: number;
+  readonly pinned?: boolean;
+  readonly muted?: boolean;
+  readonly archived?: boolean;
+  readonly username?: string;
+  readonly lastMessageDate?: number;
+  readonly participantsCount?: number;
+  readonly folderId?: number;
 }
 
 export interface UserSnapshot {
@@ -69,6 +77,15 @@ export interface UserSnapshot {
   readonly displayName: string;
   readonly username: string;
   readonly bot: boolean;
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly verified?: boolean;
+  readonly premium?: boolean;
+  readonly scam?: boolean;
+  readonly fake?: boolean;
+  readonly mutualContact?: boolean;
+  readonly online?: boolean;
+  readonly lastSeenEpochSec?: number;
 }
 
 export interface AccountSnapshot {

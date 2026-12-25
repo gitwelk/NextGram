@@ -43,8 +43,27 @@ my-plugin/
 BCP-47 locale (or its language) overrides keys. Declarative text values use `@key`;
 `@@` escapes a literal `@`.
 
-`@nextgram/plugin` provides the types and runtime helpers. `@nextgram/cli` bundles,
-validates, packs and signs the package.
+`@nextgram/plugin` provides the types, typed catalogs (`@nextgram/plugin/catalog`),
+`createSettingsStore`, and runtime helpers. `@nextgram/cli` scaffolds (`init`),
+validates (`doctor`), inspects catalogs/APIs (`inspect`), generates signing keys
+(`keygen`), bundles, validates, packs and signs the package.
+
+Full host parity is available directly on `ctx`:
+
+- `ctx.host`, `ctx.accounts`, `ctx.users` (profiles, search, bio without phone numbers);
+- `ctx.storage` (global + `ctx.storage.account(id)`);
+- `ctx.ui` (`invalidate`, `showToast`, `showBulletin`, `showDialog`, `showConfirm`,
+  `showInput`, `showChoice`, `pickChat`, `copyToClipboard`);
+- `ctx.navigation` works from any callback (settings, actions, overlays, events);
+- `ctx.appearance` (blur, avatar shape, main navigation, phone masking, themes, custom colors);
+- `ctx.privacy`, `ctx.deletedMessages`, `ctx.protectedContent`, `ctx.fonts`, `ctx.wallpapers`;
+- `ctx.contributions` (`addSettingsEntry`, `addMessageAction`, `addChatToolbarAction`,
+  `addMessageMenuProvider`), all returning cancellable `Registration`;
+- `ctx.screens.openCustom(handler)` for plugin-owned declarative full-screen views;
+- `ctx.scheduler` supports both callback functions and event names, plus `at` and `cancel(id)`;
+- `ctx.files`, `ctx.clipboard`, `ctx.location`, `ctx.contacts`, `ctx.webSockets`.
+
+See [llms.txt](llms.txt) for a concise, self-contained reference.
 
 ## 3. Entry point
 

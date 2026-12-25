@@ -18,10 +18,15 @@
     "./trace": {
       "types": "./dist/trace.d.ts",
       "default": "./dist/trace.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog.d.ts",
+      "default": "./dist/catalog.js"
     }
   },
   "files": [
     "dist",
+    "llms.txt",
     "README.md"
   ],
   "sideEffects": false,

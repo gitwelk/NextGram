@@ -41,6 +41,7 @@ import dev.nextgram.plugin.v1.Registration;
 import dev.nextgram.plugin.v1.ServiceKey;
 import dev.nextgram.plugin.v1.Services;
 import dev.nextgram.plugin.v1.Subscription;
+import dev.nextgram.plugin.v1.Users;
 import dev.nextgram.plugin.automation.AutomationAudit;
 import dev.nextgram.plugin.automation.AutomationEngine;
 import dev.nextgram.plugin.automation.AutomationLimits;
@@ -73,6 +74,7 @@ final class PluginContextImpl implements PluginContext {
     private final PluginLogger logger;
     private final PluginPermissions permissions;
     private final Accounts accounts;
+    private final Users users;
     private final Chats chats;
     private final Messages messages;
     private final PluginUi ui;
@@ -117,6 +119,7 @@ final class PluginContextImpl implements PluginContext {
         this.logger = logger;
         this.permissions = new PluginPermissionsImpl(runtime, descriptor.id(), descriptor.granted());
         this.accounts = new PluginAccountsImpl(permissions);
+        this.users = new PluginUsersImpl(permissions);
         this.chats = new PluginChatsImpl(permissions, runtime.auditLog(), descriptor.id());
         this.messages = new PluginMessagesImpl(permissions, runtime.auditLog(), descriptor.id());
         this.ui = new PluginUiImpl(appContext, permissions);
@@ -259,6 +262,11 @@ final class PluginContextImpl implements PluginContext {
     @Override
     public Accounts accounts() {
         return accounts;
+    }
+
+    @Override
+    public Users users() {
+        return users;
     }
 
     @Override

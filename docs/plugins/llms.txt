@@ -1,0 +1,253 @@
+# NextGram Plugin SDK — Self-Contained Reference (API v1)
+
+This file lets humans and AI agents create, test, validate, build and sign NextGram plugins without access to the app source code.
+
+Target host: NextGram Android 13.4.6 (minSdk 23, compileSdk 36)
+
+## Quick CLI Workflow
+
+```bash
+npx nextgram-plugin init my-plugin --id com.example.hello --name "Hello" --template settings
+cd my-plugin
+npx nextgram-plugin doctor .
+npx nextgram-plugin build .
+npx nextgram-plugin keygen --out keys
+npx nextgram-plugin pack . --out dist/hello-1.0.0.ngp --key keys/author.key.pem --cert keys/author.cert.pem
+npx nextgram-plugin verify dist/hello-1.0.0.ngp
+```
+
+Query SDK catalogs directly:
+
+```bash
+npx nextgram-plugin inspect permissions --json
+npx nextgram-plugin inspect events
+npx nextgram-plugin inspect icons
+npx nextgram-plugin inspect theme-tokens
+npx nextgram-plugin inspect theme-keys
+npx nextgram-plugin inspect screens
+npx nextgram-plugin inspect slots
+npx nextgram-plugin inspect ui-nodes
+npx nextgram-plugin inspect errors
+npx nextgram-plugin inspect api messages
+```
+
+Templates for `init`: `basic`, `settings`, `commands`, `appearance`, `screen`, `overlay`, `hybrid`.
+Java plugins build standalone with `NGP_SDK_DIR=/path/to/nextgram-sdk/libs docs/plugins/tools/build-ngp.sh`.
+
+## Package Format & Rules
+
+- Package is a signed ZIP with extension `.ngp`.
+- `format`: `"ngp"`, `formatVersion`: `1`, `api`: `1`.
+- `kind`: `"ts"` (QuickJS sandbox, primary), `"java"` (trusted DEX), or `"hybrid"` (both). Legacy aliases: `"script"`, `"code"`.
+- Removed kind: `"theme"` (`E_UNSUPPORTED_KIND`). Use `ts` or `java` with `ui.appearance`.
+- `id`: lowercase reverse-DNS matching `^[a-z][a-z0-9]*(\.[a-z0-9][a-z0-9_-]*)+$`. `app.nextgram.*` is reserved.
+- `version`: semver; `versionCode`: positive integer strictly increasing on every update.
+- `minHost`: required for `ts`/`hybrid` and gated permissions (e.g. `">=13.4.6"`).
+- `icon`: PNG or WebP under `assets/`, <= 2 MB, <= 1024x1024.
+- Blocked permissions (always rejected): `secret_chats`, `passcode`, `payments`, `calls`.
+- Limits: package 64 MB, unpacked 192 MB, 4096 entries, `classes.dex` 32 MB, `script/main.js` 8 MB, `plugin.json` 256 KB, ratio 200:1.
+- Never bundle `dev.nextgram.plugin.v1.*` or Android `R.*` resources in Java plugins.
+- Protected surfaces (never exposed): login, passcode, payments, secret chats, installer, consent, safe mode, plugin manager, calls.
+
+## `ctx` API Surface (TypeScript `@nextgram/plugin`)
+
+- `ctx.api`, `ctx.plugin`, `ctx.host` (`versionName`, `versionCode`, `apiVersion`, `androidSdk`)
+- `ctx.storage` (`get`, `set`, `remove`, `has`, `keys`, `clear`, `account(id)`)
+- `ctx.scheduler` (`after(ms, fn|event, payload?)`, `at(epochMs, fn|event, payload?)`, `every(ms, fn|event, payload?)`, `cancel(id)`, `cancelAll()`, `runOnMain?`, `runOnBackground?`)
+- `ctx.logger` (`debug`, `info`, `warn`, `error`)
+- `ctx.permissions` (`isGranted`, `require`, `granted`)
+- `ctx.accounts` (`list()`, `current()`)
+- `ctx.users` (`getUser`, `getCurrentUser`, `getUsers`, `searchUsers`, `getUserBio`)
+- `await ctx.chats()` (`getDialog`, `getDialogs`, `searchDialogs`, `getDialogByUsername`, `getMembers`, `permissions`, `pinDialog`, `muteDialog`, `archiveDialog`, `join`, `leave`, `createGroup`, `createChannel`)
+- `await ctx.messages()` (`getMessage`, `getMessages`, `searchMessages`, `sendText`, `sendMedia`, `editText`, `deleteMessages`, `forwardMessages`, `sendReaction`, `markAsRead`, `sendTyping`, `saveDraft`)
+- `await ctx.chatAdmin()` (`deleteMessagesForAll`, `banMember`, `unbanMember`, `kickMember`, `muteMember`, `unmuteMember`, `promoteMember`, `demoteMember`, `restrictMember`, `pinMessage`, `setTitle`, `setDescription`, `setPhoto`, `setSlowMode`, `createInviteLink`, `revokeInviteLink`, `getInviteLinks`, `clearHistory`, `deleteChat`)
+- `await ctx.automation()` (`addRule`, `rules`, `setRuleEnabled`, `removeRule`, `runRule`)
+- `ctx.ui` (`invalidate`, `showToast`, `showBulletin`, `showDialog`, `showConfirm`, `showInput`, `showChoice`, `pickChat`, `copyToClipboard`)
+- `ctx.navigation` (`openChat`, `openProfile`, `openChatList`, `openSettings`, `openPluginSettings`, `openMainNavigation`, `openLink`, `openScreen`, `back`) — works from any plugin callback, not only replacement screens
+- `ctx.contributions` (`addSettingsEntry`, `addMessageAction`, `addChatToolbarAction`, `addMessageMenuProvider`) — all return cancellable `Registration`
+- `ctx.screens` (`replace`, `addSlot`, `openCustom`)
+- `ctx.overlays` (`show`)
+- `ctx.appearance` (`blurStrength`, `setBlurStrength`, `resetBlurStrength`, `avatarShape`, `setAvatarShape`, `resetAvatarShape`, `mainNavigation`, `setMainNavigation`, `resetMainNavigation`, `phoneDisplay`, `setPhoneDisplay`, `resetPhoneDisplay`, `apply`, `applyTheme`, `reset`, `resetTheme`, `hasTheme`, `themeColor`, `customColor`, `state`, `theme`, `subscribe`)
+- `ctx.privacy` (`presenceMode`, `setPresenceMode`, `hideTyping`, `setHideTyping`, `hideReadReceipts`, `setHideReadReceipts`, `hideStoryViews`, `setHideStoryViews`, `sendDelaySeconds`, `setSendDelaySeconds`, `goOfflineNow`, `goOnlineNow`)
+- `ctx.deletedMessages` (`config`, `configure`, `stats`, `list`, `search`, `delete`, `clear`)
+- `ctx.protectedContent` (`isProtected`, `isProtectedMessage`, `saveMedia`, `copyMessages`)
+- `ctx.fonts` (`applyFromUri`, `restore`, `clear`, `hasStoredFont`)
+- `ctx.wallpapers` (`applyFromUri`, `restore`, `setBlur`, `clear`, `hasStoredWallpaper`, `blur`)
+- `ctx.resources` (`apply`, `reset`, `isActive`, `state`)
+- `ctx.http`, `ctx.webSockets`, `ctx.files`, `ctx.clipboard`, `ctx.location`, `ctx.contacts`, `ctx.media`, `ctx.notifications`, `ctx.events`, `ctx.interceptors`, `ctx.native`
+
+Helpers exported from `@nextgram/plugin`:
+- `definePlugin`, `defineScreen`, `defineSlot`
+- `createSettingsStore(storage, defaults)`
+- `parseCommand`, `parseDuration`, `formatDuration`, `resolveCommandTarget`, `CommandRateLimiter`
+- `actionLinkUrl`, `actionRow`, `sendTextWithActions`, `onMessageAction`
+- `resourceSet`, `wallpaper`, `chrome`, `motion`
+- `ErrorCode`, `HostIcon`, `AppearanceToken`, `COMMON_THEME_KEYS`, `ResourceIconTarget`, `ResourceStringKey`, `AvatarShape`, `PhoneDisplayMode`, `PhoneDisplayScope`, `PresenceMode`, `PERMISSION_CATALOG`, `EVENT_CATALOG`, `SCREEN_CATALOG`, `SLOT_CATALOG`
+- Test harness: `@nextgram/plugin/testing` (`loadPlugin`, `createTestHost`, `testMessage`, `testDialog`, `testUser`, `testAccount`)
+
+Java test harness: `nextgram-plugin-sdk-test` (`dev.nextgram.plugin.v1.testing.FakePluginContext`, `TestFixtures`, and fakes for all core and host interfaces).
+
+## Permissions (47)
+
+| Permission | Risk | `minHost` | Unlocks |
+| --- | --- | --- | --- |
+| `ui.settings` | low | no | Settings entry and settings slots |
+| `ui.appearance` | low | no | Theme colors, blur, avatar shape, main navigation style and phone masking |
+| `ui.resources` | high | yes | Fonts, sounds, wallpapers, icons, haptics, motion and system chrome |
+| `ui.strings` | high | yes | Allowlisted UI string overrides |
+| `ui.chat` | medium | no | Message actions, chat toolbar actions, message menu provider and chat slots |
+| `ui.chatlist` | medium | no | Chat list slots |
+| `ui.profile` | medium | no | Profile header slot |
+| `ui.drawer` | low | no | Reserved drawer contribution permission |
+| `ui.composer` | medium | no | Composer UI contribution permission |
+| `ui.screens` | high | no | Replace catalogue screens and main navigation slots |
+| `ui.overlay` | high | yes | Floating overlay layer above app UI |
+| `ui.custom_screens` | low | no | Open plugin-owned full-screen views |
+| `messages.read` | high | no | Read message text, snapshots and message events |
+| `messages.send` | high | no | Send text and media, outgoing interceptor, typing and drafts |
+| `messages.modify` | high | no | Edit and delete messages |
+| `messages.react` | medium | yes | Add and remove message reactions |
+| `messages.automation` | critical | yes | Automation rules engine |
+| `messages.deleted` | high | yes | Retained deleted-message vault |
+| `protected.content` | critical | yes | Save protected media and copy protected messages (excludes secret chats) |
+| `messages.background` | critical | no | Legacy inert permission kept for backward compatibility |
+| `chats.read` | medium | no | Dialog snapshots, search, permissions and chat open/close/title events |
+| `chats.members.read` | high | yes | Chat member lists and member/admin change events |
+| `chats.join` | medium | yes | Join and leave public chats |
+| `chats.create` | high | yes | Create groups and channels |
+| `chats.admin` | critical | yes | Ban, mute, promote, restrict, pin, edit info, invite links and delete |
+| `users.read` | medium | no | User snapshots, search, bio and profile screen context |
+| `contacts.read` | high | no | Read-only device contacts |
+| `media.read` | high | no | Pick files and read packaged assets |
+| `media.write` | high | no | Send photos, documents, voice and stickers |
+| `media.playback` | low | yes | Audio playback |
+| `media.record` | high | yes | Voice recording |
+| `media.camera` | high | yes | Camera photo capture |
+| `media.tts` | low | yes | Text-to-speech synthesis |
+| `notifications.read` | high | no | Notification snapshots and events |
+| `notifications.manage` | medium | no | Cancel, update and intercept notifications |
+| `accounts.list` | low | no | List signed-in accounts and current account index |
+| `accounts.switch` | medium | no | Reserved account switching permission (not implemented in host) |
+| `telegram.actions` | high | no | Mark read, pin, mute and archive dialogs |
+| `privacy.control` | high | yes | Presence, typing, read receipts, story views and send delay |
+| `network` | medium | no | HTTPS HTTP requests and WSS WebSockets |
+| `clipboard.read` | high | yes | Read plain text from clipboard |
+| `clipboard.write` | low | yes | Copy plain text to clipboard |
+| `location` | high | yes | One-shot device location |
+| `files.read` | low | yes | Read files inside plugin sandbox |
+| `files.write` | high | yes | Write and delete files inside plugin sandbox |
+| `background` | medium | no | Background work permission |
+| `internal.access` | critical | yes | Unstable InternalHost facade (java and hybrid only) |
+
+## Events (21)
+
+| Event | Permission | Description |
+| --- | --- | --- |
+| `message_received` | `messages.read` | Incoming message (non-secret chats) |
+| `message_sent` | `messages.read` | Outgoing message (non-secret chats) |
+| `message_edited` | `messages.read` | Message text or caption edited |
+| `message_deleted` | `messages.read` | Message deleted |
+| `message_send_failed` | `none` | Sending a message failed |
+| `message_action` | `none` | User tapped a nextgram://action/... link belonging to this plugin |
+| `message_reaction` | `messages.read` | Message reaction changed |
+| `message_pinned` | `messages.read` | Message pinned or unpinned |
+| `message_read` | `messages.read` | Messages marked read |
+| `chat_opened` | `chats.read` | User opened a chat |
+| `chat_closed` | `chats.read` | User closed a chat |
+| `chat_title_changed` | `chats.read` | Chat title updated |
+| `chat_member` | `chats.members.read` | Chat member joined, left or was banned |
+| `chat_admin_changed` | `chats.members.read` | Chat admin rights changed |
+| `theme_changed` | `none` | App theme changed |
+| `account` | `none` | Account started or stopped |
+| `plugin_state` | `none` | A plugin was enabled or disabled |
+| `app_lifecycle` | `none` | App lifecycle event |
+| `resource_changed` | `ui.resources` | Active resource overrides changed |
+| `automation` | `messages.automation` | Automation rule status event |
+| `notification` | `notifications.read` | Incoming notification event |
+
+## Screens & Slots
+
+| Screen Key | Status | Permissions | Description |
+| --- | --- | --- | --- |
+| `chat_list` | wired | ui.screens, chats.read | Main chat list screen |
+| `chat` | wired | ui.screens, chats.read, messages.read | Conversation screen |
+| `settings` | wired | ui.screens | Main settings screen |
+| `profile` | wired | ui.screens, users.read | User or chat profile screen |
+| `main_navigation` | wired | ui.screens | Bottom main navigation tab bar |
+| `contacts` | catalogued | ui.screens, users.read | Catalogued contacts screen |
+| `chat_topics` | catalogued | ui.screens, chats.read, messages.read | Catalogued forum topics screen |
+| `chat_edit` | catalogued | ui.screens, chats.admin | Catalogued chat edit screen |
+| `chat_members` | catalogued | ui.screens, chats.members.read | Catalogued chat members screen |
+| `invite_links` | catalogued | ui.screens, chats.admin | Catalogued invite links screen |
+| `group_create` | catalogued | ui.screens, chats.create | Catalogued group creation screen |
+| `channel_create` | catalogued | ui.screens, chats.create | Catalogued channel creation screen |
+| `theme` | catalogued | ui.screens | Catalogued theme screen |
+| `data` | catalogued | ui.screens | Catalogued data settings screen |
+
+| Slot Key | Status | Permissions | Description |
+| --- | --- | --- | --- |
+| `chat_list_header` | wired | ui.chatlist | Header above chat list |
+| `chat_list_footer` | wired | ui.chatlist | Footer below chat list |
+| `settings_header` | wired | ui.settings | Header above settings |
+| `settings_footer` | wired | ui.settings | Footer below settings |
+| `chat_header` | wired | ui.chat | Header inside chat screen |
+| `chat_composer` | wired | ui.chat | Slot above/near message composer |
+| `profile_header` | wired | ui.profile | Header inside profile screen |
+| `main_navigation_start` | wired | ui.screens | Leading slot on main tab bar |
+| `main_navigation_end` | wired | ui.screens | Trailing slot on main tab bar |
+| `chat_list_item_badge` | catalogued | ui.chatlist | Catalogued per-cell chat badge slot |
+| `message_bubble_header` | catalogued | ui.chat | Catalogued per-bubble header slot |
+| `message_bubble_footer` | catalogued | ui.chat | Catalogued per-bubble footer slot |
+| `notification_footer` | catalogued | notifications.manage | Catalogued notification footer slot |
+
+## Declarative UI Nodes & Limits
+
+Nodes (27): `column`, `row`, `stack`, `scroll`, `list`, `grid`, `text`, `richText`, `image`, `icon`, `button`, `iconButton`, `settingsPage`, `section`, `textField`, `numberField`, `switch`, `slider`, `select`, `checkbox`, `spacer`, `divider`, `card`, `avatar`, `badge`, `progress`, `canvas`.
+Canvas ops (13): `save`, `restore`, `translate`, `rotate`, `scale`, `alpha`, `rect`, `circle`, `line`, `path`, `text`, `image`, `clip`.
+Limits: maxNodes=10000, maxDepth=64, maxStringLength=10000, maxCanvasOps=10000, maxSerializedBytes=2097152.
+
+## Guaranteed Host Icons
+
+`msg_info`, `msg_settings`, `msg_delete`, `msg_add`, `msg_stats`, `msg_share`, `msg_forward`, `msg_gallery`, `msg_download`, `msg_copy`, `msg_help`, `msg_question`, `msg_translate`, `msg_premium_translate`, `next_plugin_manager`, `next_ws_proxy`
+
+## Semantic Appearance Tokens
+
+`window.background`, `window.backgroundGray`, `actionBar.background`, `actionBar.text`, `chat.background`, `chat.bubbleIn`, `chat.bubbleOut`, `chat.bubbleTextIn`, `chat.bubbleTextOut`, `chat.service`, `text.primary`, `text.secondary`, `text.disabled`, `accent`, `divider`, `link`, `button.background`, `button.text`, `badge`, `dialog.background`, `dialog.text`, `notification.background`, `selection.background`, `danger`, `warning`, `success`
+
+## Resource Allowlists
+
+Icons: `chat.action.reply`, `chat.action.forward`, `chat.action.delete`, `settings.icon`, `tab.chat`, `tab.contacts`, `tab.profile`, `chatlist.badge`
+Strings: `app.name`, `settings.title`, `settings.general`, `chat_list.title`, `tab.chats`, `tab.contacts`, `profile.title`, plus `plugin.ui.*`
+Denied string prefixes: `login.`, `passcode.`, `payment.`, `permission.`, `consent.`, `warning.`, `secret.`, `plugin_manager.`
+
+## Rejection & Error Codes
+
+| Code | Meaning |
+| --- | --- |
+| `E_MANIFEST` | Missing field, wrong type, invalid ID or duplicate permission in plugin.json |
+| `E_FORMAT` | Package formatVersion is not 1 |
+| `E_PERMISSION` | Unknown, blocked or missing permission grant |
+| `E_PLATFORM` | Code plugin does not declare android in platforms |
+| `E_PAYLOAD` | Missing classes.dex or script/main.js payload |
+| `E_DEX` | Invalid DEX magic, unsupported DEX version or multiple dex files |
+| `E_SIGNATURE` | Missing, invalid or cross-key package signature |
+| `E_UNSIGNED` | Unsigned package rejected outside developer mode |
+| `E_KEY_MISMATCH` | Update signed with a different key than the installed plugin |
+| `E_DOWNGRADE` | versionCode is not higher than the installed plugin |
+| `E_TOO_LARGE` | Package, entry, asset or compression ratio limit exceeded |
+| `E_UNSAFE_PATH` | Path traversal, absolute path, backslash, symlink or non-NFC entry |
+| `E_DUPLICATE_ENTRY` | Duplicate ZIP entry in package |
+| `E_UNSUPPORTED` | Capability is unavailable or removed in this host build |
+| `E_UNSUPPORTED_KIND` | Removed package kind (such as theme); use java/ts with ui.appearance |
+| `E_UNSUPPORTED_API` | Unsupported API version, minHost range or bridge method |
+| `E_INVALID_ARGUMENT` | Invalid argument or malformed JSON payload |
+| `E_TELEGRAM` | Telegram server rejected the action or account lacks rights |
+| `E_TIMEOUT` | Host call, script callback or native call exceeded its time budget |
+| `E_RATE_LIMITED` | Plugin hit a host rate limit |
+| `E_LIMIT` | Plugin exceeded timer, subscription, slot or node count limit |
+| `E_BRIDGE` | Unexpected host bridge error |
+| `E_PROTOCOL` | Bridge response exceeded limits or returned non-JSON value |
+| `E_SANDBOX` | Sandbox violation such as prototype pollution keys in bridge payload |
+| `E_NOT_FOUND` | Requested entity or file was not found |
+| `E_NETWORK` | Network request or WebSocket failure |
+| `E_STORAGE` | Plugin storage failure |

@@ -4,7 +4,12 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Looper;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.Toast;
+
+import org.telegram.messenger.AndroidUtilities;
 
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
@@ -113,6 +118,107 @@ public final class PluginUiImpl implements PluginUi {
         dialog.setOnDismissListener(d -> {
             if (answered.compareAndSet(false, true)) {
                 result.complete(false);
+            }
+        });
+        dialog.show();
+        return result;
+    }
+
+    @Override
+    public CompletableFuture<String> showInputDialog(
+            CharSequence title,
+            CharSequence message,
+            CharSequence initialValue,
+            CharSequence hint,
+            CharSequence positiveLabel,
+            CharSequence negativeLabel
+    ) {
+        ensureMainThread();
+        CompletableFuture<String> result = new CompletableFuture<>();
+        LaunchActivity activity = LaunchActivity.instance;
+        if (activity == null) {
+            result.complete(null);
+            return result;
+        }
+        EditText input = new EditText(activity);
+        input.setSingleLine(false);
+        if (initialValue != null) {
+            input.setText(initialValue);
+            input.setSelection(initialValue.length());
+        }
+        if (hint != null) {
+            input.setHint(hint);
+        }
+        FrameLayout container = new FrameLayout(activity);
+        int horizontal = AndroidUtilities.dp(20);
+        int vertical = AndroidUtilities.dp(8);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMargins(horizontal, vertical, horizontal, 0);
+        container.addView(input, params);
+
+        AtomicBoolean answered = new AtomicBoolean();
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        if (title != null) {
+            builder.setTitle(title);
+        }
+        if (message != null) {
+            builder.setMessage(message);
+        }
+        builder.setView(container);
+        builder.setPositiveButton(positiveLabel != null ? positiveLabel : "OK", (dialog, which) -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(input.getText() != null ? input.getText().toString() : "");
+            }
+        });
+        builder.setNegativeButton(negativeLabel != null ? negativeLabel : "Cancel", (dialog, which) -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(null);
+            }
+        });
+        AlertDialog dialog = builder.create();
+        dialog.setOnDismissListener(ignored -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(null);
+            }
+        });
+        dialog.show();
+        return result;
+    }
+
+    @Override
+    public CompletableFuture<Integer> showSingleChoiceDialog(
+            CharSequence title,
+            List<CharSequence> options,
+            int selectedIndex
+    ) {
+        ensureMainThread();
+        CompletableFuture<Integer> result = new CompletableFuture<>();
+        LaunchActivity activity = LaunchActivity.instance;
+        if (activity == null || options == null || options.isEmpty()) {
+            result.complete(-1);
+            return result;
+        }
+        AtomicBoolean answered = new AtomicBoolean();
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        if (title != null) {
+            builder.setTitle(title);
+        }
+        builder.setItems(options.toArray(new CharSequence[0]), (dialog, which) -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(which);
+            }
+        });
+        builder.setNegativeButton("Cancel", (dialog, which) -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(-1);
+            }
+        });
+        AlertDialog dialog = builder.create();
+        dialog.setOnDismissListener(ignored -> {
+            if (answered.compareAndSet(false, true)) {
+                result.complete(-1);
             }
         });
         dialog.show();
