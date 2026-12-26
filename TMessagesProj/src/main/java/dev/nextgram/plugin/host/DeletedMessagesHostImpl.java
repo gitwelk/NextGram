@@ -29,6 +29,9 @@ public final class DeletedMessagesHostImpl implements DeletedMessagesHost {
         this.permissions = permissions;
         this.audit = audit;
         this.store = new GhostStore(context, pluginId);
+        if (this.store.enabled()) {
+            GhostRuntime.register(this.store);
+        }
     }
 
     @Override

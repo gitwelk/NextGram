@@ -35,7 +35,7 @@ public final class PluginMessageEvents {
             return;
         }
         PluginRuntime runtime = PluginRuntime.peek();
-        if (runtime == null) {
+        if (runtime == null && !GhostRuntime.enabled()) {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
@@ -43,10 +43,7 @@ public final class PluginMessageEvents {
             if (messageId == null) {
                 continue;
             }
-            MessageObject message = controller.dialogMessagesByIds.get(messageId);
-            if (message != null && message.messageOwner == null) {
-                message = null;
-            }
+            MessageObject message = GhostRuntime.resolveMessage(controller, dialogId, messageId);
             long resolvedDialogId = resolveDialogId(dialogId, message);
             if (resolvedDialogId == 0 || DialogObject.isEncryptedDialog(resolvedDialogId)) {
                 continue;
@@ -58,13 +55,14 @@ public final class PluginMessageEvents {
                 continue;
             }
             if (message != null) {
-                GhostRuntime.capture(account, resolvedDialogId,
-                        java.util.Collections.singletonList(messageId));
+                GhostRuntime.captureMessage(account, resolvedDialogId, message);
             }
-            MessageSnapshot snapshot = message != null
-                    ? PluginMessageSnapshots.snapshot(account, message)
-                    : PluginMessageSnapshots.minimal(account, resolvedDialogId, messageId);
-            runtime.publish(new MessageEvent(MessageEvent.Type.DELETED, snapshot, System.currentTimeMillis()));
+            if (runtime != null) {
+                MessageSnapshot snapshot = message != null
+                        ? PluginMessageSnapshots.snapshot(account, message)
+                        : PluginMessageSnapshots.minimal(account, resolvedDialogId, messageId);
+                runtime.publish(new MessageEvent(MessageEvent.Type.DELETED, snapshot, System.currentTimeMillis()));
+            }
         }
     }
 

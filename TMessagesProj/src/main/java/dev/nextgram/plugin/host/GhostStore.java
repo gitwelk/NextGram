@@ -107,6 +107,27 @@ public final class GhostStore {
             String mediaMime,
             long mediaSize
     ) {
+        capture(account, dialogId, messageId, date, senderId, senderName, outgoing,
+                kind, text, caption, source, mediaName, mediaMime, mediaSize, null);
+    }
+
+    public void capture(
+            int account,
+            long dialogId,
+            int messageId,
+            long date,
+            long senderId,
+            String senderName,
+            boolean outgoing,
+            MessageKind kind,
+            String text,
+            String caption,
+            File source,
+            String mediaName,
+            String mediaMime,
+            long mediaSize,
+            byte[] rawMessage
+    ) {
         if (!enabled() || account < 0 || dialogId == 0 || messageId == 0) {
             return;
         }
@@ -136,7 +157,8 @@ public final class GhostStore {
                     mediaMime,
                     storedSize,
                     System.currentTimeMillis());
-            insert(message);
+            insert(message, rawMessage);
+            GhostRuntime.notifyCaptured(account, dialogId, messageId);
             prune();
         });
     }
@@ -214,6 +236,26 @@ public final class GhostStore {
                     new String[]{String.valueOf(account), String.valueOf(dialogId),
                             String.valueOf(minDate), String.valueOf(maxDate),
                             String.valueOf(PAGE_LIMIT)});
+        }
+    }
+
+    public byte[] rawMessage(int account, long dialogId, int messageId) {
+        synchronized (this) {
+            Cursor cursor = null;
+            try {
+                cursor = database().rawQuery(
+                        "SELECT raw_message FROM ghosts WHERE account = ? AND dialog_id = ? AND message_id = ? LIMIT 1",
+                        new String[]{String.valueOf(account), String.valueOf(dialogId),
+                                String.valueOf(messageId)});
+                if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                    return cursor.getBlob(0);
+                }
+            } catch (RuntimeException error) {
+                Log.w(TAG, "ghost raw message lookup failed", error);
+            } finally {
+                close(cursor);
+            }
+            return null;
         }
     }
 
@@ -313,7 +355,7 @@ public final class GhostStore {
         executor.shutdownNow();
     }
 
-    private void insert(GhostMessage message) {
+    private void insert(GhostMessage message, byte[] rawMessage) {
         synchronized (this) {
             SQLiteDatabase db = database();
             android.content.ContentValues values = new android.content.ContentValues();
@@ -332,6 +374,11 @@ public final class GhostStore {
             values.put("media_mime", message.mediaMime());
             values.put("media_size", message.mediaSize());
             values.put("deleted_at", message.deletedAt());
+            if (rawMessage != null && rawMessage.length > 0) {
+                values.put("raw_message", rawMessage);
+            } else {
+                values.putNull("raw_message");
+            }
             long result = db.insertWithOnConflict(
                     "ghosts", null, values, SQLiteDatabase.CONFLICT_REPLACE);
             if (result < 0) {
@@ -537,13 +584,32 @@ public final class GhostStore {
                     + "media_mime TEXT,"
                     + "media_size INTEGER NOT NULL,"
                     + "deleted_at INTEGER NOT NULL,"
+                    + "raw_message BLOB,"
                     + "PRIMARY KEY (account, dialog_id, message_id))");
+            ensureRawMessageColumn(database);
             database.execSQL("CREATE INDEX IF NOT EXISTS ghosts_dialog "
                     + "ON ghosts (account, dialog_id, date)");
             database.execSQL("CREATE INDEX IF NOT EXISTS ghosts_deleted "
                     + "ON ghosts (deleted_at)");
         }
         return database;
+    }
+
+    private static void ensureRawMessageColumn(SQLiteDatabase db) {
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery("PRAGMA table_info(ghosts)", null);
+            while (cursor.moveToNext()) {
+                if ("raw_message".equals(cursor.getString(1))) {
+                    return;
+                }
+            }
+            db.execSQL("ALTER TABLE ghosts ADD COLUMN raw_message BLOB");
+        } catch (RuntimeException error) {
+            Log.w(TAG, "ghost schema migration failed", error);
+        } finally {
+            close(cursor);
+        }
     }
 
     private CompletableFuture<Void> run(Runnable task) {

@@ -2716,6 +2716,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onFragmentCreate() {
+        GhostRuntime.addListener(ghostListener);
         if (arguments.getBoolean("from_news", false)) {
             getMessagesController().setSkipPeerDialogOnLoad(classGuid, true);
         }
@@ -3423,6 +3424,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        GhostRuntime.removeListener(ghostListener);
         dev.nextgram.plugin.ui.PluginChatSeams.notifyChatClosed(this, pluginChatOpenTracker);
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
@@ -23190,6 +23192,12 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private final GhostRuntime.Listener ghostListener = (account, dialogId, messageId) -> {
+        if (account == currentAccount && dialogId == dialog_id && !finishing) {
+            injectGhostMessages();
+        }
+    };
+
     private void injectGhostMessages() {
         if (chatMode != MODE_DEFAULT || currentEncryptedChat != null
                 || chatAdapter == null || !GhostRuntime.enabled()) {
@@ -23199,11 +23207,11 @@ public class ChatActivity extends BaseFragment implements
         if (config == null) {
             return;
         }
-        long from = minDate[0];
-        long to = maxDate[0];
-        if (from == 0 || to == 0) {
+        if (!endReached[0] && !forwardEndReached[0] && minDate[0] == 0 && maxDate[0] <= 0) {
             return;
         }
+        long from = endReached[0] ? 0 : Math.max(0, minDate[0]);
+        long to = forwardEndReached[0] ? Long.MAX_VALUE : (maxDate[0] > 0 ? maxDate[0] : Long.MAX_VALUE);
         List<GhostMessage> ghosts = GhostRuntime.range(currentAccount, dialog_id, from, to);
         if (ghosts.isEmpty()) {
             return;
@@ -23220,21 +23228,35 @@ public class ChatActivity extends BaseFragment implements
         }
         if (!added.isEmpty()) {
             processNewMessages(added, false);
+            if (chatAdapter != null) {
+                chatAdapter.notifyDataSetChanged(true);
+            }
         }
     }
 
     private MessageObject buildGhostMessage(GhostMessage ghost, GhostConfig config) {
-        TLRPC.TL_message owner = new TLRPC.TL_message();
+        TLRPC.Message owner = deserializeGhostOwner(
+                GhostRuntime.rawMessage(currentAccount, ghost.dialogId(), ghost.messageId()));
+        if (owner == null) {
+            owner = new TLRPC.TL_message();
+            owner.message = ghostText(ghost);
+        }
         owner.id = ghost.messageId();
         owner.date = (int) ghost.date();
         owner.out = ghost.outgoing();
         owner.peer_id = getMessagesController().getPeer(ghost.dialogId());
-        if (ghost.senderId() > 0) {
+        if (owner.from_id == null && ghost.senderId() > 0) {
             TLRPC.TL_peerUser from = new TLRPC.TL_peerUser();
             from.user_id = ghost.senderId();
             owner.from_id = from;
         }
-        owner.message = ghostText(ghost);
+        String mediaPath = ghost.mediaPath();
+        if (mediaPath != null && !mediaPath.isEmpty() && new File(mediaPath).isFile()) {
+            owner.attachPath = mediaPath;
+            if (owner.media instanceof TLRPC.TL_messageMediaDocument && owner.media.document != null) {
+                owner.media.document.localPath = mediaPath;
+            }
+        }
         try {
             MessageObject object = new MessageObject(currentAccount, owner, false, false);
             object.ghost = true;
@@ -23244,6 +23266,23 @@ public class ChatActivity extends BaseFragment implements
             return object;
         } catch (RuntimeException error) {
             return null;
+        }
+    }
+
+    private static TLRPC.Message deserializeGhostOwner(byte[] raw) {
+        if (raw == null || raw.length == 0) {
+            return null;
+        }
+        org.telegram.tgnet.SerializedData data = null;
+        try {
+            data = new org.telegram.tgnet.SerializedData(raw);
+            return TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+        } catch (RuntimeException ignored) {
+            return null;
+        } finally {
+            if (data != null) {
+                data.cleanup();
+            }
         }
     }
 
@@ -23795,7 +23834,7 @@ public class ChatActivity extends BaseFragment implements
                 scheduleNowDialog = null;
             }
             processDeletedMessages(markAsDeletedMessages, channelId, sent, !movedToScheduled);
-            AndroidUtilities.runOnUIThread(this::injectGhostMessages, 500);
+            AndroidUtilities.runOnUIThread(this::injectGhostMessages);
             if (movedToScheduled && chatMode != ChatActivity.MODE_SCHEDULED) {
                 getMessagesController().forceNoReload(dialog_id, ChatActivity.MODE_SCHEDULED);
                 openScheduledMessages(scheduledMessageId, true);

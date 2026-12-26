@@ -12387,8 +12387,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (effectId != 0) {
                 timeX += dp(14 + 4);
             }
+            if (hasGhostBadge()) {
+                timeX += dp(14 + 3);
+            }
             if (isCompactTimeInName()) {
-                timeX = (int) getCompactNameTimeX() + (effectId != 0 ? dp(14 + 4) : 0);
+                timeX = (int) getCompactNameTimeX() + (effectId != 0 ? dp(14 + 4) : 0) + (hasGhostBadge() ? dp(14 + 3) : 0);
             }
             updateWidgetSafeArea();
 
@@ -15831,6 +15834,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (effectId != 0 && !currentMessageObject.notime) {
             timeWidth += dp(14 + 4);
+        }
+        if (hasGhostBadge() && !currentMessageObject.notime) {
+            timeWidth += dp(14 + 3);
         }
         if (signString != null) {
             if (availableTimeWidth == 0) {
@@ -21864,6 +21870,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (effectId != 0) {
                 timeX -= dp(14 + 4);
             }
+            if (hasGhostBadge()) {
+                timeX -= dp(14 + 3);
+            }
             float x1 = timeX - dp(bigRadius ? 6 : 4);
             float offsetX = (currentMessageObject != null && currentMessageObject.isAnyKindOfSticker()) ? dp(2) : 0;
             float timeY;
@@ -24030,9 +24039,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return Math.max(5, Math.min(100, percent)) / 100f;
     }
 
+    private int ghostBadgeResource = 0;
+    private int ghostBadgeColor = 0;
+    private Drawable ghostBadgeDrawable;
+
+    private boolean hasGhostBadge() {
+        return currentMessageObject != null && currentMessageObject.ghost;
+    }
+
     private void drawGhostBadge(Canvas canvas) {
-        if (currentMessageObject == null || !currentMessageObject.ghost
-                || currentBackgroundDrawable == null) {
+        if (!hasGhostBadge() || currentMessageObject.notime || timeLayout == null) {
             return;
         }
         GhostConfig config = GhostRuntime.style();
@@ -24049,23 +24065,45 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 resource = R.drawable.msg_close;
                 break;
         }
-        Drawable drawable;
-        try {
-            drawable = getContext().getResources().getDrawable(resource, getContext().getTheme());
-        } catch (RuntimeException error) {
-            return;
+        int color;
+        if (shouldDrawTimeOnMedia() || (currentMessageObject.type == MessageObject.TYPE_ROUND_VIDEO && !isCompactLayout())) {
+            color = getThemedColor(Theme.key_chat_serviceText);
+        } else {
+            color = getThemedColor(currentMessageObject.isOutOwner()
+                    ? Theme.key_chat_outTimeText
+                    : Theme.key_chat_inTimeText);
         }
-        int size = dp(18);
-        Rect bounds = currentBackgroundDrawable.getBounds();
-        int x = currentMessageObject.isOutOwner()
-                ? bounds.right - size + dp(3)
-                : bounds.left - dp(3);
-        int y = bounds.top - dp(3);
-        drawable.setBounds(x, y, x + size, y + size);
-        drawable.setAlpha(230);
-        drawable.setColorFilter(new PorterDuffColorFilter(
-                getThemedColor(Theme.key_chat_messagePanelSend), PorterDuff.Mode.SRC_IN));
-        drawable.draw(canvas);
+        if (ghostBadgeDrawable == null || ghostBadgeResource != resource) {
+            try {
+                Drawable raw = getContext().getResources().getDrawable(resource, getContext().getTheme());
+                if (raw == null) {
+                    return;
+                }
+                ghostBadgeDrawable = raw.mutate();
+                ghostBadgeResource = resource;
+                ghostBadgeColor = 0;
+            } catch (RuntimeException error) {
+                return;
+            }
+        }
+        if (ghostBadgeColor != color) {
+            ghostBadgeDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            ghostBadgeColor = color;
+        }
+        int size = dp(13);
+        float x = getTimeX() + transitionParams.deltaRight - dp(14 + 3);
+        if (effectId != 0) {
+            x -= dp(14 + 4);
+        }
+        if (shouldDrawTimeOnMedia() && currentMessageObject.isAnyKindOfSticker()) {
+            x -= dp(STICKER_STATUS_OFFSET);
+        }
+        float y = getTimeY() + (timeLayout.getHeight() - size) / 2f;
+        int left = Math.round(x);
+        int top = Math.round(y);
+        ghostBadgeDrawable.setBounds(left, top, left + size, top + size);
+        ghostBadgeDrawable.setAlpha((int) (220 * timeAlpha));
+        ghostBadgeDrawable.draw(canvas);
     }
 
     public void setImageCoords(float x, float y, float w, float h) {
