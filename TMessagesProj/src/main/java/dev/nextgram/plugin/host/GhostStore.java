@@ -39,6 +39,10 @@ public final class GhostStore {
     private static final String KEY_MAX_BYTES = "max_bytes";
     private static final int MAX_STORED_MESSAGES = 20000;
     private static final int PAGE_LIMIT = 100;
+    private static final int PRUNE_BATCH_SIZE = 100;
+    private static final String COLUMNS =
+            "account, dialog_id, message_id, date, sender_id, sender_name, outgoing, "
+                    + "kind, text, caption, media_path, media_name, media_mime, media_size, deleted_at";
 
     private final String pluginId;
     private final File databaseFile;
@@ -197,13 +201,13 @@ public final class GhostStore {
         synchronized (this) {
             if (dialogId != 0) {
                 return query(
-                        "SELECT * FROM ghosts WHERE account = ? AND dialog_id = ? "
+                        "SELECT " + COLUMNS + " FROM ghosts WHERE account = ? AND dialog_id = ? "
                                 + "ORDER BY date DESC, message_id DESC LIMIT ? OFFSET ?",
                         new String[]{String.valueOf(account), String.valueOf(dialogId),
                                 String.valueOf(safeLimit), String.valueOf(safeOffset)});
             }
             return query(
-                    "SELECT * FROM ghosts WHERE account = ? "
+                    "SELECT " + COLUMNS + " FROM ghosts WHERE account = ? "
                             + "ORDER BY date DESC, message_id DESC LIMIT ? OFFSET ?",
                     new String[]{String.valueOf(account), String.valueOf(safeLimit),
                             String.valueOf(safeOffset)});
@@ -220,7 +224,7 @@ public final class GhostStore {
                 .replace("%", "\\%").replace("_", "\\_") + "%";
         synchronized (this) {
             return query(
-                    "SELECT * FROM ghosts WHERE account = ? AND (text LIKE ? ESCAPE '\\' "
+                    "SELECT " + COLUMNS + " FROM ghosts WHERE account = ? AND (text LIKE ? ESCAPE '\\' "
                             + "OR caption LIKE ? ESCAPE '\\' OR sender_name LIKE ? ESCAPE '\\') "
                             + "ORDER BY date DESC, message_id DESC LIMIT ? OFFSET ?",
                     new String[]{String.valueOf(account), pattern, pattern, pattern,
@@ -231,7 +235,7 @@ public final class GhostStore {
     public List<GhostMessage> range(int account, long dialogId, long minDate, long maxDate) {
         synchronized (this) {
             return query(
-                    "SELECT * FROM ghosts WHERE account = ? AND dialog_id = ? "
+                    "SELECT " + COLUMNS + " FROM ghosts WHERE account = ? AND dialog_id = ? "
                             + "AND date >= ? AND date <= ? ORDER BY date ASC, message_id ASC LIMIT ?",
                     new String[]{String.valueOf(account), String.valueOf(dialogId),
                             String.valueOf(minDate), String.valueOf(maxDate),
@@ -262,7 +266,7 @@ public final class GhostStore {
     public GhostMessage find(int account, long dialogId, int messageId) {
         synchronized (this) {
             List<GhostMessage> messages = query(
-                    "SELECT * FROM ghosts WHERE account = ? AND dialog_id = ? AND message_id = ? LIMIT 1",
+                    "SELECT " + COLUMNS + " FROM ghosts WHERE account = ? AND dialog_id = ? AND message_id = ? LIMIT 1",
                     new String[]{String.valueOf(account), String.valueOf(dialogId),
                             String.valueOf(messageId)});
             return messages.isEmpty() ? null : messages.get(0);
@@ -270,19 +274,48 @@ public final class GhostStore {
     }
 
     public boolean contains(int account, long dialogId, int messageId) {
-        return find(account, dialogId, messageId) != null;
+        synchronized (this) {
+            Cursor cursor = null;
+            try {
+                cursor = database().rawQuery(
+                        "SELECT 1 FROM ghosts WHERE account = ? AND dialog_id = ? AND message_id = ? LIMIT 1",
+                        new String[]{String.valueOf(account), String.valueOf(dialogId),
+                                String.valueOf(messageId)});
+                return cursor.moveToFirst();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "ghost contains lookup failed", error);
+                return false;
+            } finally {
+                close(cursor);
+            }
+        }
     }
 
     public CompletableFuture<Void> delete(int account, long dialogId, int messageId) {
         return run(() -> {
-            GhostMessage message = find(account, dialogId, messageId);
+            String mediaPath = null;
             synchronized (this) {
                 SQLiteDatabase db = database();
-                db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?",
-                        new String[]{String.valueOf(account), String.valueOf(dialogId),
-                                String.valueOf(messageId)});
+                String[] args = {String.valueOf(account), String.valueOf(dialogId),
+                        String.valueOf(messageId)};
+                Cursor cursor = null;
+                try {
+                    cursor = db.rawQuery(
+                            "SELECT media_path FROM ghosts WHERE account = ? AND dialog_id = ? AND message_id = ? LIMIT 1",
+                            args);
+                    if (cursor.moveToFirst()) {
+                        mediaPath = cursor.getString(0);
+                    }
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "ghost media lookup failed", error);
+                } finally {
+                    close(cursor);
+                }
+                db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?", args);
             }
-            deleteMedia(message);
+            if (mediaPath != null) {
+                deleteFile(new File(mediaPath));
+            }
         });
     }
 
@@ -301,47 +334,37 @@ public final class GhostStore {
         if (!current.enabled()) {
             return;
         }
+        List<String> filesToDelete = new ArrayList<>();
         synchronized (this) {
             SQLiteDatabase db = database();
             if (current.retentionDays() > 0) {
                 long cutoff = System.currentTimeMillis()
                         - current.retentionDays() * 86_400_000L;
-                deleteMedia(db, "deleted_at < ?", new String[]{String.valueOf(cutoff)});
+                collectMediaPaths(db, "deleted_at < ?", new String[]{String.valueOf(cutoff)}, filesToDelete);
                 db.delete("ghosts", "deleted_at < ?", new String[]{String.valueOf(cutoff)});
             }
             if (current.maxBytes() > 0) {
                 long bytes = sumBytes(db);
                 while (bytes > current.maxBytes()) {
-                    List<GhostMessage> oldest = query(
-                            "SELECT * FROM ghosts ORDER BY deleted_at ASC LIMIT 1", new String[]{});
-                    if (oldest.isEmpty()) {
+                    long removed = deleteOldestBatch(db, PRUNE_BATCH_SIZE, bytes - current.maxBytes(), filesToDelete);
+                    if (removed < 0) {
                         break;
                     }
-                    GhostMessage message = oldest.get(0);
-                    long removed = Math.max(0, message.mediaSize());
-                    db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?",
-                            new String[]{String.valueOf(message.account()),
-                                    String.valueOf(message.dialogId()),
-                                    String.valueOf(message.messageId())});
-                    deleteMediaFile(message);
                     bytes -= removed;
                 }
             }
-            int count = count(db);
-            while (count > MAX_STORED_MESSAGES) {
-                List<GhostMessage> oldest = query(
-                        "SELECT * FROM ghosts ORDER BY deleted_at ASC LIMIT 1", new String[]{});
-                if (oldest.isEmpty()) {
+            int excess = count(db) - MAX_STORED_MESSAGES;
+            while (excess > 0) {
+                int batch = Math.min(excess, PRUNE_BATCH_SIZE);
+                int deleted = deleteOldestCount(db, batch, filesToDelete);
+                if (deleted <= 0) {
                     break;
                 }
-                GhostMessage message = oldest.get(0);
-                db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?",
-                        new String[]{String.valueOf(message.account()),
-                                String.valueOf(message.dialogId()),
-                                String.valueOf(message.messageId())});
-                deleteMediaFile(message);
-                count--;
+                excess -= deleted;
             }
+        }
+        for (int i = 0; i < filesToDelete.size(); i++) {
+            deleteFile(new File(filesToDelete.get(i)));
         }
     }
 
@@ -454,14 +477,15 @@ public final class GhostStore {
         }
     }
 
-    private void deleteMedia(SQLiteDatabase db, String where, String[] args) {
+    private void collectMediaPaths(SQLiteDatabase db, String where, String[] args, List<String> out) {
         Cursor cursor = null;
         try {
-            cursor = db.rawQuery("SELECT media_path FROM ghosts WHERE " + where, args);
+            cursor = db.rawQuery(
+                    "SELECT media_path FROM ghosts WHERE media_path IS NOT NULL AND " + where, args);
             while (cursor.moveToNext()) {
                 String path = cursor.getString(0);
-                if (path != null) {
-                    deleteFile(new File(path));
+                if (path != null && !path.isEmpty()) {
+                    out.add(path);
                 }
             }
         } catch (RuntimeException error) {
@@ -471,15 +495,81 @@ public final class GhostStore {
         }
     }
 
-    private void deleteMedia(GhostMessage message) {
-        if (message != null) {
-            deleteMediaFile(message);
+    private long deleteOldestBatch(SQLiteDatabase db, int limit, long neededBytes, List<String> filesToDelete) {
+        List<String[]> keys = new ArrayList<>();
+        long freed = 0;
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery(
+                    "SELECT account, dialog_id, message_id, media_path, media_size "
+                            + "FROM ghosts ORDER BY deleted_at ASC LIMIT ?",
+                    new String[]{String.valueOf(limit)});
+            while (cursor.moveToNext() && freed < neededBytes) {
+                keys.add(new String[]{
+                        String.valueOf(cursor.getInt(0)),
+                        String.valueOf(cursor.getLong(1)),
+                        String.valueOf(cursor.getInt(2))
+                });
+                String path = cursor.getString(3);
+                if (path != null && !path.isEmpty()) {
+                    filesToDelete.add(path);
+                }
+                freed += Math.max(0, cursor.getLong(4));
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "ghost prune query failed", error);
+            return -1;
+        } finally {
+            close(cursor);
         }
+        if (keys.isEmpty()) {
+            return -1;
+        }
+        deleteKeys(db, keys);
+        return freed;
     }
 
-    private static void deleteMediaFile(GhostMessage message) {
-        if (message != null && message.mediaPath() != null) {
-            deleteFile(new File(message.mediaPath()));
+    private int deleteOldestCount(SQLiteDatabase db, int limit, List<String> filesToDelete) {
+        List<String[]> keys = new ArrayList<>();
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery(
+                    "SELECT account, dialog_id, message_id, media_path "
+                            + "FROM ghosts ORDER BY deleted_at ASC LIMIT ?",
+                    new String[]{String.valueOf(limit)});
+            while (cursor.moveToNext()) {
+                keys.add(new String[]{
+                        String.valueOf(cursor.getInt(0)),
+                        String.valueOf(cursor.getLong(1)),
+                        String.valueOf(cursor.getInt(2))
+                });
+                String path = cursor.getString(3);
+                if (path != null && !path.isEmpty()) {
+                    filesToDelete.add(path);
+                }
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "ghost prune count query failed", error);
+            return 0;
+        } finally {
+            close(cursor);
+        }
+        if (keys.isEmpty()) {
+            return 0;
+        }
+        deleteKeys(db, keys);
+        return keys.size();
+    }
+
+    private static void deleteKeys(SQLiteDatabase db, List<String[]> keys) {
+        db.beginTransaction();
+        try {
+            for (int i = 0; i < keys.size(); i++) {
+                db.delete("ghosts", "account = ? AND dialog_id = ? AND message_id = ?", keys.get(i));
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
     }
 
@@ -568,6 +658,11 @@ public final class GhostStore {
                 parent.mkdirs();
             }
             database = SQLiteDatabase.openOrCreateDatabase(databaseFile, null);
+            try {
+                database.enableWriteAheadLogging();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "ghost WAL enable failed", error);
+            }
             database.execSQL("CREATE TABLE IF NOT EXISTS ghosts ("
                     + "account INTEGER NOT NULL,"
                     + "dialog_id INTEGER NOT NULL,"

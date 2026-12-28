@@ -24090,18 +24090,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             ghostBadgeDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
             ghostBadgeColor = color;
         }
-        int size = dp(13);
-        float x = getTimeX() + transitionParams.deltaRight - dp(14 + 3);
+        int targetHeight = icon == 1 ? dp(10.5f) : dp(13);
+        int intrinsicWidth = ghostBadgeDrawable.getIntrinsicWidth();
+        int intrinsicHeight = ghostBadgeDrawable.getIntrinsicHeight();
+        int width = intrinsicWidth > 0 && intrinsicHeight > 0
+                ? Math.round(targetHeight * (intrinsicWidth / (float) intrinsicHeight))
+                : targetHeight;
+        int height = targetHeight;
+        float x = getTimeX() + transitionParams.deltaRight - width - dp(4);
         if (effectId != 0) {
             x -= dp(14 + 4);
         }
         if (shouldDrawTimeOnMedia() && currentMessageObject.isAnyKindOfSticker()) {
             x -= dp(STICKER_STATUS_OFFSET);
         }
-        float y = getTimeY() + (timeLayout.getHeight() - size) / 2f;
+        float y = getTimeY() + (timeLayout.getHeight() - height) / 2f;
         int left = Math.round(x);
         int top = Math.round(y);
-        ghostBadgeDrawable.setBounds(left, top, left + size, top + size);
+        ghostBadgeDrawable.setBounds(left, top, left + width, top + height);
         ghostBadgeDrawable.setAlpha((int) (220 * timeAlpha));
         ghostBadgeDrawable.draw(canvas);
     }

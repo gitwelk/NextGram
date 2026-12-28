@@ -153,12 +153,16 @@ public final class GhostRuntime {
         if (message == null || message.messageOwner == null || !PluginMessageSnapshots.readable(message)) {
             return;
         }
+        // exclusion of unsent local drafts and failed messages
+        if (message.messageOwner.id <= 0 || message.isSending() || message.isSendError()) {
+            return;
+        }
         long messageDialogId = message.getDialogId();
         if (messageDialogId != dialogId && dialogId != 0) {
             return;
         }
         MessageSnapshot snapshot = PluginMessageSnapshots.snapshot(account, message);
-        if (snapshot == null || snapshot.messageId() == 0) {
+        if (snapshot == null || snapshot.messageId() <= 0) {
             return;
         }
         Source source = GhostMedia.source(account, message);

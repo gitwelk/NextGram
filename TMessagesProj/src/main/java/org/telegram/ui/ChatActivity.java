@@ -23244,6 +23244,7 @@ public class ChatActivity extends BaseFragment implements
         owner.id = ghost.messageId();
         owner.date = (int) ghost.date();
         owner.out = ghost.outgoing();
+        owner.send_state = 0;
         owner.peer_id = getMessagesController().getPeer(ghost.dialogId());
         if (owner.from_id == null && ghost.senderId() > 0) {
             TLRPC.TL_peerUser from = new TLRPC.TL_peerUser();
@@ -27358,14 +27359,26 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (placeToPaste == -1) {
-                    if (!obj.scheduled && obj.messageOwner.id < 0 || obj.isQuickReply() || messages.isEmpty()) {
+                    if (!obj.scheduled && !obj.ghost && obj.messageOwner.id < 0 || obj.isQuickReply() || messages.isEmpty()) {
                         placeToPaste = 0;
                     } else {
                         final int size = messages.size();
                         for (int b = 0; b < size; b++) {
                             final MessageObject lastMessage = messages.get(b);
                             if (lastMessage.type >= 0 && lastMessage.messageOwner.date > 0) {
-                                if (chatMode != MODE_SCHEDULED && lastMessage.messageOwner.id > 0 && obj.messageOwner.id > 0 && lastMessage.messageOwner.id < obj.messageOwner.id || lastMessage.messageOwner.date < obj.messageOwner.date || lastMessage.messageOwner.date == obj.messageOwner.date) {
+                                boolean earlier;
+                                if (obj.ghost || lastMessage.ghost) {
+                                    earlier = lastMessage.messageOwner.date < obj.messageOwner.date
+                                            || (lastMessage.messageOwner.date == obj.messageOwner.date
+                                            && lastMessage.messageOwner.id > 0
+                                            && obj.messageOwner.id > 0
+                                            && lastMessage.messageOwner.id < obj.messageOwner.id);
+                                } else {
+                                    earlier = chatMode != MODE_SCHEDULED && lastMessage.messageOwner.id > 0 && obj.messageOwner.id > 0 && lastMessage.messageOwner.id < obj.messageOwner.id
+                                            || lastMessage.messageOwner.date < obj.messageOwner.date
+                                            || lastMessage.messageOwner.date == obj.messageOwner.date;
+                                }
+                                if (earlier) {
                                     MessageObject.GroupedMessages lastGroupedMessages;
                                     if (lastMessage.getGroupId() != 0) {
                                         lastGroupedMessages = groupedMessagesMap.get(lastMessage.getGroupId());
@@ -27429,17 +27442,17 @@ public class ChatActivity extends BaseFragment implements
                 } else if (currentChat != null && currentChat.megagroup && (action instanceof TLRPC.TL_messageActionChatAddUser || action instanceof TLRPC.TL_messageActionChatDeleteUser)) {
                     reloadMegagroup = true;
                 }
-                if (minDate[0] == 0 || obj.messageOwner.date < minDate[0]) {
+                if (!obj.ghost && (minDate[0] == 0 || obj.messageOwner.date < minDate[0])) {
                     minDate[0] = obj.messageOwner.date;
                 }
 
-                if (obj.isOut() && !(obj.messageOwner.action instanceof TLRPC.TL_messageActionTodoCompletions || obj.messageOwner.action instanceof TLRPC.TL_messageActionTodoAppendTasks) && !obj.messageOwner.from_scheduled) {
+                if (!obj.ghost && obj.isOut() && !(obj.messageOwner.action instanceof TLRPC.TL_messageActionTodoCompletions || obj.messageOwner.action instanceof TLRPC.TL_messageActionTodoAppendTasks) && !obj.messageOwner.from_scheduled) {
                     removeUnreadPlane(true);
                     hideInfoView();
                     hasFromMe = true;
                 }
 
-                if (!MessageObject.isEphemeralMessageId(messageId)) {
+                if (!obj.ghost && !MessageObject.isEphemeralMessageId(messageId)) {
                     if (messageId > 0) {
                         maxMessageId[0] = Math.min(messageId, maxMessageId[0]);
                         minMessageId[0] = Math.max(messageId, minMessageId[0]);
@@ -27448,7 +27461,9 @@ public class ChatActivity extends BaseFragment implements
                         minMessageId[0] = Math.min(messageId, minMessageId[0]);
                     }
                 }
-                maxDate[0] = Math.max(maxDate[0], obj.messageOwner.date);
+                if (!obj.ghost) {
+                    maxDate[0] = Math.max(maxDate[0], obj.messageOwner.date);
+                }
                 messagesDict[0].put(messageId, obj);
                 ArrayList<MessageObject> dayArray;
                 if (isAd && !messages.isEmpty()) {
@@ -27550,7 +27565,7 @@ public class ChatActivity extends BaseFragment implements
                 obj.stableId = lastStableId++;
                 getMessagesController().getTranslateController().checkTranslation(obj, false);
                 messages.add(placeToPaste, obj);
-                if (placeToPaste == 0 && !obj.isSponsored()) {
+                if (placeToPaste == 0 && !obj.isSponsored() && !obj.ghost) {
                     needMoveScrollToLastMessage = true;
                 }
                 if (notPushedSponsoredMessages != null && notPushedSponsoredMessages.contains(obj)) {
@@ -27571,11 +27586,11 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (threadMessageId == 0 || isTopic) {
-                    if (!obj.isOut() && obj.messageOwner.mentioned && obj.isContentUnread()) {
+                    if (!obj.ghost && !obj.isOut() && obj.messageOwner.mentioned && obj.isContentUnread()) {
                         newMentionsCount++;
                     }
                 }
-                if (!isAd) {
+                if (!isAd && !obj.ghost) {
                     newUnreadMessageCount++;
                 }
                 if (obj.type == 10 || obj.type == MessageObject.TYPE_ACTION_PHOTO) {
