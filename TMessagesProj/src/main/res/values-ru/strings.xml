@@ -275,8 +275,8 @@
     <string name="NextGramUpdatesSubtitle">Проверка новых версий</string>
     <string name="NextGramUpdatesCheck">Проверить обновления</string>
     <string name="NextGramUpdatesChecking">Проверка обновлений…</string>
-    <string name="NextGramUpdatesAutoCheck">Автопроверка обновлений</string>
-    <string name="NextGramUpdatesAutoDownload">Автоскачивание обновлений</string>
+    <string name="NextGramUpdatesAutoCheck">Автопроверка</string>
+    <string name="NextGramUpdatesAutoDownload">Автоскачивание</string>
     <string name="NextGramUpdatesAutoInfo">Автоматически проверяет GitHub Releases на наличие новых версий NextGram раз в день. Если включено автоскачивание, APK загружается автоматически, после чего появится предложение его установить.</string>
     <string name="NextGramUpdatesCurrentVersion">Текущая версия: %1$s</string>
     <string name="NextGramUpdatesLastChecked">Последняя проверка: %1$s</string>
