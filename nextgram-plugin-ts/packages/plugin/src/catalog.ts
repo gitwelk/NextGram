@@ -331,6 +331,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   { name: "accounts.switch", risk: "medium", defaultGranted: false, requiresMinHost: false, description: "Reserved account switching permission (not implemented in host)", apis: [] },
   { name: "telegram.actions", risk: "high", defaultGranted: false, requiresMinHost: false, description: "Mark read, pin, mute and archive dialogs", apis: ["messages.markAsRead", "chats.pinDialog", "chats.muteDialog", "chats.archiveDialog"] },
   { name: "privacy.control", risk: "high", defaultGranted: false, requiresMinHost: true, description: "Presence, typing, read receipts, story views and send delay", apis: ["ctx.privacy.*"] },
+  { name: "transfer.speed", risk: "high", defaultGranted: false, requiresMinHost: true, description: "Download and upload speed boost controls within native connection limits", apis: ["TransferSpeedHost"] },
   { name: "network", risk: "medium", defaultGranted: false, requiresMinHost: false, description: "HTTPS HTTP requests and WSS WebSockets", apis: ["ctx.http.request", "ctx.webSockets.connect"] },
   { name: "clipboard.read", risk: "high", defaultGranted: false, requiresMinHost: true, description: "Read plain text from clipboard", apis: ["ctx.clipboard.read"] },
   { name: "clipboard.write", risk: "low", defaultGranted: true, requiresMinHost: true, description: "Copy plain text to clipboard", apis: ["ctx.clipboard.write", "ctx.ui.copyToClipboard"] },

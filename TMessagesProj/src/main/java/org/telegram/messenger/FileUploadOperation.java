@@ -336,9 +336,13 @@ public class FileUploadOperation {
                     }
                     uploadChunkSize = chunkSize;
                 }
-                maxRequestsCount = Math.max(1, (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes) / uploadChunkSize);
+                int maxKBytes = slowNetwork
+                        ? maxUploadingSlowNetworkKBytes
+                        : (caughtPremiumFloodWait ? maxUploadingKBytes : TransferSpeedPolicy.uploadMaxKBytes(maxUploadingKBytes));
+                maxRequestsCount = Math.max(1, maxKBytes / uploadChunkSize);
                 // TDLib uploads premium files over 8 sessions.
-                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                int stockConnections = AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                uploadConnectionsCount = slowNetwork ? stockConnections : TransferSpeedPolicy.uploadConnectionsCount(stockConnections);
 
                 if (isEncrypted) {
                     freeRequestIvs = new ArrayList<>(maxRequestsCount);

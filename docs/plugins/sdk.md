@@ -295,6 +295,7 @@ Names are stable strings exposed as constants in `Permissions`.
 | `accounts.switch` | medium | Switch the active account |
 | `telegram.actions` | high | Mark read, mute, archive, pin and similar actions |
 | `privacy.control` | high | Presence, typing, read receipts, story views and outgoing send delay through `PrivacyHost` |
+| `transfer.speed` | high | Download and upload speed boost controls through `TransferSpeedHost` |
 | `network` | medium | Use the host HTTP and WebSocket APIs |
 | `clipboard.read` | high | Read the clipboard through the host API |
 | `clipboard.write` | low | Write to the clipboard through the host API |

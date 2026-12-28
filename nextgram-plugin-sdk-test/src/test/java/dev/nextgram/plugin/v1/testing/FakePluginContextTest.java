@@ -14,6 +14,7 @@ import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.DeletedMessagesHost;
 import dev.nextgram.plugin.v1.host.FontHost;
 import dev.nextgram.plugin.v1.host.PrivacyHost;
+import dev.nextgram.plugin.v1.host.TransferSpeedHost;
 import dev.nextgram.plugin.v1.snapshots.DialogSnapshot;
 import dev.nextgram.plugin.v1.snapshots.UserSnapshot;
 
@@ -49,6 +50,7 @@ public class FakePluginContextTest {
                 .permissions(
                         Permissions.UI_APPEARANCE,
                         Permissions.PRIVACY_CONTROL,
+                        Permissions.TRANSFER_SPEED,
                         Permissions.MESSAGES_DELETED,
                         Permissions.UI_RESOURCES)
                 .build();
@@ -60,6 +62,12 @@ public class FakePluginContextTest {
         PrivacyHost privacy = ctx.require(PrivacyHost.class);
         privacy.setHideTyping(true);
         assertTrue(privacy.hideTyping());
+
+        TransferSpeedHost speed = ctx.require(TransferSpeedHost.class);
+        speed.setDownloadBoostLevel(4);
+        speed.setDownloadBoostEnabled(true);
+        assertTrue(speed.downloadBoostEnabled());
+        assertEquals(4, speed.downloadBoostLevel());
 
         DeletedMessagesHost vault = ctx.require(DeletedMessagesHost.class);
         assertEquals(0, vault.stats().count());

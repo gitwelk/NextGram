@@ -522,6 +522,16 @@
       ]
     },
     {
+      "name": "transfer.speed",
+      "risk": "high",
+      "defaultGranted": false,
+      "requiresMinHost": true,
+      "description": "Download and upload speed boost controls within native connection limits",
+      "apis": [
+        "TransferSpeedHost"
+      ]
+    },
+    {
       "name": "network",
       "risk": "medium",
       "defaultGranted": false,

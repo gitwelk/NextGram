@@ -445,21 +445,25 @@ public class FileLoader extends BaseController {
                         }
                         if (small) {
                             currentUploadSmallOperationsCount--;
-                            if (currentUploadSmallOperationsCount < 1) {
+                            int maxConcurrent = TransferSpeedPolicy.maxConcurrentUploads(1);
+                            while (currentUploadSmallOperationsCount < maxConcurrent) {
                                 FileUploadOperation operation12 = uploadSmallOperationQueue.poll();
-                                if (operation12 != null) {
-                                    currentUploadSmallOperationsCount++;
-                                    operation12.start();
+                                if (operation12 == null) {
+                                    break;
                                 }
+                                currentUploadSmallOperationsCount++;
+                                operation12.start();
                             }
                         } else {
                             currentUploadOperationsCount--;
-                            if (currentUploadOperationsCount < 1) {
+                            int maxConcurrent = TransferSpeedPolicy.maxConcurrentUploads(1);
+                            while (currentUploadOperationsCount < maxConcurrent) {
                                 FileUploadOperation operation12 = uploadOperationQueue.poll();
-                                if (operation12 != null) {
-                                    currentUploadOperationsCount++;
-                                    operation12.start();
+                                if (operation12 == null) {
+                                    break;
                                 }
+                                currentUploadOperationsCount++;
+                                operation12.start();
                             }
                         }
                         if (delegate != null) {
@@ -481,21 +485,25 @@ public class FileLoader extends BaseController {
                         }
                         if (small) {
                             currentUploadSmallOperationsCount--;
-                            if (currentUploadSmallOperationsCount < 1) {
+                            int maxConcurrent = TransferSpeedPolicy.maxConcurrentUploads(1);
+                            while (currentUploadSmallOperationsCount < maxConcurrent) {
                                 FileUploadOperation operation1 = uploadSmallOperationQueue.poll();
-                                if (operation1 != null) {
-                                    currentUploadSmallOperationsCount++;
-                                    operation1.start();
+                                if (operation1 == null) {
+                                    break;
                                 }
+                                currentUploadSmallOperationsCount++;
+                                operation1.start();
                             }
                         } else {
                             currentUploadOperationsCount--;
-                            if (currentUploadOperationsCount < 1) {
+                            int maxConcurrent = TransferSpeedPolicy.maxConcurrentUploads(1);
+                            while (currentUploadOperationsCount < maxConcurrent) {
                                 FileUploadOperation operation1 = uploadOperationQueue.poll();
-                                if (operation1 != null) {
-                                    currentUploadOperationsCount++;
-                                    operation1.start();
+                                if (operation1 == null) {
+                                    break;
                                 }
+                                currentUploadOperationsCount++;
+                                operation1.start();
                             }
                         }
                     });
@@ -508,15 +516,16 @@ public class FileLoader extends BaseController {
                     }
                 }
             });
+            int maxConcurrent = TransferSpeedPolicy.maxConcurrentUploads(1);
             if (small) {
-                if (currentUploadSmallOperationsCount < 1) {
+                if (currentUploadSmallOperationsCount < maxConcurrent) {
                     currentUploadSmallOperationsCount++;
                     operation.start();
                 } else {
                     uploadSmallOperationQueue.add(operation);
                 }
             } else {
-                if (currentUploadOperationsCount < 1) {
+                if (currentUploadOperationsCount < maxConcurrent) {
                     currentUploadOperationsCount++;
                     operation.start();
                 } else {

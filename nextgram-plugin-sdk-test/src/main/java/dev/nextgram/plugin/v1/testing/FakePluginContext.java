@@ -25,6 +25,7 @@ import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.DeletedMessagesHost;
 import dev.nextgram.plugin.v1.host.FontHost;
 import dev.nextgram.plugin.v1.host.PrivacyHost;
+import dev.nextgram.plugin.v1.host.TransferSpeedHost;
 import dev.nextgram.plugin.v1.host.ProtectedContentHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.host.WallpaperHost;
@@ -70,6 +71,7 @@ public final class FakePluginContext implements PluginContext {
         this.services = new FakeServices();
         hosts.put(AppearanceHost.class, new FakeAppearanceHost(permissions));
         hosts.put(PrivacyHost.class, new FakePrivacyHost(permissions));
+        hosts.put(TransferSpeedHost.class, new FakeTransferSpeedHost(permissions));
         hosts.put(DeletedMessagesHost.class, new FakeDeletedMessagesHost(permissions));
         hosts.put(ProtectedContentHost.class, new FakeProtectedContentHost(permissions));
         hosts.put(FontHost.class, new FakeFontHost(permissions));

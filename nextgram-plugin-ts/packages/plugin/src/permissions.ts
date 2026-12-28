@@ -38,6 +38,7 @@ export type Permission =
   | "accounts.switch"
   | "telegram.actions"
   | "privacy.control"
+  | "transfer.speed"
   | "network"
   | "clipboard.read"
   | "clipboard.write"
@@ -89,6 +90,7 @@ export const PERMISSION_RISK: Readonly<Record<Permission, PermissionRisk>> = {
   "accounts.switch": "medium",
   "telegram.actions": "high",
   "privacy.control": "high",
+  "transfer.speed": "high",
   network: "medium",
   "clipboard.read": "high",
   "clipboard.write": "low",

@@ -11217,6 +11217,8 @@
     <string name="NextGramPluginPermissionNetworkDesc">Uses the network through the host HTTP API.</string>
     <string name="NextGramPluginPermissionPrivacyControl">Privacy control</string>
     <string name="NextGramPluginPermissionPrivacyControlDesc">Controls online presence, typing, read receipts, story views and outgoing message delay.</string>
+    <string name="NextGramPluginPermissionTransferSpeed">Transfer speed boost</string>
+    <string name="NextGramPluginPermissionTransferSpeedDesc">Increases parallel download and upload connections, chunk sizes and transfer buffers within Telegram\'s native limits.</string>
     <string name="NextGramPluginPermissionClipboardRead">Read clipboard</string>
     <string name="NextGramPluginPermissionClipboardReadDesc">Reads clipboard text while NextGram is in the foreground. Android shows a privacy notice on every read.</string>
     <string name="NextGramPluginPermissionClipboardWrite">Write clipboard</string>

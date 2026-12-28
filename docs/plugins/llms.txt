@@ -87,7 +87,7 @@ Helpers exported from `@nextgram/plugin`:
 
 Java test harness: `nextgram-plugin-sdk-test` (`dev.nextgram.plugin.v1.testing.FakePluginContext`, `TestFixtures`, and fakes for all core and host interfaces).
 
-## Permissions (47)
+## Permissions (48)
 
 | Permission | Risk | `minHost` | Unlocks |
 | --- | --- | --- | --- |
@@ -130,6 +130,7 @@ Java test harness: `nextgram-plugin-sdk-test` (`dev.nextgram.plugin.v1.testing.F
 | `accounts.switch` | medium | no | Reserved account switching permission (not implemented in host) |
 | `telegram.actions` | high | no | Mark read, pin, mute and archive dialogs |
 | `privacy.control` | high | yes | Presence, typing, read receipts, story views and send delay |
+| `transfer.speed` | high | yes | Download and upload speed boost controls within native connection limits |
 | `network` | medium | no | HTTPS HTTP requests and WSS WebSockets |
 | `clipboard.read` | high | yes | Read plain text from clipboard |
 | `clipboard.write` | low | yes | Copy plain text to clipboard |

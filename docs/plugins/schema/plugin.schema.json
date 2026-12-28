@@ -462,6 +462,7 @@
         "accounts.switch",
         "telegram.actions",
         "privacy.control",
+        "transfer.speed",
         "network",
         "clipboard.read",
         "clipboard.write",

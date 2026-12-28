@@ -77,6 +77,7 @@ test("new permissions are known and require minHost", async () => {
     "media.camera",
     "media.tts",
     "privacy.control",
+    "transfer.speed",
     "files.read",
     "files.write",
     "clipboard.read",

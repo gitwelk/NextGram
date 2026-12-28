@@ -18,6 +18,7 @@ public class PermissionsTest {
     public void exposesNewCapabilityPermissions() {
         String[] added = {
                 Permissions.PRIVACY_CONTROL,
+                Permissions.TRANSFER_SPEED,
                 Permissions.UI_RESOURCES,
                 Permissions.UI_STRINGS,
                 Permissions.MESSAGES_REACT,

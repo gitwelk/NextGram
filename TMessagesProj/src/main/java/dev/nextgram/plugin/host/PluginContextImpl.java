@@ -56,6 +56,7 @@ import dev.nextgram.plugin.v1.host.AppearanceHost;
 import dev.nextgram.plugin.v1.host.DeletedMessagesHost;
 import dev.nextgram.plugin.v1.host.FontHost;
 import dev.nextgram.plugin.v1.host.PrivacyHost;
+import dev.nextgram.plugin.v1.host.TransferSpeedHost;
 import dev.nextgram.plugin.v1.host.ProtectedContentHost;
 import dev.nextgram.plugin.v1.host.ResourcesHost;
 import dev.nextgram.plugin.v1.host.WallpaperHost;
@@ -83,6 +84,7 @@ final class PluginContextImpl implements PluginContext {
     private final Services services;
     private final AppearanceHostImpl appearance;
     private final PrivacyHost privacy;
+    private final TransferSpeedHostImpl transferSpeed;
     private final AndroidHost androidHost;
     private final InternalHostImpl internalHost;
     private final ChatAdmin chatAdmin;
@@ -136,6 +138,7 @@ final class PluginContextImpl implements PluginContext {
         this.hostInfo = readHostInfo(appContext);
         this.appearance = new AppearanceHostImpl(runtime, descriptor.id(), permissions);
         this.privacy = new PrivacyHostImpl(runtime, descriptor.id(), permissions);
+        this.transferSpeed = new TransferSpeedHostImpl(runtime, descriptor.id(), permissions);
         this.androidHost = new AndroidHostImpl(runtime, this, permissions);
         this.internalHost = new InternalHostImpl(appContext);
         this.chatAdmin = new PluginChatAdminImpl(permissions, runtime.auditLog(), descriptor.id());
@@ -343,6 +346,10 @@ final class PluginContextImpl implements PluginContext {
             permissions.require(Permissions.PRIVACY_CONTROL);
             return type.cast(privacy);
         }
+        if (type == TransferSpeedHost.class) {
+            permissions.require(Permissions.TRANSFER_SPEED);
+            return type.cast(transferSpeed);
+        }
         if (type == AndroidHost.class) {
             return type.cast(androidHost);
         }
@@ -384,6 +391,7 @@ final class PluginContextImpl implements PluginContext {
             return;
         }
         appearance.close();
+        transferSpeed.close();
         protectedContent.close();
         scheduler.cancelAll();
         http.close();
@@ -415,6 +423,7 @@ final class PluginContextImpl implements PluginContext {
         }
         deletedMessages.onPermissionRevoked(permission);
         protectedContent.onPermissionRevoked(permission);
+        transferSpeed.onPermissionRevoked(permission);
         ((PluginIntegrationsImpl) integrations).onPermissionRevoked(permission);
         PluginGuard.call(descriptor.id(), "onPermissionRevoked", () -> plugin.onPermissionRevoked(permission));
     }

@@ -80,6 +80,7 @@ const API_PERMISSION_PATTERNS: ReadonlyArray<{
   { permission: "ui.custom_screens", pattern: /\.screens\.openCustom\s*\(|openScreen\s*\(/, source: "openCustom/openScreen" },
   { permission: "ui.overlay", pattern: /\.overlays\.show\s*\(|\.overlay\s*\(\)/, source: "overlays.show" },
   { permission: "privacy.control", pattern: /\.privacy\b|PrivacyHost\.class/, source: "privacy" },
+  { permission: "transfer.speed", pattern: /TransferSpeedHost\.class/, source: "transferSpeed" },
   { permission: "messages.deleted", pattern: /\.deletedMessages\b|DeletedMessagesHost\.class/, source: "deletedMessages" },
   { permission: "protected.content", pattern: /\.protectedContent\b|ProtectedContentHost\.class/, source: "protectedContent" },
   { permission: "messages.automation", pattern: /\.automation\s*\(\)/, source: "automation" },

@@ -48,6 +48,7 @@ available in Java and, through the bridge, in TypeScript.
 | `AppearanceHost.setPhoneDisplay/resetPhoneDisplay` | `ui.appearance` |
 | `Screens.replace/addSlot` | `ui.screens` plus the screen content permissions |
 | `PrivacyHost.*` | `privacy.control` |
+| `TransferSpeedHost.*` | `transfer.speed` |
 | `AndroidHost.overlay().show` / `ctx.overlays.show` | `ui.overlay` |
 | `InternalHost` | `internal.access` and kind `java`/`hybrid` |
 
@@ -115,6 +116,25 @@ otherwise reveal that the account is online. The host re-asserts the offline sta
 after outgoing messages and periodically while the mode stays active. The local client
 still marks dialogs and stories as read; only the server-visible counters are suppressed. Presence and delay settings are process-local and reset when the plugin
 is disabled. `updateTimerProc` honours the presence mode for every account.
+
+## 2.2 Transfer speed boost
+
+`context.require(TransferSpeedHost.class)` requires `transfer.speed`. It lets a plugin
+enable download and upload speed boost independently with levels from `1` to `4` within
+Telegram's native connection limits (`8` download and `8` upload connections).
+
+```java
+TransferSpeedHost speed = context.require(TransferSpeedHost.class);
+speed.setDownloadBoostLevel(4);
+speed.setDownloadBoostEnabled(true);
+speed.setUploadBoostLevel(3);
+speed.setUploadBoostEnabled(true);
+```
+
+The host aggregates active providers by keeping the highest enabled level for each
+direction. It never lowers a user's existing Premium or server-configured parameters,
+backs off upload buffer growth after a flood wait, and clears a provider's contribution
+on unload or permission revocation.
 
 ## 3. Deleting
 
