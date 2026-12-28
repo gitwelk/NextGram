@@ -10,6 +10,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
+import dev.nextgram.plugin.v1.ui.declarative.UiNode;
+
 public final class SettingsRow {
 
     public enum Type {
@@ -22,7 +24,8 @@ public final class SettingsRow {
         BUTTON,
         INFO,
         DIVIDER,
-        SCREEN
+        SCREEN,
+        PREVIEW
     }
 
     private final Type type;
@@ -39,6 +42,7 @@ public final class SettingsRow {
     private final boolean multiline;
     private final IconRef icon;
     private final SettingsScreenFactory screenFactory;
+    private final UiNode preview;
 
     SettingsRow(
             Type type,
@@ -56,6 +60,27 @@ public final class SettingsRow {
             IconRef icon,
             SettingsScreenFactory screenFactory
     ) {
+        this(type, key, title, subtitle, defaultValue, defaultText, defaultNumber, minNumber, maxNumber,
+                options, action, multiline, icon, screenFactory, null);
+    }
+
+    SettingsRow(
+            Type type,
+            String key,
+            CharSequence title,
+            CharSequence subtitle,
+            boolean defaultValue,
+            String defaultText,
+            int defaultNumber,
+            int minNumber,
+            int maxNumber,
+            List<String> options,
+            SettingsAction action,
+            boolean multiline,
+            IconRef icon,
+            SettingsScreenFactory screenFactory,
+            UiNode preview
+    ) {
         this.type = type;
         this.key = key;
         this.title = title;
@@ -70,6 +95,7 @@ public final class SettingsRow {
         this.multiline = multiline;
         this.icon = icon;
         this.screenFactory = screenFactory;
+        this.preview = preview;
     }
 
     public Type type() {
@@ -128,6 +154,10 @@ public final class SettingsRow {
         return screenFactory;
     }
 
+    public UiNode preview() {
+        return preview;
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {
@@ -147,13 +177,29 @@ public final class SettingsRow {
                 && minNumber == row.minNumber
                 && maxNumber == row.maxNumber
                 && options.equals(row.options)
-                && multiline == row.multiline;
+                && multiline == row.multiline
+                && sameIcon(icon, row.icon)
+                && preview == row.preview;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(type, key, textHash(title), textHash(subtitle), defaultValue, defaultText,
-                defaultNumber, minNumber, maxNumber, options, multiline);
+                defaultNumber, minNumber, maxNumber, options, multiline,
+                icon != null ? icon.hostName() : null,
+                icon != null ? icon.assetPath() : null,
+                System.identityHashCode(preview));
+    }
+
+    private static boolean sameIcon(IconRef first, IconRef second) {
+        if (first == second) {
+            return true;
+        }
+        if (first == null || second == null) {
+            return false;
+        }
+        return Objects.equals(first.hostName(), second.hostName())
+                && Objects.equals(first.assetPath(), second.assetPath());
     }
 
     private static boolean sameText(CharSequence first, CharSequence second) {

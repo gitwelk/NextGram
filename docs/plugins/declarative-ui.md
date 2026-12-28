@@ -135,11 +135,16 @@ content permissions are missing. Protected surfaces are never replaceable.
 
 Settings entries accept the same declarative tree. The host maps `section`, `text`,
 `divider`, `switch`, `checkbox`, `textField` (including `multiline`), `numberField`,
-`slider`, `select` and `button` nodes to native settings rows; `switch` and `checkbox`
-accept an optional `subtitle`, and other containers are flattened. `settingsPage` opens
-a nested settings screen with the same preference namespace. Rows accept an optional
-`IconRef` through the `icon` option. Row keys are storage keys, and an action is
-dispatched back to the entry when a row changes or a button is pressed.
+`slider`, `select` and `button` nodes to native settings rows; `switch`, `checkbox`,
+`slider`, `button` and `settingsPage` accept an optional `subtitle`, and `column`/`scroll`
+containers are flattened. Pure visual subtrees (`card`, `row`, `stack`, `grid`, `list`,
+`image`, `icon`, `avatar`, `progress`, `canvas`, and styled `richText`) render directly
+inside settings sections as declarative previews. `settingsPage` opens a nested settings
+screen with the same preference namespace and a trailing navigation chevron. Rows accept
+an optional `IconRef` through the `icon` option, and preview images support
+`data:image/...`, plugin `assets/...`, and `icon://...` host icons. Row keys are storage
+keys, and an action is dispatched back to the entry when a row changes, a button is
+pressed, or a preview control fires an action.
 
 ```ts
 ctx.contributions.addSettingsEntry({

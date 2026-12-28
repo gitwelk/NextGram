@@ -622,6 +622,9 @@ public final class PluginDeclarativeRenderer {
 
     private void applyText(TextView view, UiNode node) {
         Style style = node.style();
+        if (host != null && (style == null || style.color() == null)) {
+            view.setTextColor(host.resolveColor("text.primary", view.getCurrentTextColor()));
+        }
         if (style == null) {
             return;
         }

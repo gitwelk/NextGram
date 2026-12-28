@@ -121,9 +121,13 @@ const screen = () => column({
 });
 ```
 
-The `icon` option also works on settings buttons, text fields, selectors, checkboxes,
-and sliders. Package custom icons under `assets/`; a transparent PNG or WebP works
-well. The host sizes them to 24 dp and tints them to match the active theme.
+The `icon` option also works on settings switches, buttons, text fields, selectors,
+checkboxes, sliders, and nested `settingsPage` rows. Package custom icons under
+`assets/`; a transparent PNG or WebP works well. The host sizes them to 24 dp and tints
+them to match the active theme. Pure visual blocks (`card`, `row`, `stack`, `grid`,
+`list`, `image`, `icon`, `avatar`, `progress`, `canvas`, styled `richText`) placed
+inside a settings screen or `settingsPage` render as live declarative previews styled
+with Telegram/NextGram theme tokens.
 
 ## 4. Lifecycle
 

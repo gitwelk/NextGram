@@ -12,6 +12,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
+import dev.nextgram.plugin.v1.ui.declarative.UiNode;
+
 public final class SettingsSpec {
 
     private final List<SettingsRow> rows;
@@ -97,26 +99,52 @@ public final class SettingsSpec {
         }
 
         public Builder sliderRow(String key, CharSequence title, int min, int defaultValue, int max, IconRef icon) {
-            rows.add(new SettingsRow(SettingsRow.Type.SLIDER, key, title, null, false, null, defaultValue, min, max, null, null, false, icon, null));
+            return sliderRow(key, title, null, min, defaultValue, max, icon);
+        }
+
+        public Builder sliderRow(String key, CharSequence title, CharSequence subtitle, int min, int defaultValue, int max, IconRef icon) {
+            rows.add(new SettingsRow(SettingsRow.Type.SLIDER, key, title, subtitle, false, null, defaultValue, min, max, null, null, false, icon, null));
             return this;
         }
 
         public Builder buttonRow(String key, CharSequence title, SettingsAction action) {
-            return buttonRow(key, title, action, null);
+            return buttonRow(key, title, null, action, null);
         }
 
         public Builder buttonRow(String key, CharSequence title, SettingsAction action, IconRef icon) {
-            rows.add(new SettingsRow(SettingsRow.Type.BUTTON, key, title, null, false, null, 0, 0, 0, null, action, false, icon, null));
+            return buttonRow(key, title, null, action, icon);
+        }
+
+        public Builder buttonRow(String key, CharSequence title, CharSequence subtitle, SettingsAction action, IconRef icon) {
+            rows.add(new SettingsRow(SettingsRow.Type.BUTTON, key, title, subtitle, false, null, 0, 0, 0, null, action, false, icon, null));
             return this;
         }
 
         public Builder screenRow(String key, CharSequence title, SettingsScreenFactory factory) {
-            return screenRow(key, title, factory, null);
+            return screenRow(key, title, null, factory, null);
         }
 
         public Builder screenRow(String key, CharSequence title, SettingsScreenFactory factory, IconRef icon) {
-            rows.add(new SettingsRow(SettingsRow.Type.SCREEN, key, title, null, false, null, 0, 0, 0, null, null, false, icon,
+            return screenRow(key, title, null, factory, icon);
+        }
+
+        public Builder screenRow(String key, CharSequence title, CharSequence subtitle, SettingsScreenFactory factory) {
+            return screenRow(key, title, subtitle, factory, null);
+        }
+
+        public Builder screenRow(String key, CharSequence title, CharSequence subtitle, SettingsScreenFactory factory, IconRef icon) {
+            rows.add(new SettingsRow(SettingsRow.Type.SCREEN, key, title, subtitle, false, null, 0, 0, 0, null, null, false, icon,
                     Objects.requireNonNull(factory, "factory")));
+            return this;
+        }
+
+        public Builder previewRow(UiNode content) {
+            return previewRow(null, content);
+        }
+
+        public Builder previewRow(String key, UiNode content) {
+            rows.add(new SettingsRow(SettingsRow.Type.PREVIEW, key, null, null, false, null, 0, 0, 0, null, null, false, null, null,
+                    Objects.requireNonNull(content, "content")));
             return this;
         }
 

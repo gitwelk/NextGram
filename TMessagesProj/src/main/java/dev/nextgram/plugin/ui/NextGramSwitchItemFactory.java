@@ -22,9 +22,14 @@ public final class NextGramSwitchItemFactory extends UItem.UItemFactory<NextGram
     }
 
     public static UItem item(int id, CharSequence text) {
+        return item(id, text, null);
+    }
+
+    public static UItem item(int id, CharSequence text, CharSequence subtext) {
         UItem item = UItem.ofFactory(NextGramSwitchItemFactory.class);
         item.id = id;
         item.text = text;
+        item.subtext = subtext;
         return item;
     }
 
@@ -37,7 +42,14 @@ public final class NextGramSwitchItemFactory extends UItem.UItemFactory<NextGram
     public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
         NextGramSwitchCell cell = (NextGramSwitchCell) view;
         boolean sameItem = cell.id == item.id;
-        cell.setTextAndCheck(item.text == null ? "" : item.text, item.checked, divider, sameItem);
+        cell.setTextAndCheck(
+                item.text == null ? "" : item.text,
+                item.subtext,
+                item.drawable,
+                item.checked,
+                divider,
+                sameItem
+        );
         cell.setEnabled(item.enabled, sameItem);
         cell.getCheckBox().setDrawIconType(item.intValue);
         cell.getCheckBox().setColors(
@@ -61,6 +73,8 @@ public final class NextGramSwitchItemFactory extends UItem.UItemFactory<NextGram
                 && a.checked == b.checked
                 && a.enabled == b.enabled
                 && a.intValue == b.intValue
-                && TextUtils.equals(a.text, b.text);
+                && a.drawable == b.drawable
+                && TextUtils.equals(a.text, b.text)
+                && TextUtils.equals(a.subtext, b.subtext);
     }
 }

@@ -109,6 +109,7 @@ import dev.nextgram.plugin.v1.ui.SettingsEntry;
 import dev.nextgram.plugin.v1.ui.SettingsScreen;
 import dev.nextgram.plugin.v1.ui.SettingsSpec;
 import dev.nextgram.plugin.v1.ui.declarative.SelectOption;
+import dev.nextgram.plugin.v1.ui.declarative.TextSpan;
 import dev.nextgram.plugin.v1.ui.declarative.UiNode;
 import dev.nextgram.plugin.v1.ui.declarative.UiTreeValidator;
 import dev.nextgram.plugin.v1.ui.menu.MessageMenuAction;
@@ -607,6 +608,17 @@ final class ScriptBridge {
             public void onChanged(String key) {
                 adapter.dispatchAction("settings", entryId, key, key, null);
             }
+
+            @Override
+            public void onAction(String action, String nodeKey, Object value) {
+                String valueJson = null;
+                if (value != null) {
+                    valueJson = value instanceof String || value instanceof Number || value instanceof Boolean
+                            ? JSONObject.wrap(value).toString()
+                            : value.toString();
+                }
+                adapter.dispatchAction("settings", entryId, action, nodeKey, valueJson);
+            }
         };
     }
 
@@ -646,16 +658,51 @@ final class ScriptBridge {
     private void appendSettingsRow(SettingsSpec.Builder builder, String entryId, List<String> path, UiNode node) {
         String key = node.key().isEmpty() ? node.type() : node.key();
         String title = node.text().isEmpty() ? node.placeholder() : node.text();
+        CharSequence subtitle = node.subtitle().isEmpty() ? null : node.subtitle();
         switch (node.type()) {
             case "column":
-            case "card":
             case "scroll":
                 for (UiNode child : node.children()) {
                     appendSettingsRow(builder, entryId, path, child);
                 }
                 return;
-            case "text":
+            case "card":
+            case "row":
+            case "stack":
+            case "grid":
+            case "list":
+                if (containsSettingsControl(node)) {
+                    List<UiNode> nested = node.children().isEmpty() ? node.items() : node.children();
+                    for (UiNode child : nested) {
+                        appendSettingsRow(builder, entryId, path, child);
+                    }
+                } else {
+                    builder.previewRow(key, node);
+                }
+                return;
+            case "image":
+            case "icon":
+            case "avatar":
+            case "progress":
+            case "canvas":
+                builder.previewRow(key, node);
+                return;
             case "richText":
+                if (hasStyledSpan(node)) {
+                    builder.previewRow(key, node);
+                } else {
+                    StringBuilder plain = new StringBuilder(title);
+                    if (plain.length() == 0) {
+                        for (TextSpan span : node.spans()) {
+                            if (span != null && span.text() != null) {
+                                plain.append(span.text());
+                            }
+                        }
+                    }
+                    builder.infoRow(plain.toString());
+                }
+                return;
+            case "text":
             case "badge":
                 builder.infoRow(title);
                 return;
@@ -667,11 +714,7 @@ final class ScriptBridge {
                 return;
             case "switch":
             case "checkbox":
-                if (!node.subtitle().isEmpty()) {
-                    builder.switchRow(key, title, node.subtitle(), Boolean.TRUE.equals(node.booleanValue()), node.icon());
-                } else {
-                    builder.switchRow(key, title, Boolean.TRUE.equals(node.booleanValue()), node.icon());
-                }
+                builder.switchRow(key, title, subtitle, Boolean.TRUE.equals(node.booleanValue()), node.icon());
                 return;
             case "textField":
                 builder.textRow(key, title, node.value(), node.multiline(), node.icon());
@@ -683,7 +726,7 @@ final class ScriptBridge {
                 int min = node.min() != null ? node.min().intValue() : 0;
                 int max = node.max() != null ? node.max().intValue() : 100;
                 int value = node.numericValue() != null ? node.numericValue().intValue() : min;
-                builder.sliderRow(key, title, min, Math.max(min, Math.min(max, value)), max, node.icon());
+                builder.sliderRow(key, title, subtitle, min, Math.max(min, Math.min(max, value)), max, node.icon());
                 return;
             case "select": {
                 List<String> options = new ArrayList<>();
@@ -695,19 +738,56 @@ final class ScriptBridge {
             }
             case "button":
             case "iconButton":
-                builder.buttonRow(key, title, context -> adapter.dispatchAction(
+                builder.buttonRow(key, title, subtitle, context -> adapter.dispatchAction(
                         "settings", entryId, node.action().isEmpty() ? key : node.action(), key, null), node.icon());
                 return;
             case "settingsPage":
                 List<String> childPath = new ArrayList<>(path);
                 childPath.add(key);
-                builder.screenRow(key, title, () -> settingsScreen(entryId, title, childPath), node.icon());
+                builder.screenRow(key, title, subtitle, () -> settingsScreen(entryId, title, childPath), node.icon());
                 return;
             default:
                 for (UiNode child : node.children()) {
                     appendSettingsRow(builder, entryId, path, child);
                 }
         }
+    }
+
+    private static boolean containsSettingsControl(UiNode node) {
+        List<UiNode> nested = node.children().isEmpty() ? node.items() : node.children();
+        for (UiNode child : nested) {
+            switch (child.type()) {
+                case "settingsPage":
+                case "section":
+                case "switch":
+                case "checkbox":
+                case "textField":
+                case "numberField":
+                case "slider":
+                case "select":
+                case "divider":
+                    return true;
+                default:
+                    if (containsSettingsControl(child)) {
+                        return true;
+                    }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasStyledSpan(UiNode node) {
+        for (TextSpan span : node.spans()) {
+            if (span == null) {
+                continue;
+            }
+            if (span.bold() || span.italic() || span.mono()
+                    || (span.color() != null && !span.color().isEmpty())
+                    || (span.onPress() != null && !span.onPress().isEmpty())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Object replaceScreen(JSONObject request) throws Exception {

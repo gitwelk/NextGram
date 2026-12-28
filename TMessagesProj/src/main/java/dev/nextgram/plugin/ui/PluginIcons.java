@@ -21,18 +21,24 @@ public final class PluginIcons {
     private PluginIcons() {
     }
 
-    static Drawable settingsIcon(Context context, InstalledPlugin plugin, IconRef icon) {
+    public static Drawable settingsIcon(Context context, InstalledPlugin plugin, IconRef icon) {
+        if (icon == null) {
+            return null;
+        }
         if (!icon.isAsset()) {
             String name = icon.hostName();
-            if (!name.matches("[a-z][a-z0-9_]*")) {
+            if (name == null || !name.matches("[a-z][a-z0-9_]*")) {
                 return null;
             }
             String resourcePackage = context.getResources().getResourcePackageName(R.drawable.msg_info);
             int id = context.getResources().getIdentifier(name, "drawable", resourcePackage);
             return context.getDrawable(id != 0 ? id : resolve(icon));
         }
-        String path = icon.assetPath();
-        if (plugin == null || plugin.payloadPath() == null || !path.startsWith("assets/")) {
+        return resolveAsset(context, plugin, icon.assetPath(), 24);
+    }
+
+    public static Drawable resolveAsset(Context context, InstalledPlugin plugin, String path, int maxSizeDp) {
+        if (plugin == null || plugin.payloadPath() == null || path == null || !path.startsWith("assets/")) {
             return null;
         }
         try {
@@ -46,11 +52,17 @@ public final class PluginIcons {
             if (bitmap == null) {
                 return null;
             }
-            float scale = (float) AndroidUtilities.dp(24) / Math.max(bitmap.getWidth(), bitmap.getHeight());
-            Bitmap scaled = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)),
-                    Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
-            scaled.setDensity(context.getResources().getDisplayMetrics().densityDpi);
-            return new BitmapDrawable(context.getResources(), scaled);
+            if (maxSizeDp > 0) {
+                float scale = (float) AndroidUtilities.dp(maxSizeDp) / Math.max(bitmap.getWidth(), bitmap.getHeight());
+                bitmap = Bitmap.createScaledBitmap(
+                        bitmap,
+                        Math.max(1, Math.round(bitmap.getWidth() * scale)),
+                        Math.max(1, Math.round(bitmap.getHeight() * scale)),
+                        true
+                );
+            }
+            bitmap.setDensity(context.getResources().getDisplayMetrics().densityDpi);
+            return new BitmapDrawable(context.getResources(), bitmap);
         } catch (IOException ignored) {
             return null;
         }
@@ -95,6 +107,8 @@ public final class PluginIcons {
                 return R.drawable.msg_translate;
             case "msg_premium_translate":
                 return R.drawable.msg_premium_translate;
+            case "msg_palette":
+                return R.drawable.msg_palette;
             case "msg_info":
             default:
                 return R.drawable.msg_info;

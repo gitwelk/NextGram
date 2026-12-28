@@ -834,8 +834,9 @@ Supported rows in v1:
 - number input;
 - single-choice selector (opens a host bottom sheet);
 - integer slider with a minimum, maximum and default value;
-- button;
-- nested settings screen;
+- button (with optional subtitle and icon);
+- nested settings screen (with optional subtitle, icon and trailing chevron);
+- declarative preview block (`previewRow`) rendered with active theme tokens, `assets/...`, `icon://...` and live refresh on slider/switch changes;
 - info text;
 - divider;
 - custom row via `AndroidHost` if the screen is opened as a full plugin screen, not in

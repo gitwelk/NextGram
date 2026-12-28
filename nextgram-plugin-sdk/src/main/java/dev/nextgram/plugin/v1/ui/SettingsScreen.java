@@ -13,4 +13,10 @@ public interface SettingsScreen {
     SettingsSpec build(SettingsContext context);
 
     void onChanged(String key);
+
+    default void onAction(String action, String nodeKey, Object value) {
+        if (action != null && !action.isEmpty()) {
+            onChanged(action);
+        }
+    }
 }
