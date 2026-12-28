@@ -17,4 +17,13 @@ public interface SettingsContext {
     PluginPreferences preferences();
 
     PluginUi ui();
+
+    default void refresh() {
+    }
+
+    default void close() {
+    }
+
+    default void openChat(long dialogId) {
+    }
 }

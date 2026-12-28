@@ -18,12 +18,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.SlideIntChooseView;
+import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -408,6 +412,33 @@ public class NextGramPluginSettingsActivity extends UniversalFragment {
             @Override
             public PluginUi ui() {
                 return ui;
+            }
+
+            @Override
+            public void refresh() {
+                AndroidUtilities.runOnUIThread(NextGramPluginSettingsActivity.this::invalidateAndRefresh);
+            }
+
+            @Override
+            public void close() {
+                AndroidUtilities.runOnUIThread(NextGramPluginSettingsActivity.this::finishFragment);
+            }
+
+            @Override
+            public void openChat(long dialogId) {
+                if (dialogId == 0
+                        || DialogObject.isEncryptedDialog(dialogId)
+                        || DialogObject.isFolderDialogId(dialogId)
+                        || SharedConfig.appLocked
+                        || !UserConfig.isValidAccount(currentAccount)
+                        || !UserConfig.getInstance(currentAccount).isClientActivated()) {
+                    return;
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (getParentLayout() != null && !SharedConfig.appLocked) {
+                        presentFragment(ChatActivity.of(dialogId));
+                    }
+                });
             }
         };
     }
