@@ -1,6 +1,7 @@
 package dev.nextgram.plugin.ui;
 
 import android.content.Context;
+import android.text.TextUtils;
 import android.view.View;
 
 import org.telegram.ui.ActionBar.Theme;
@@ -35,7 +36,9 @@ public final class NextGramSwitchItemFactory extends UItem.UItemFactory<NextGram
     @Override
     public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
         NextGramSwitchCell cell = (NextGramSwitchCell) view;
-        cell.setTextAndCheck(item.text == null ? "" : item.text, item.checked, divider, cell.id == item.id);
+        boolean sameItem = cell.id == item.id;
+        cell.setTextAndCheck(item.text == null ? "" : item.text, item.checked, divider, sameItem);
+        cell.setEnabled(item.enabled, sameItem);
         cell.getCheckBox().setDrawIconType(item.intValue);
         cell.getCheckBox().setColors(
                 item.intValue == 0 ? Theme.key_switchTrack : Theme.key_fill_RedNormal,
@@ -44,5 +47,20 @@ public final class NextGramSwitchItemFactory extends UItem.UItemFactory<NextGram
                 Theme.key_windowBackgroundWhite
         );
         cell.id = item.id;
+    }
+
+    @Override
+    public boolean equals(UItem a, UItem b) {
+        return a.viewType == b.viewType && a.id == b.id;
+    }
+
+    @Override
+    public boolean contentsEquals(UItem a, UItem b) {
+        return a.viewType == b.viewType
+                && a.id == b.id
+                && a.checked == b.checked
+                && a.enabled == b.enabled
+                && a.intValue == b.intValue
+                && TextUtils.equals(a.text, b.text);
     }
 }

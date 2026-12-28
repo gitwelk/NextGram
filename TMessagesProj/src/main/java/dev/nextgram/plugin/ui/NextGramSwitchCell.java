@@ -28,6 +28,7 @@ public class NextGramSwitchCell extends FrameLayout {
     private final TextView textView;
     private final Switch checkBox;
     private boolean needDivider;
+    private boolean controlEnabled = true;
 
     public NextGramSwitchCell(Context context) {
         super(context);
@@ -66,6 +67,25 @@ public class NextGramSwitchCell extends FrameLayout {
         needDivider = divider;
         setWillNotDraw(!divider);
         requestLayout();
+    }
+
+    public void setEnabled(boolean value, boolean animated) {
+        super.setEnabled(value);
+        checkBox.setEnabled(value);
+        float alpha = value ? 1.0f : 0.5f;
+        if (!animated) {
+            controlEnabled = value;
+            textView.animate().cancel();
+            checkBox.animate().cancel();
+            textView.setAlpha(alpha);
+            checkBox.setAlpha(alpha);
+            return;
+        }
+        if (controlEnabled != value) {
+            controlEnabled = value;
+            textView.animate().alpha(alpha).setDuration(200).start();
+            checkBox.animate().alpha(alpha).setDuration(200).start();
+        }
     }
 
     public Switch getCheckBox() {

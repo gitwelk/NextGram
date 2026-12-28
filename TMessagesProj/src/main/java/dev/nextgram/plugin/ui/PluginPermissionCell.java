@@ -19,6 +19,7 @@ public class PluginPermissionCell extends FrameLayout {
     private final TextView titleView;
     private final TextView subtitleView;
     private final Switch switchView;
+    private String boundPermission;
 
     public PluginPermissionCell(Context context) {
         super(context);
@@ -63,6 +64,7 @@ public class PluginPermissionCell extends FrameLayout {
     }
 
     public void set(String permission, boolean checked, boolean animated, Switch.OnCheckedChangeListener listener) {
+        boundPermission = permission;
         int titleRes = PluginPermissionUi.titleRes(permission);
         int descriptionRes = PluginPermissionUi.descriptionRes(permission);
         String title = LocaleController.getString(titleRes);
@@ -72,6 +74,10 @@ public class PluginPermissionCell extends FrameLayout {
         switchView.setOnCheckedChangeListener(null);
         switchView.setChecked(checked, animated);
         switchView.setOnCheckedChangeListener(listener);
+    }
+
+    public boolean isSamePermission(String permission) {
+        return boundPermission != null && boundPermission.equals(permission);
     }
 
     public Switch getSwitch() {

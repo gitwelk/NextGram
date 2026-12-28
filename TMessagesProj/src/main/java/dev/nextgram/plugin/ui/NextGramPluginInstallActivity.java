@@ -1,6 +1,7 @@
 package dev.nextgram.plugin.ui;
 
 import android.content.Context;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.Toast;
@@ -13,9 +14,11 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.Switch;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -198,7 +201,7 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
 
     private void refresh() {
         if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+            listView.adapter.update(true);
         }
     }
 
@@ -272,7 +275,7 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
         }
 
         if (!criticalRequired.isEmpty()) {
-            addCriticalConsent(items);
+            addCriticalConsent(items, !permissionsMissing);
         }
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginInstallTrustTitle)));
@@ -310,7 +313,7 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
         items.add(installItem);
     }
 
-    private void addCriticalConsent(ArrayList<UItem> items) {
+    private void addCriticalConsent(ArrayList<UItem> items, boolean permissionsReady) {
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginConsentCriticalTitle)));
         items.add(UItem.asShadow(LocaleController.formatString(
                 existing != null
@@ -318,28 +321,32 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
                         : R.string.NextGramPluginConsentCriticalInfo,
                 permissionNames(criticalRequired)
         )));
-        items.add(UItem.asButtonCheck(
+        UItem confirmItem = NextGramSwitchItemFactory.item(
                 ID_CONFIRM_CRITICAL,
-                LocaleController.getString(R.string.NextGramPluginConsentCriticalCheck),
-                null
-        ).setChecked(criticalConfirmed));
+                LocaleController.getString(R.string.NextGramPluginConsentCriticalCheck)
+        ).setChecked(criticalConfirmed && permissionsReady);
+        confirmItem.setEnabled(permissionsReady && !installing);
+        items.add(confirmItem);
     }
 
     private void addPermissionCells(ArrayList<UItem> items, List<String> permissions) {
         for (String permission : permissions) {
-            PluginPermissionCell cell = new PluginPermissionCell(getContext());
-            cell.set(permission, grants.contains(permission), false, (view, checked) -> {
-                if (checked) {
-                    grants.add(permission);
-                    if (PluginConsentPolicy.requiresExplicitConfirmation(permission, permissionMode())) {
-                        criticalConfirmed = false;
+            items.add(PluginPermissionItemFactory.item(
+                    permission,
+                    grants.contains(permission),
+                    !installing,
+                    (view, checked) -> {
+                        if (checked) {
+                            grants.add(permission);
+                        } else {
+                            grants.remove(permission);
+                        }
+                        if (verified != null && hasMissingGrants(verified.manifest().permissions())) {
+                            criticalConfirmed = false;
+                        }
+                        refresh();
                     }
-                } else {
-                    grants.remove(permission);
-                }
-                refresh();
-            });
-            items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
+            ));
         }
     }
 
@@ -386,6 +393,9 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             return;
         }
         if (item.id == ID_CONFIRM_CRITICAL) {
+            if (verified == null || installing || hasMissingGrants(verified.manifest().permissions())) {
+                return;
+            }
             criticalConfirmed = !criticalConfirmed;
             refresh();
             return;
@@ -509,5 +519,88 @@ public class NextGramPluginInstallActivity extends UniversalFragment {
             return hash != null ? hash : "";
         }
         return hash.substring(0, 16) + "…";
+    }
+
+    private static final class PermissionItemData {
+        final String permission;
+        final boolean checked;
+        final boolean enabled;
+        final Switch.OnCheckedChangeListener listener;
+
+        PermissionItemData(String permission, boolean checked, boolean enabled, Switch.OnCheckedChangeListener listener) {
+            this.permission = permission;
+            this.checked = checked;
+            this.enabled = enabled;
+            this.listener = listener;
+        }
+    }
+
+    public static final class PluginPermissionItemFactory extends UItem.UItemFactory<PluginPermissionCell> {
+
+        private static final PluginPermissionItemFactory INSTANCE = new PluginPermissionItemFactory();
+
+        static {
+            UItem.UItemFactory.setup(INSTANCE);
+        }
+
+        private PluginPermissionItemFactory() {
+        }
+
+        static UItem item(String permission, boolean checked, boolean enabled, Switch.OnCheckedChangeListener listener) {
+            UItem item = UItem.ofFactory(PluginPermissionItemFactory.class);
+            item.text = permission;
+            item.checked = checked;
+            item.enabled = enabled;
+            item.object = new PermissionItemData(permission, checked, enabled, listener);
+            return item;
+        }
+
+        @Override
+        public PluginPermissionCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new PluginPermissionCell(context);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            PermissionItemData data = (PermissionItemData) item.object;
+            if (data == null) {
+                return;
+            }
+            PluginPermissionCell cell = (PluginPermissionCell) view;
+            boolean samePermission = cell.isSamePermission(data.permission);
+            cell.set(data.permission, data.checked, samePermission, data.listener);
+            cell.setClickable(data.enabled);
+            cell.getSwitch().setEnabled(data.enabled);
+        }
+
+        @Override
+        public boolean isClickable() {
+            return false;
+        }
+
+        @Override
+        public boolean equals(UItem a, UItem b) {
+            return a.viewType == b.viewType && TextUtils.equals(a.text, b.text);
+        }
+
+        @Override
+        public boolean contentsEquals(UItem a, UItem b) {
+            return a.viewType == b.viewType
+                    && TextUtils.equals(a.text, b.text)
+                    && a.checked == b.checked
+                    && a.enabled == b.enabled;
+        }
     }
 }
