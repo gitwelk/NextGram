@@ -8,6 +8,9 @@ final class BuiltInIcons {
         if ("app.nextgram.builtin.pluginmanager".equals(pluginId)) {
             return R.drawable.next_plugin_manager;
         }
+        if ("app.nextgram.builtin.updates".equals(pluginId)) {
+            return R.drawable.next_updates;
+        }
         if ("app.nextgram.builtin.community".equals(pluginId)) {
             return R.drawable.msg_share;
         }

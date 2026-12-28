@@ -62,6 +62,18 @@ final class BuiltInPlugins {
                     Permissions.UI_SETTINGS
             ),
             new Definition(
+                    "app.nextgram.builtin.updates",
+                    "Updates",
+                    "1.0.0",
+                    1,
+                    "NextGram",
+                    "NextGram update checker and downloader.",
+                    "GPL-3.0",
+                    "dev.nextgram.builtin.updates.UpdatesPlugin",
+                    true,
+                    Permissions.UI_SETTINGS
+            ),
+            new Definition(
                     "app.nextgram.builtin.community",
                     "Community",
                     "1.0.0",

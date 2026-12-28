@@ -87,6 +87,8 @@ public final class PluginIcons {
                 return R.drawable.msg_help;
             case "next_plugin_manager":
                 return R.drawable.next_plugin_manager;
+            case "next_updates":
+                return R.drawable.next_updates;
             case "next_ws_proxy":
                 return R.drawable.next_ws_proxy;
             case "msg_translate":

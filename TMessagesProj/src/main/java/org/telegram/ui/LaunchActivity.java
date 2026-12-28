@@ -481,6 +481,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (runtime != null) {
                         runtime.onFirstFrame();
                     }
+                    dev.nextgram.updates.NextGramUpdates.get(LaunchActivity.this)
+                            .maybeAutoCheck(LaunchActivity.this);
                 });
                 return true;
             }
