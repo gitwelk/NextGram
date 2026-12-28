@@ -100,6 +100,7 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
         ).setChecked(mode == PluginPermissionMode.TURBO));
         items.add(UItem.asShadow(permissionModeDescription(mode)));
 
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsGlobalControls)));
         items.add(NextGramSwitchItemFactory.item(
                 ID_EXTERNAL,
                 LocaleController.getString(R.string.NextGramPluginsExternalCode)
@@ -118,7 +119,11 @@ public class NextGramPluginsSecurityActivity extends UniversalFragment {
                 ID_SCREEN_OVERRIDES,
                 LocaleController.getString(R.string.NextGramScreenOverridesTitle)
         ).setChecked(screenOverrides));
-        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramScreenOverridesDescription)));
+        items.add(UItem.asShadow(
+                LocaleController.getString(R.string.NextGramPluginsGlobalControlsInfo)
+                        + "\n\n"
+                        + LocaleController.getString(R.string.NextGramScreenOverridesDescription)
+        ));
         items.add(UItem.asButton(
                 ID_RESOURCES_RESET,
                 R.drawable.msg_reset,

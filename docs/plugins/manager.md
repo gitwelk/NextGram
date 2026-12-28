@@ -15,16 +15,16 @@ render into it, receive events from it or read its state. See
 - update checks, repository entry point, install-from-file, the update list with
   per-update download and install, **Download all** with byte progress, and automatic
   updates under the current permission mode;
-- four global switches: **External plugins**, **Allow automation**, **Allow internal API
-  access** and **Allow screen replacement plugins**;
 - the security summary, safe-mode switch and its explanation.
 
-The global switches are the same preferences used by `NextGramPluginsSecurityActivity`.
-Disabling external code unloads every external plugin immediately; enabling it applies at
-the next start. Automation and internal access are checked on every call, so a change is
-effective for the next plugin action. Toggling screen overrides calls
-`PluginScreenRuntime.setOverridesEnabled`, which refreshes availability and notifies the
-screen seams; providers stay registered and return when the switch is re-enabled.
+The four global switches (**External plugins**, **Allow automation**, **Allow internal
+API access** and **Allow screen replacement plugins**) live in
+`NextGramPluginsSecurityActivity`. Disabling external code unloads every external plugin
+immediately; enabling it applies at the next start. Automation and internal access are
+checked on every call, so a change is effective for the next plugin action. Toggling
+screen overrides calls `PluginScreenRuntime.setOverridesEnabled`, which refreshes
+availability and notifies the screen seams; providers stay registered and return when the
+switch is re-enabled.
 
 Safe mode stays on the main screen. It disables external loading after a boot crash loop,
 unloads external plugins, restores the previous appearance and removes screen and slot
@@ -77,9 +77,10 @@ rows contain no message text or storage values. See
 
 ## 3. Security screen
 
-`NextGramPluginsSecurityActivity` contains the same four global switches plus the
-resource reset action, screen-override description, developer mode (debug builds only),
-the trusted-code notice and the global **plugin permission mode**:
+`NextGramPluginsSecurityActivity` contains the four global switches under **Global
+controls**, the global-controls and screen-override descriptions, the resource reset
+action, developer mode (debug builds only), the trusted-code notice and the global
+**plugin permission mode**:
 
 | Mode | Granted automatically | Automatic install |
 | --- | --- | --- |
