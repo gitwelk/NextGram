@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.ui.ActionBar.Theme;
@@ -181,7 +182,7 @@ public class StoriesListPlaceProvider implements StoryViewer.PlaceProvider {
                 if (cell.getMessageObject().getId() == messageId) {
                     holder.view = child;
                     TL_stories.StoryItem storyItem = cell.getMessageObject().messageOwner.media.storyItem;
-                    if (storyItem.noforwards) {
+                    if (storyItem.noforwards && !ProtectedContentBypass.isUnlocked(cell.getMessageObject().currentAccount, storyItem.dialogId)) {
                         holder.avatarImage = cell.getPhotoImage();
                     } else {
                         holder.storyImage = cell.getPhotoImage();

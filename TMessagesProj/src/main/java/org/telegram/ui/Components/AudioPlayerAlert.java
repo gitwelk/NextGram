@@ -86,6 +86,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -297,6 +298,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         parentActivity = (LaunchActivity) context;
 
         TAG = DownloadController.getInstance(currentAccount).generateObserverTag();
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.protectedContentUnlockChanged);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidStart);
@@ -1844,7 +1846,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.messagePlayingDidStart || id == NotificationCenter.messagePlayingPlayStateChanged || id == NotificationCenter.messagePlayingDidReset) {
+        if (id == NotificationCenter.protectedContentUnlockChanged) {
+            updateTitle(false);
+        } else if (id == NotificationCenter.messagePlayingDidStart || id == NotificationCenter.messagePlayingPlayStateChanged || id == NotificationCenter.messagePlayingDidReset) {
             updateTitle(id == NotificationCenter.messagePlayingDidReset && (Boolean) args[1]);
             if (id == NotificationCenter.messagePlayingDidReset || id == NotificationCenter.messagePlayingPlayStateChanged) {
                 int count = listView.getChildCount();
@@ -2266,7 +2270,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             final boolean noforwards = (
                 dialogId < 0 && MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId) ||
                 MessagesController.getInstance(currentAccount).isPeerNoForwards(messageObject.getDialogId()) ||
-                messageObject.messageOwner.noforwards
+                ProtectedContentBypass.isNoForwards(currentAccount, messageObject)
             );
             if (noforwards != this.noforwards) {
                 this.noforwards = noforwards;

@@ -19,6 +19,7 @@ export interface SavedMedia {
 export interface ProtectedContent {
   isProtected(account: number, dialogId: number): Promise<boolean>;
   isProtectedMessage(account: number, dialogId: number, messageId: number): Promise<boolean>;
+  setUnlockEnabled(enabled: boolean): Promise<void>;
   saveMedia(account: number, dialogId: number, messageId: number): Promise<SavedMedia>;
   copyMessages(request: CopyRequest): Promise<readonly MessageSnapshot[]>;
 }

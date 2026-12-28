@@ -28,6 +28,11 @@ public interface ProtectedContentHost extends PlatformHost {
 
     boolean isProtectedMessage(int account, long dialogId, int messageId);
 
+    /**
+     * Enables or disables the client-side unlock for this plugin. Secret chats stay locked.
+     */
+    void setUnlockEnabled(boolean enabled);
+
     CompletableFuture<SavedMedia> saveMedia(int account, long dialogId, int messageId);
 
     CompletableFuture<List<MessageSnapshot>> copyMessages(CopyRequest request);

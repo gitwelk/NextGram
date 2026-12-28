@@ -23,7 +23,7 @@ available in Java and, through the bridge, in TypeScript.
 | `ChatAdmin.*` | `chats.admin` |
 | `Automation.*` | `messages.automation` plus each action's permission |
 | `DeletedMessagesHost.*` | `messages.deleted` |
-| `ProtectedContentHost.isProtected/isProtectedMessage/saveMedia/copyMessages` | `protected.content`, plus `messages.read`/`messages.send` for content and copying |
+| `ProtectedContentHost.isProtected/isProtectedMessage/setUnlockEnabled/saveMedia/copyMessages` | `protected.content`, plus `messages.read`/`messages.send` for content and copying |
 | `PluginUi.pickChat` | `chats.read` |
 | `PluginUi.showInputDialog/showSingleChoiceDialog` | none |
 | `Screens.openCustom` | `ui.custom_screens` |
@@ -239,6 +239,9 @@ can already view.
 - `saveMedia` completes when the file is written to the gallery or Downloads and
   returns `SavedMedia` with the URI, name, MIME type, size and kind. A missing cache
   file is downloaded first with a bounded wait.
+- `setUnlockEnabled` toggles the client-side saving, forwarding, copying and screenshot
+  restrictions for the plugin while loaded; secret chats stay locked and unload or
+  permission revocation restores the restrictions.
 - `copyMessages` re-sends supported content as new messages without a forward header.
   This is a client-side copy, not a server forward: Telegram rights still apply and the
   server may reject the send.

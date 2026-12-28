@@ -2471,6 +2471,9 @@ final class ScriptBridge {
                         request.optInt("account", 0),
                         request.optLong("dialogId", 0),
                         request.optInt("messageId", 0));
+            case "protectedContent.setUnlockEnabled":
+                host.setUnlockEnabled(request.optBoolean("enabled", false));
+                return null;
             case "protectedContent.saveMedia": {
                 SavedMedia saved = await(host.saveMedia(
                         request.optInt("account", 0),

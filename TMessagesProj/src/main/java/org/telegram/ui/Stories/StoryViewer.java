@@ -1144,6 +1144,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     NotificationCenter.getInstance(currentAccount).addWeakObserver(StoryViewer.this, NotificationCenter.articleClosed);
                     NotificationCenter.getInstance(currentAccount).addWeakObserver(StoryViewer.this, NotificationCenter.openArticle);
                     NotificationCenter.getInstance(currentAccount).addWeakObserver(StoryViewer.this, NotificationCenter.storyDeleted);
+                    NotificationCenter.getInstance(currentAccount).addWeakObserver(StoryViewer.this, NotificationCenter.protectedContentUnlockChanged);
                 }
 
                 @Override
@@ -1155,6 +1156,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     NotificationCenter.getInstance(currentAccount).removeObserver(StoryViewer.this, NotificationCenter.articleClosed);
                     NotificationCenter.getInstance(currentAccount).removeObserver(StoryViewer.this, NotificationCenter.openArticle);
                     NotificationCenter.getInstance(currentAccount).removeObserver(StoryViewer.this, NotificationCenter.storyDeleted);
+                    NotificationCenter.getInstance(currentAccount).removeObserver(StoryViewer.this, NotificationCenter.protectedContentUnlockChanged);
                 }
 
                 @Override
@@ -2933,7 +2935,11 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.storiesListUpdated) {
+        if (id == NotificationCenter.protectedContentUnlockChanged) {
+            if (storiesViewPager != null) {
+                storiesViewPager.checkAllowScreenshots();
+            }
+        } else if (id == NotificationCenter.storiesListUpdated) {
             StoriesController.StoriesList list = (StoriesController.StoriesList) args[0];
             if (storiesList == list) {
                 PeerStoriesView peerStoriesView = getCurrentPeerView();

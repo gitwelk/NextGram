@@ -4769,6 +4769,12 @@
             "optional": false
           },
           {
+            "name": "setUnlockEnabled",
+            "kind": "method",
+            "signature": "setUnlockEnabled(enabled: boolean): Promise<void>;",
+            "optional": false
+          },
+          {
             "name": "saveMedia",
             "kind": "method",
             "signature": "saveMedia(account: number, dialogId: number, messageId: number): Promise<SavedMedia>;",

@@ -93,6 +93,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SavedMessagesController;
 import org.telegram.messenger.SendMessagesHelper;
@@ -7183,13 +7184,13 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return uploadingStory.entry.allowScreenshots;
             }
             if (storyItem != null) {
-                if (storyItem.noforwards) {
+                if (storyItem.noforwards && !ProtectedContentBypass.isUnlocked(currentAccount, storyItem.dialogId)) {
                     return false;
                 }
                 if (storyItem.pinned) {
                     final long did = storyItem.dialogId;
                     final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
-                    if (chat != null && chat.noforwards) {
+                    if (chat != null && MessagesController.getInstance(currentAccount).isChatNoForwards(chat)) {
                         return false;
                     }
                 }

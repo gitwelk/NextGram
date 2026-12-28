@@ -40,6 +40,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.video.MediaCodecVideoConvertor;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
@@ -777,7 +778,7 @@ public class StoryEntry {
         if (messageObject == null || messageObject.isSponsored()) {
             return false;
         }
-        if (messageObject.messageOwner != null && messageObject.messageOwner.noforwards) {
+        if (ProtectedContentBypass.isNoForwards(messageObject.currentAccount, messageObject)) {
             return false;
         }
         if (messageObject.type == MessageObject.TYPE_POLL || messageObject.type == MessageObject.TYPE_CONTACT) {
@@ -785,14 +786,14 @@ public class StoryEntry {
         }
         long dialogId = messageObject.getDialogId();
         TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-dialogId);
-        if (chat != null && chat.noforwards) {
+        if (chat != null && MessagesController.getInstance(messageObject.currentAccount).isChatNoForwards(chat)) {
             return false;
         }
         if (dialogId >= 0 || !ChatObject.isChannelAndNotMegaGroup(chat)) {
             if (messageObject.messageOwner.fwd_from != null && messageObject.messageOwner.fwd_from.from_id != null && (messageObject.messageOwner.fwd_from.flags & 4) != 0) {
                 dialogId = DialogObject.getPeerDialogId(messageObject.messageOwner.fwd_from.from_id);
                 chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-dialogId);
-                if (dialogId >= 0 || chat != null && chat.noforwards || !ChatObject.isChannelAndNotMegaGroup(chat) || !ChatObject.isPublic(chat)) {
+                if (dialogId >= 0 || chat != null && MessagesController.getInstance(messageObject.currentAccount).isChatNoForwards(chat) || !ChatObject.isChannelAndNotMegaGroup(chat) || !ChatObject.isPublic(chat)) {
                     return false;
                 }
                 return true;
@@ -807,11 +808,11 @@ public class StoryEntry {
         TLRPC.Peer peer = messageObject.messageOwner.peer_id;
         long dialogId = DialogObject.getPeerDialogId(peer);
         TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-dialogId);
-        if (chat != null && chat.noforwards || !ChatObject.isChannelAndNotMegaGroup(chat)) {
+        if (chat != null && MessagesController.getInstance(messageObject.currentAccount).isChatNoForwards(chat) || !ChatObject.isChannelAndNotMegaGroup(chat)) {
             if (messageObject.messageOwner.fwd_from != null && messageObject.messageOwner.fwd_from.from_id != null && (messageObject.messageOwner.fwd_from.flags & 4) != 0) {
                 dialogId = DialogObject.getPeerDialogId(messageObject.messageOwner.fwd_from.from_id);
                 chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-dialogId);
-                if (dialogId >= 0 || chat != null && chat.noforwards || !ChatObject.isChannelAndNotMegaGroup(chat)) {
+                if (dialogId >= 0 || chat != null && MessagesController.getInstance(messageObject.currentAccount).isChatNoForwards(chat) || !ChatObject.isChannelAndNotMegaGroup(chat)) {
                     return null; // no repost
                 } else {
                     return true; // repost of forward

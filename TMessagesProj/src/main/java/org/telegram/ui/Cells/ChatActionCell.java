@@ -85,6 +85,7 @@ import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
@@ -768,7 +769,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageObject.messageOwner.media.user_id);
             avatarDrawable.setInfo(currentAccount, user);
             TL_stories.StoryItem storyItem = messageObject.messageOwner.media.storyItem;
-            if (storyItem != null && storyItem.noforwards) {
+            if (storyItem != null && storyItem.noforwards && !ProtectedContentBypass.isUnlocked(currentAccount, storyItem.dialogId)) {
                 imageReceiver.setForUserOrChat(user, avatarDrawable, null, true, 0, true);
             } else {
                 StoriesUtilities.setImage(imageReceiver, storyItem);

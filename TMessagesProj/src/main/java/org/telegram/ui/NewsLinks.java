@@ -26,6 +26,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
@@ -181,7 +182,7 @@ public class NewsLinks {
     }
 
     public void copyMono(MessageObject message, URLSpanMono span) {
-        if (message != null && (message.messageOwner != null && message.messageOwner.noforwards || controller().isChatNoForwards(-message.getDialogId()))) {
+        if (message != null && (ProtectedContentBypass.isNoForwards(message.currentAccount, message) || controller().isPeerNoForwards(message.getDialogId()))) {
             return;
         }
         span.copyToClipboard();

@@ -12,6 +12,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.utils.pip.PipContent;
 import org.telegram.utils.pip.PipCoordinator;
 import org.telegram.utils.pip.PipSession;
@@ -82,7 +83,7 @@ public final class RoundVideoPip implements PipContent {
         if (message == null) {
             return false;
         }
-        if (message.isRoundOnce() || message.messageOwner != null && message.messageOwner.noforwards) {
+        if (message.isRoundOnce() || ProtectedContentBypass.isNoForwards(message.currentAccount, message)) {
             return true;
         }
         final long dialogId = message.getDialogId();

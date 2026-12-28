@@ -384,6 +384,7 @@ final class PluginContextImpl implements PluginContext {
             return;
         }
         appearance.close();
+        protectedContent.close();
         scheduler.cancelAll();
         http.close();
         media.close();
@@ -413,6 +414,7 @@ final class PluginContextImpl implements PluginContext {
             font.reset();
         }
         deletedMessages.onPermissionRevoked(permission);
+        protectedContent.onPermissionRevoked(permission);
         ((PluginIntegrationsImpl) integrations).onPermissionRevoked(permission);
         PluginGuard.call(descriptor.id(), "onPermissionRevoked", () -> plugin.onPermissionRevoked(permission));
     }

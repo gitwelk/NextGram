@@ -513,8 +513,14 @@ protectedContent.copyMessages(CopyRequest.builder()
         .toDialogId(destinationDialogId)
         .messageIds(new int[]{messageId})
         .build());
+
+protectedContent.setUnlockEnabled(true);
 ```
 
+- `setUnlockEnabled` removes the client-side saving, forwarding, copying and screenshot
+  restrictions and attaches them to the plugin lifecycle; unloading the plugin,
+  disabling it or revoking `protected.content` restores them. Secret chats and folders
+  stay locked.
 - `saveMedia` downloads the full media when it is not cached, writes it to the gallery
   or Downloads and resolves with `SavedMedia` (`uri`, `fileName`, `mimeType`, `size`,
   `kind`). It supports photos, videos, GIFs, stickers, voice notes, audio and documents.

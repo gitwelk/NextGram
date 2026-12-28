@@ -13,10 +13,14 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.INavigationLayout;
+import org.telegram.ui.ChatActivity;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
@@ -43,6 +47,7 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
     private final String pluginId;
     private final PluginPermissions permissions;
     private final PluginAuditLog audit;
+    private final Object unlockOwner = new Object();
 
     ProtectedContentHostImpl(
             Context appContext,
@@ -62,7 +67,7 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
         if (!available(account, dialogId)) {
             return false;
         }
-        return MessagesController.getInstance(account).isPeerNoForwards(dialogId);
+        return MessagesController.getInstance(account).isPeerNoForwardsRaw(dialogId);
     }
 
     @Override
@@ -74,7 +79,25 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
         }
         return message.messageOwner.noforwards
                 || message.hasRevealedExtendedMedia()
-                || MessagesController.getInstance(account).isPeerNoForwards(dialogId);
+                || MessagesController.getInstance(account).isPeerNoForwardsRaw(dialogId);
+    }
+
+    @Override
+    public void setUnlockEnabled(boolean enabled) {
+        if (enabled) {
+            permissions.require(Permissions.PROTECTED_CONTENT);
+        }
+        ProtectedContentBypass.setUnlocked(unlockOwner, enabled);
+    }
+
+    void onPermissionRevoked(String permission) {
+        if (Permissions.PROTECTED_CONTENT.equals(permission)) {
+            ProtectedContentBypass.clear(unlockOwner);
+        }
+    }
+
+    void close() {
+        ProtectedContentBypass.clear(unlockOwner);
     }
 
     @Override
@@ -280,12 +303,14 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
             }
             messages.add(message);
         }
+        ArrayList<MessageObject> copyBatch = new ArrayList<>(messages);
+        SendMessagesHelper.getInstance(request.account())
+                .copyProtectedMessages(copyBatch, request.toDialogId(), !request.silent());
         List<MessageSnapshot> result = new ArrayList<>(messages.size());
         long selfId = UserConfig.getInstance(request.account()).getClientUserId();
         String selfName = UserObject.getUserName(
                 MessagesController.getInstance(request.account()).getUser(selfId));
         for (MessageObject message : messages) {
-            copyMessage(request, message);
             MessageSnapshot source = PluginMessageSnapshots.snapshot(request.account(), message);
             if (source == null) {
                 continue;
@@ -311,12 +336,14 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
     private static boolean copyable(MessageObject message) {
         TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
         if (media instanceof TLRPC.TL_messageMediaPhoto) {
-            return media.photo instanceof TLRPC.TL_photo && media.photo.access_hash != 0;
+            return media.photo instanceof TLRPC.TL_photo;
         }
         if (media instanceof TLRPC.TL_messageMediaDocument) {
-            return media.document instanceof TLRPC.TL_document && media.document.access_hash != 0;
+            return media.document instanceof TLRPC.TL_document;
         }
-        if (media instanceof TLRPC.TL_messageMediaGeo || media instanceof TLRPC.TL_messageMediaVenue) {
+        if (media instanceof TLRPC.TL_messageMediaGeo
+                || media instanceof TLRPC.TL_messageMediaGeoLive
+                || media instanceof TLRPC.TL_messageMediaVenue) {
             return true;
         }
         if (media == null
@@ -325,38 +352,6 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
             return message.messageOwner.message != null && !message.messageOwner.message.isEmpty();
         }
         return false;
-    }
-
-    private static void copyMessage(CopyRequest request, MessageObject message) {
-        if (!copyable(message)) {
-            throw CapabilityValidation.error(
-                    CapabilityValidation.E_INVALID_ARGUMENT, "message media cannot be copied");
-        }
-        TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
-        SendMessagesHelper.SendMessageParams params = new SendMessagesHelper.SendMessageParams();
-        params.peer = request.toDialogId();
-        params.notify = !request.silent();
-        params.searchLinks = false;
-        params.entities = message.messageOwner.entities != null
-                ? new ArrayList<>(message.messageOwner.entities)
-                : new ArrayList<>();
-        if (media instanceof TLRPC.TL_messageMediaPhoto) {
-            params.photo = (TLRPC.TL_photo) media.photo;
-            params.caption = message.messageOwner.message;
-            params.hasMediaSpoilers = media.spoiler;
-        } else if (media instanceof TLRPC.TL_messageMediaDocument) {
-            params.document = (TLRPC.TL_document) media.document;
-            params.caption = message.messageOwner.message;
-            params.updateStickersOrder = message.isSticker();
-            params.hasMediaSpoilers = media.spoiler;
-        } else if (media instanceof TLRPC.TL_messageMediaGeo
-                || media instanceof TLRPC.TL_messageMediaVenue) {
-            params.location = media;
-            params.message = message.messageOwner.message;
-        } else {
-            params.message = message.messageOwner.message;
-        }
-        SendMessagesHelper.getInstance(request.account()).sendMessage(params);
     }
 
     private static Download download(MessageObject message) {
@@ -494,6 +489,12 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
         if (!available(account, dialogId) || messageId <= 0) {
             return null;
         }
+        MessageObject fromUi = Looper.myLooper() == Looper.getMainLooper()
+                ? findInOpenChats(account, dialogId, messageId)
+                : MainThreadReads.read(() -> findInOpenChats(account, dialogId, messageId));
+        if (fromUi != null) {
+            return fromUi;
+        }
         List<MessageObject> source = MessagesController.getInstance(account).dialogMessage.get(dialogId);
         if (source == null) {
             return null;
@@ -501,6 +502,42 @@ final class ProtectedContentHostImpl implements ProtectedContentHost {
         for (MessageObject message : source) {
             if (message != null && message.getId() == messageId) {
                 return message;
+            }
+        }
+        return null;
+    }
+
+    private static MessageObject findInOpenChats(int account, long dialogId, int messageId) {
+        LaunchActivity activity = LaunchActivity.instance;
+        if (activity == null) {
+            return null;
+        }
+        MessageObject found = findInLayout(activity.getLayersActionBarLayout(), account, dialogId, messageId);
+        if (found != null) {
+            return found;
+        }
+        found = findInLayout(activity.getRightActionBarLayout(), account, dialogId, messageId);
+        if (found != null) {
+            return found;
+        }
+        return findInLayout(activity.getActionBarLayout(), account, dialogId, messageId);
+    }
+
+    private static MessageObject findInLayout(INavigationLayout layout, int account, long dialogId, int messageId) {
+        if (layout == null) {
+            return null;
+        }
+        List<BaseFragment> stack = layout.getFragmentStack();
+        if (stack == null) {
+            return null;
+        }
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            BaseFragment fragment = stack.get(i);
+            if (fragment instanceof ChatActivity && fragment.getCurrentAccount() == account) {
+                MessageObject found = ((ChatActivity) fragment).findLoadedMessage(dialogId, messageId);
+                if (found != null) {
+                    return found;
+                }
             }
         }
         return null;

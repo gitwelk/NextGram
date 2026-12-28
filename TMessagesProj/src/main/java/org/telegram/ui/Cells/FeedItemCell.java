@@ -50,6 +50,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.ProtectedContentBypass;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
@@ -858,7 +859,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         final FeedPostTextView postText = (FeedPostTextView) body;
         postText.setAccentColor(nameColor);
         postText.setPostText(hasBody ? withLineSpacing(new SpannableStringBuilder(bodyEmoji), body.getPaint(), dp(1)) : null,
-            owner.noforwards || MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId));
+            ProtectedContentBypass.isNoForwards(currentAccount, message) || MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId));
         body.setAlpha(1f);
     }
 

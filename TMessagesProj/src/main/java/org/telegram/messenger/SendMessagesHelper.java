@@ -136,6 +136,63 @@ import java.util.zip.ZipInputStream;
 
 public class SendMessagesHelper extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
+    private static final ThreadLocal<Boolean> PROTECTED_FORWARD_COPY = new ThreadLocal<>();
+    private static final int PROTECTED_DOWNLOAD_PHOTO = 0;
+    private static final int PROTECTED_DOWNLOAD_DOCUMENT = 1;
+
+    private static final class ProtectedForwardDownload {
+        final ProtectedForwardItem item;
+        final int target;
+
+        ProtectedForwardDownload(ProtectedForwardItem item, int target) {
+            this.item = item;
+            this.target = target;
+        }
+    }
+
+    private static final class ProtectedForwardItem {
+        final MessageObject message;
+        final ProtectedForwardBatch batch;
+        boolean requiresDownload;
+        String photoLocalPath;
+        String documentLocalPath;
+        boolean failed;
+
+        ProtectedForwardItem(MessageObject message, ProtectedForwardBatch batch) {
+            this.message = message;
+            this.batch = batch;
+        }
+    }
+
+    private static final class ProtectedForwardBatch {
+        final long peer;
+        final boolean hideCaption;
+        final boolean notify;
+        final int scheduleDate;
+        final int scheduleRepeatPeriod;
+        final MessageObject replyToTopMsg;
+        final long payStars;
+        final long monoForumPeerId;
+        final MessageSuggestionParams suggestionParams;
+        final ArrayList<ProtectedForwardItem> items = new ArrayList<>();
+        int pendingDownloads;
+        boolean sent;
+
+        ProtectedForwardBatch(long peer, boolean hideCaption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+            this.peer = peer;
+            this.hideCaption = hideCaption;
+            this.notify = notify;
+            this.scheduleDate = scheduleDate;
+            this.scheduleRepeatPeriod = scheduleRepeatPeriod;
+            this.replyToTopMsg = replyToTopMsg;
+            this.payStars = payStars;
+            this.monoForumPeerId = monoForumPeerId;
+            this.suggestionParams = suggestionParams;
+        }
+    }
+
+    private final HashMap<String, ArrayList<ProtectedForwardDownload>> protectedForwardDownloads = new HashMap<>();
+
     public static final int MEDIA_TYPE_DICE = 11;
     public static final int MEDIA_TYPE_STORY = 12;
     public static final int MEDIA_TYPE_RICH = 13;
@@ -995,6 +1052,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     public void cleanup() {
         delayedMessages.clear();
+        protectedForwardDownloads.clear();
         unsentMessages.clear();
         sendingMessages.clear();
         editingMessages.clear();
@@ -1501,6 +1559,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     performSendDelayedMessage(arr.get(a));
                 }
             }
+            completeProtectedForwardDownloads(path, args.length > 1 && args[1] instanceof File ? (File) args[1] : null);
         } else if (id == NotificationCenter.httpFileDidFailedLoad || id == NotificationCenter.fileLoadFailed) {
             String path = (String) args[0];
 
@@ -1510,6 +1569,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     arr.get(a).markAsError();
                 }
                 delayedMessages.remove(path);
+            }
+            if (id == NotificationCenter.fileLoadFailed) {
+                completeProtectedForwardDownloads(path, null);
             }
         }
     }
@@ -1796,54 +1858,611 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
+    private boolean isProtectedForwardMessage(MessageObject message) {
+        return message != null && message.messageOwner != null
+                && (message.messageOwner.noforwards
+                || getMessagesController().isPeerNoForwardsRaw(message.getDialogId()));
+    }
+
+    private TLRPC.PhotoSize getProtectedPhotoSize(TLRPC.TL_photo photo) {
+        if (photo == null || photo.sizes == null) {
+            return null;
+        }
+        for (int a = photo.sizes.size() - 1; a >= 0; a--) {
+            TLRPC.PhotoSize size = photo.sizes.get(a);
+            if (size == null || size.location == null
+                    || size instanceof TLRPC.TL_photoStrippedSize
+                    || size instanceof TLRPC.TL_photoPathSize
+                    || size instanceof TLRPC.TL_photoSizeEmpty
+                    || size.location instanceof TLRPC.TL_fileLocationUnavailable) {
+                continue;
+            }
+            if (size.location.volume_id == Integer.MIN_VALUE && size.location.local_id < 0) {
+                continue;
+            }
+            return size;
+        }
+        return null;
+    }
+
+    private TLRPC.TL_photo createUploadPhotoCopy(TLRPC.TL_photo source, TLRPC.PhotoSize fullSize) {
+        TLRPC.TL_photo photo = new TLRPC.TL_photo();
+        photo.flags = source.flags;
+        photo.has_stickers = source.has_stickers;
+        photo.id = 0;
+        photo.access_hash = 0;
+        photo.file_reference = new byte[0];
+        photo.date = source.date;
+        photo.sizes = new ArrayList<>(source.sizes);
+        if (fullSize != null && (photo.sizes.isEmpty() || photo.sizes.get(photo.sizes.size() - 1) != fullSize)) {
+            photo.sizes.remove(fullSize);
+            photo.sizes.add(fullSize);
+        }
+        photo.video_sizes = source.video_sizes != null ? new ArrayList<>(source.video_sizes) : new ArrayList<>();
+        photo.dc_id = 0;
+        return photo;
+    }
+
+    private TLRPC.TL_document createUploadDocumentCopy(TLRPC.TL_document source) {
+        TLRPC.TL_document document = new TLRPC.TL_document();
+        document.flags = source.flags & ~(TLObject.FLAG_0 | TLObject.FLAG_1);
+        document.id = 0;
+        document.access_hash = 0;
+        document.file_reference = new byte[0];
+        document.date = source.date;
+        document.mime_type = source.mime_type;
+        document.size = source.size;
+        document.attributes = new ArrayList<>(source.attributes);
+        document.dc_id = 0;
+        return document;
+    }
+
+    private boolean isValidProtectedForwardKey(String key) {
+        return !TextUtils.isEmpty(key)
+                && !key.contains("" + Integer.MIN_VALUE)
+                && !key.startsWith("0_0");
+    }
+
+    private TLRPC.TL_textWithEntities copyProtectedTextWithEntities(TLRPC.TL_textWithEntities source) {
+        TLRPC.TL_textWithEntities copy = new TLRPC.TL_textWithEntities();
+        if (source != null) {
+            copy.text = source.text;
+            if (source.entities != null) {
+                copy.entities = new ArrayList<>(source.entities);
+            }
+        }
+        return copy;
+    }
+
+    private TLRPC.TL_messageMediaPoll createProtectedPollCopy(TLRPC.TL_messageMediaPoll source) {
+        TLRPC.TL_messageMediaPoll copy = new TLRPC.TL_messageMediaPoll();
+        TLRPC.Poll sourcePoll = source.poll;
+        if (sourcePoll != null) {
+            TLRPC.TL_poll poll = new TLRPC.TL_poll();
+            poll.id = 0;
+            poll.flags = sourcePoll.flags & ~(TLObject.FLAG_0 | TLObject.FLAG_10 | TLObject.FLAG_12);
+            poll.closed = false;
+            poll.public_voters = sourcePoll.public_voters;
+            poll.multiple_choice = sourcePoll.multiple_choice;
+            poll.open_answers = sourcePoll.open_answers;
+            poll.revoting_disabled = sourcePoll.revoting_disabled;
+            poll.shuffle_answers = sourcePoll.shuffle_answers;
+            poll.hide_results_until_close = sourcePoll.hide_results_until_close;
+            poll.subscribers_only = sourcePoll.subscribers_only;
+            poll.creator = true;
+            poll.quiz = sourcePoll.quiz;
+            if ((sourcePoll.flags & TLObject.FLAG_4) != 0) {
+                poll.close_period = sourcePoll.close_period;
+                poll.flags |= TLObject.FLAG_4;
+            }
+            if ((sourcePoll.flags & TLObject.FLAG_5) != 0) {
+                poll.close_date = sourcePoll.close_date;
+                poll.flags |= TLObject.FLAG_5;
+            }
+            poll.question = copyProtectedTextWithEntities(sourcePoll.question);
+            if (sourcePoll.answers != null) {
+                for (int a = 0; a < sourcePoll.answers.size(); a++) {
+                    TLRPC.PollAnswer sourceAnswer = sourcePoll.answers.get(a);
+                    if (sourceAnswer == null) {
+                        continue;
+                    }
+                    TLRPC.TL_pollAnswer answer = new TLRPC.TL_pollAnswer();
+                    answer.text = copyProtectedTextWithEntities(sourceAnswer.text);
+                    if (sourceAnswer.option != null) {
+                        answer.option = sourceAnswer.option.clone();
+                    } else {
+                        answer.option = new byte[]{(byte) ('0' + a)};
+                    }
+                    poll.answers.add(answer);
+                }
+            }
+            copy.poll = poll;
+        }
+        copy.results = new TLRPC.TL_pollResults();
+        if (source.results != null) {
+            if (!TextUtils.isEmpty(source.results.solution)) {
+                copy.results.solution = source.results.solution;
+                if (source.results.solution_entities != null) {
+                    copy.results.solution_entities = new ArrayList<>(source.results.solution_entities);
+                }
+                copy.results.flags |= 16;
+            }
+        }
+        return copy;
+    }
+
+    private TLRPC.TL_inputMediaPoll createProtectedInputPoll(TLRPC.TL_messageMediaPoll source, TLRPC.TL_poll poll) {
+        TLRPC.TL_inputMediaPoll input = new TLRPC.TL_inputMediaPoll();
+        input.poll = poll;
+        if (source.results != null) {
+            if (!TextUtils.isEmpty(source.results.solution)) {
+                input.solution = source.results.solution;
+                if (source.results.solution_entities != null) {
+                    input.solution_entities = new ArrayList<>(source.results.solution_entities);
+                }
+                input.flags |= 2;
+            }
+            if (poll != null && poll.quiz && source.results.results != null
+                    && source.poll != null && source.poll.answers != null) {
+                ArrayList<Integer> correctAnswers = new ArrayList<>();
+                for (int a = 0; a < source.poll.answers.size(); a++) {
+                    TLRPC.PollAnswer answer = source.poll.answers.get(a);
+                    if (answer == null || answer.option == null) {
+                        continue;
+                    }
+                    for (int b = 0; b < source.results.results.size(); b++) {
+                        TLRPC.PollAnswerVoters voters = source.results.results.get(b);
+                        if (voters != null && voters.correct && voters.option != null && Arrays.equals(voters.option, answer.option)) {
+                            correctAnswers.add(a);
+                            break;
+                        }
+                    }
+                }
+                if (!correctAnswers.isEmpty()) {
+                    input.correct_answers = correctAnswers;
+                    input.flags |= 1;
+                }
+            }
+        }
+        return input;
+    }
+
+    private TLRPC.TL_messageMediaToDo createProtectedTodoCopy(TLRPC.TL_messageMediaToDo source) {
+        TLRPC.TL_messageMediaToDo copy = new TLRPC.TL_messageMediaToDo();
+        copy.todo = new TLRPC.TodoList();
+        if (source.todo != null) {
+            copy.todo.others_can_append = source.todo.others_can_append;
+            copy.todo.others_can_complete = source.todo.others_can_complete;
+            copy.todo.title = copyProtectedTextWithEntities(source.todo.title);
+            if (source.todo.list != null) {
+                for (int a = 0; a < source.todo.list.size(); a++) {
+                    TLRPC.TodoItem sourceItem = source.todo.list.get(a);
+                    if (sourceItem == null) {
+                        continue;
+                    }
+                    TLRPC.TodoItem item = new TLRPC.TodoItem();
+                    item.id = copy.todo.list.size() + 1;
+                    item.title = copyProtectedTextWithEntities(sourceItem.title);
+                    copy.todo.list.add(item);
+                }
+            }
+        } else {
+            copy.todo.title = new TLRPC.TL_textWithEntities();
+        }
+        return copy;
+    }
+
+    private TLRPC.PhotoSize createLivePhotoCoverSize(String sourcePath) {
+        if (TextUtils.isEmpty(sourcePath)) {
+            return null;
+        }
+        File source = new File(sourcePath);
+        if (!source.exists()) {
+            return null;
+        }
+        File temp = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), "protected_live_" + System.nanoTime() + ".jpg");
+        if (!AndroidUtilities.copyFileSafe(source, temp)) {
+            temp.delete();
+            return null;
+        }
+        TLRPC.PhotoSize size = ImageLoader.fileToSize(temp.getAbsolutePath(), true);
+        if (size == null || size.w <= 0 || size.h <= 0 || size.size <= 0) {
+            temp.delete();
+            return null;
+        }
+        SharedConfig.saveConfig();
+        return size;
+    }
+
+    private long getProtectedLivePhotoTimestamp(TLRPC.MessageMedia media, TLRPC.Document document) {
+        if (media != null && media.video_timestamp > 0) {
+            return media.video_timestamp * 1000L;
+        }
+        if (document != null && document.attributes != null) {
+            for (int a = 0; a < document.attributes.size(); a++) {
+                TLRPC.DocumentAttribute attribute = document.attributes.get(a);
+                if (attribute instanceof TLRPC.TL_documentAttributeVideo && ((TLRPC.TL_documentAttributeVideo) attribute).video_start_ts > 0) {
+                    return (long) (((TLRPC.TL_documentAttributeVideo) attribute).video_start_ts * 1000.0);
+                }
+            }
+        }
+        return 0;
+    }
+
+    private void scheduleProtectedPhotoDownload(ProtectedForwardItem item, TLRPC.PhotoSize photoSize, TLRPC.TL_photo photo, MessageObject source) {
+        if (item.failed) {
+            return;
+        }
+        item.requiresDownload = true;
+        File file = FileLoader.getInstance(currentAccount).getPathToAttach(photoSize, null, false, false);
+        if (file != null && file.exists()) {
+            item.photoLocalPath = file.getAbsolutePath();
+            return;
+        }
+        String key = FileLoader.getAttachFileName(photoSize, "jpg");
+        if (!isValidProtectedForwardKey(key)) {
+            item.failed = true;
+            return;
+        }
+        item.batch.pendingDownloads++;
+        ArrayList<ProtectedForwardDownload> downloads = protectedForwardDownloads.get(key);
+        if (downloads == null) {
+            downloads = new ArrayList<>();
+            protectedForwardDownloads.put(key, downloads);
+        }
+        downloads.add(new ProtectedForwardDownload(item, PROTECTED_DOWNLOAD_PHOTO));
+        FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForObject(photoSize, photo), source, "jpg", FileLoader.PRIORITY_HIGH, 0);
+    }
+
+    private void scheduleProtectedDocumentDownload(ProtectedForwardItem item, TLRPC.TL_document document, MessageObject source) {
+        if (item.failed) {
+            return;
+        }
+        item.requiresDownload = true;
+        File file = FileLoader.getInstance(currentAccount).getPathToAttach(document, null, false, false);
+        if (file != null && file.exists()) {
+            item.documentLocalPath = file.getAbsolutePath();
+            return;
+        }
+        String key = FileLoader.getAttachFileName(document);
+        if (!isValidProtectedForwardKey(key)) {
+            item.failed = true;
+            return;
+        }
+        item.batch.pendingDownloads++;
+        ArrayList<ProtectedForwardDownload> downloads = protectedForwardDownloads.get(key);
+        if (downloads == null) {
+            downloads = new ArrayList<>();
+            protectedForwardDownloads.put(key, downloads);
+        }
+        downloads.add(new ProtectedForwardDownload(item, PROTECTED_DOWNLOAD_DOCUMENT));
+        FileLoader.getInstance(currentAccount).loadFile(document, source, FileLoader.PRIORITY_HIGH, 0);
+    }
+
+    public void copyProtectedMessages(ArrayList<MessageObject> messages, long peer, boolean notify) {
+        if (messages == null || messages.isEmpty() || peer == 0) {
+            return;
+        }
+        scheduleProtectedForward(messages, peer, false, notify, 0, 0, null, 0, 0, null);
+    }
+
+    private void scheduleProtectedForward(ArrayList<MessageObject> messages, long peer, boolean hideCaption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+        ProtectedForwardBatch batch = new ProtectedForwardBatch(peer, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, payStars, monoForumPeerId, suggestionParams);
+        for (int a = 0; a < messages.size(); a++) {
+            MessageObject message = messages.get(a);
+            if (message == null || message.messageOwner == null) {
+                continue;
+            }
+            ProtectedForwardItem item = new ProtectedForwardItem(message, batch);
+            batch.items.add(item);
+            TLRPC.MessageMedia media = message.messageOwner.media;
+            if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo instanceof TLRPC.TL_photo) {
+                TLRPC.TL_photo photo = (TLRPC.TL_photo) media.photo;
+                TLRPC.PhotoSize photoSize = getProtectedPhotoSize(photo);
+                if (photoSize == null) {
+                    item.failed = true;
+                } else {
+                    scheduleProtectedPhotoDownload(item, photoSize, photo, message);
+                }
+                if (!item.failed && media.live_photo && media.document instanceof TLRPC.TL_document) {
+                    scheduleProtectedDocumentDownload(item, (TLRPC.TL_document) media.document, message);
+                }
+            } else if (media instanceof TLRPC.TL_messageMediaDocument && media.document instanceof TLRPC.TL_document) {
+                if (media.live_photo && media.video_cover instanceof TLRPC.TL_photo) {
+                    TLRPC.TL_photo cover = (TLRPC.TL_photo) media.video_cover;
+                    TLRPC.PhotoSize coverSize = getProtectedPhotoSize(cover);
+                    if (coverSize == null) {
+                        item.failed = true;
+                    } else {
+                        scheduleProtectedPhotoDownload(item, coverSize, cover, message);
+                    }
+                }
+                if (!item.failed) {
+                    scheduleProtectedDocumentDownload(item, (TLRPC.TL_document) media.document, message);
+                }
+            }
+        }
+        if (batch.pendingDownloads == 0) {
+            batch.sent = true;
+            sendProtectedForwardBatch(batch);
+        }
+    }
+
+    private void completeProtectedForwardDownloads(String key, File file) {
+        ArrayList<ProtectedForwardDownload> downloads = protectedForwardDownloads.remove(key);
+        if (downloads == null || downloads.isEmpty()) {
+            return;
+        }
+        String localPath = file != null && file.exists() ? file.getAbsolutePath() : null;
+        ArrayList<ProtectedForwardBatch> readyBatches = new ArrayList<>();
+        for (int a = 0; a < downloads.size(); a++) {
+            ProtectedForwardDownload download = downloads.get(a);
+            ProtectedForwardItem item = download.item;
+            if (localPath != null) {
+                if (download.target == PROTECTED_DOWNLOAD_PHOTO) {
+                    item.photoLocalPath = localPath;
+                } else {
+                    item.documentLocalPath = localPath;
+                }
+            } else {
+                item.failed = true;
+            }
+            item.batch.pendingDownloads--;
+            if (item.batch.pendingDownloads == 0 && !item.batch.sent) {
+                item.batch.sent = true;
+                readyBatches.add(item.batch);
+            }
+        }
+        for (int a = 0; a < readyBatches.size(); a++) {
+            sendProtectedForwardBatch(readyBatches.get(a));
+        }
+    }
+
+    private void sendProtectedForwardBatch(ProtectedForwardBatch batch) {
+        ArrayList<ProtectedForwardItem> items = new ArrayList<>();
+        for (int a = 0; a < batch.items.size(); a++) {
+            ProtectedForwardItem item = batch.items.get(a);
+            if (item.failed) {
+                continue;
+            }
+            TLRPC.MessageMedia media = item.message.messageOwner.media;
+            if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo instanceof TLRPC.TL_photo) {
+                if (item.photoLocalPath == null) {
+                    continue;
+                }
+                if (media.live_photo && media.document instanceof TLRPC.TL_document && item.documentLocalPath == null) {
+                    continue;
+                }
+            } else if (media instanceof TLRPC.TL_messageMediaDocument && media.document instanceof TLRPC.TL_document) {
+                if (item.documentLocalPath == null) {
+                    continue;
+                }
+                if (media.live_photo && media.video_cover instanceof TLRPC.TL_photo && item.photoLocalPath == null) {
+                    continue;
+                }
+            }
+            items.add(item);
+        }
+        if (items.isEmpty()) {
+            if (!batch.items.isEmpty()) {
+                NotificationCenter.getGlobalInstance().postNotificationName(
+                        NotificationCenter.showBulletin,
+                        Bulletin.TYPE_ERROR,
+                        LocaleController.getString(R.string.ErrorOccurred));
+            }
+            return;
+        }
+        PROTECTED_FORWARD_COPY.set(Boolean.TRUE);
+        try {
+            LongSparseArray<Long> groupIds = new LongSparseArray<>();
+            for (int a = 0; a < items.size(); a++) {
+                ProtectedForwardItem item = items.get(a);
+                MessageObject message = item.message;
+                long sourceGroupedId = message.messageOwner.grouped_id;
+                long groupedId = 0;
+                boolean finalInGroup = false;
+                if (sourceGroupedId != 0) {
+                    Long mapped = groupIds.get(sourceGroupedId);
+                    if (mapped == null) {
+                        mapped = Utilities.random.nextLong();
+                        groupIds.put(sourceGroupedId, mapped);
+                    }
+                    groupedId = mapped;
+                    finalInGroup = true;
+                    for (int b = a + 1; b < items.size(); b++) {
+                        if (items.get(b).message.messageOwner.grouped_id == sourceGroupedId) {
+                            finalInGroup = false;
+                            break;
+                        }
+                    }
+                }
+                processForwardFromMyName(message, batch.peer, batch.payStars, batch.monoForumPeerId, batch.suggestionParams, batch.notify, batch.scheduleDate, batch.scheduleRepeatPeriod, batch.replyToTopMsg, batch.hideCaption, null, groupedId, finalInGroup, item.photoLocalPath, item.documentLocalPath);
+            }
+        } finally {
+            PROTECTED_FORWARD_COPY.remove();
+        }
+    }
+
     public void processForwardFromMyName(MessageObject messageObject, long did, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+        processForwardFromMyName(messageObject, did, payStars, monoForumPeerId, suggestionParams, true, 0, 0, null, false, messageObject != null ? messageObject.replyMessageObject : null, 0, false, null, null);
+    }
+
+    private void processForwardFromMyName(MessageObject messageObject, long did, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, boolean hideCaption, MessageObject replyToMsg, long groupedId, boolean finalInGroup) {
+        processForwardFromMyName(messageObject, did, payStars, monoForumPeerId, suggestionParams, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, hideCaption, replyToMsg, groupedId, finalInGroup, null, null);
+    }
+
+    private void sendForwardLivePhoto(MessageObject messageObject, TLRPC.TL_document sourceDocument, String videoPath, String coverPath, long timestamp, long did, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToMsg, MessageObject replyToTopMsg, boolean hideCaption, HashMap<String, String> params) {
+        TLRPC.PhotoSize cover = createLivePhotoCoverSize(coverPath);
+        if (cover == null) {
+            return;
+        }
+        TLRPC.TL_document document = createUploadDocumentCopy(sourceDocument);
+        SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(document, null, videoPath, did, replyToMsg, replyToTopMsg, hideCaption ? null : messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, notify, scheduleDate, scheduleRepeatPeriod, messageObject.messageOwner.media.ttl_seconds, messageObject, null, false);
+        fparams.cover = cover;
+        fparams.isLivePhoto = true;
+        fparams.livePhotoTimestamp = timestamp;
+        fparams.hasMediaSpoilers = messageObject.messageOwner.media.spoiler;
+        fparams.payStars = payStars;
+        fparams.monoForumPeer = monoForumPeerId;
+        fparams.suggestionParams = suggestionParams;
+        sendMessage(fparams);
+    }
+
+    private void processForwardFromMyName(MessageObject messageObject, long did, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, boolean hideCaption, MessageObject replyToMsg, long groupedId, boolean finalInGroup, String protectedPhotoPath, String protectedDocumentPath) {
         if (messageObject == null) {
             return;
         }
-        if (messageObject.messageOwner.media != null && !(messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaEmpty) && !(messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage) && !(messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGame) && !(messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaInvoice)) {
+        boolean protectedForward = PROTECTED_FORWARD_COPY.get() != null;
+        TLRPC.MessageMedia media = messageObject.messageOwner.media;
+        if (media != null && !(media instanceof TLRPC.TL_messageMediaEmpty) && !(media instanceof TLRPC.TL_messageMediaWebPage)) {
             HashMap<String, String> params = null;
-            if (DialogObject.isEncryptedDialog(did) && messageObject.messageOwner.peer_id != null && (messageObject.messageOwner.media.photo instanceof TLRPC.TL_photo || messageObject.messageOwner.media.document instanceof TLRPC.TL_document)) {
+            if (DialogObject.isEncryptedDialog(did) && messageObject.messageOwner.peer_id != null && (media.photo instanceof TLRPC.TL_photo || media.document instanceof TLRPC.TL_document)) {
                 params = new HashMap<>();
                 params.put("parentObject", "sent_" + messageObject.messageOwner.peer_id.channel_id + "_" + messageObject.getId() + "_" + messageObject.getDialogId() + "_" + messageObject.type + "_" + messageObject.getSize());
             }
-            if (messageObject.messageOwner.media.photo instanceof TLRPC.TL_photo) {
-                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_photo) messageObject.messageOwner.media.photo, null, did, messageObject.replyMessageObject, null, messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, true, 0, 0, messageObject.messageOwner.media.ttl_seconds, messageObject, false);
+            if (groupedId != 0) {
+                if (params == null) {
+                    params = new HashMap<>();
+                }
+                params.put("groupId", "" + groupedId);
+                if (finalInGroup) {
+                    params.put("final", "1");
+                }
+            }
+            if (media.photo instanceof TLRPC.TL_photo) {
+                TLRPC.TL_photo photo = (TLRPC.TL_photo) media.photo;
+                if (media.live_photo && media.document instanceof TLRPC.TL_document && (protectedForward || protectedPhotoPath != null && protectedDocumentPath != null)) {
+                    if (protectedPhotoPath == null || protectedDocumentPath == null) {
+                        return;
+                    }
+                    sendForwardLivePhoto(messageObject, (TLRPC.TL_document) media.document, protectedDocumentPath, protectedPhotoPath, getProtectedLivePhotoTimestamp(media, media.document), did, payStars, monoForumPeerId, suggestionParams, notify, scheduleDate, scheduleRepeatPeriod, replyToMsg, replyToTopMsg, hideCaption, params);
+                } else {
+                    if (protectedForward && protectedPhotoPath == null) {
+                        return;
+                    }
+                    String photoPath = null;
+                    if (protectedPhotoPath != null) {
+                        TLRPC.PhotoSize photoSize = getProtectedPhotoSize(photo);
+                        photo = createUploadPhotoCopy(photo, photoSize);
+                        photoPath = protectedPhotoPath;
+                    }
+                    SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(photo, photoPath, did, replyToMsg, replyToTopMsg, hideCaption ? null : messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, notify, scheduleDate, scheduleRepeatPeriod, messageObject.messageOwner.media.ttl_seconds, messageObject, false);
+                    fparams.hasMediaSpoilers = messageObject.messageOwner.media.spoiler;
+                    fparams.payStars = payStars;
+                    fparams.monoForumPeer = monoForumPeerId;
+                    fparams.suggestionParams = suggestionParams;
+                    sendMessage(fparams);
+                }
+            } else if (media.document instanceof TLRPC.TL_document) {
+                TLRPC.TL_document document = (TLRPC.TL_document) media.document;
+                if (protectedForward && protectedDocumentPath == null) {
+                    return;
+                }
+                if (media.live_photo && media.video_cover instanceof TLRPC.TL_photo && (protectedForward || protectedPhotoPath != null)) {
+                    if (protectedPhotoPath == null) {
+                        return;
+                    }
+                    sendForwardLivePhoto(messageObject, document, protectedDocumentPath, protectedPhotoPath, getProtectedLivePhotoTimestamp(media, document), did, payStars, monoForumPeerId, suggestionParams, notify, scheduleDate, scheduleRepeatPeriod, replyToMsg, replyToTopMsg, hideCaption, params);
+                } else {
+                    String attachPath = messageObject.messageOwner.attachPath;
+                    if (protectedDocumentPath != null) {
+                        document = createUploadDocumentCopy(document);
+                        attachPath = protectedDocumentPath;
+                    }
+                    SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(document, null, attachPath, did, replyToMsg, replyToTopMsg, hideCaption ? null : messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, notify, scheduleDate, scheduleRepeatPeriod, messageObject.messageOwner.media.ttl_seconds, messageObject, null, false);
+                    fparams.hasMediaSpoilers = messageObject.messageOwner.media.spoiler;
+                    fparams.payStars = payStars;
+                    fparams.monoForumPeer = monoForumPeerId;
+                    fparams.suggestionParams = suggestionParams;
+                    sendMessage(fparams);
+                }
+            } else if (media instanceof TLRPC.TL_messageMediaVenue || media instanceof TLRPC.TL_messageMediaGeo || media instanceof TLRPC.TL_messageMediaGeoLive) {
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(media, did, replyToMsg, replyToTopMsg, null, params, notify, scheduleDate, scheduleRepeatPeriod);
+                fparams.caption = hideCaption ? null : messageObject.messageOwner.message;
+                fparams.entities = messageObject.messageOwner.entities;
                 fparams.payStars = payStars;
                 fparams.monoForumPeer = monoForumPeerId;
                 fparams.suggestionParams = suggestionParams;
                 sendMessage(fparams);
-            } else if (messageObject.messageOwner.media.document instanceof TLRPC.TL_document) {
-                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_document) messageObject.messageOwner.media.document, null, messageObject.messageOwner.attachPath, did, messageObject.replyMessageObject, null, messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, true, 0, 0, messageObject.messageOwner.media.ttl_seconds, messageObject, null, false);
-                fparams.payStars = payStars;
-                fparams.monoForumPeer = monoForumPeerId;
-                fparams.suggestionParams = suggestionParams;
-                sendMessage(fparams);
-            } else if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaVenue || messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGeo) {
-                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(messageObject.messageOwner.media, did, messageObject.replyMessageObject, null, null, null, true, 0, 0);
-                fparams.payStars = payStars;
-                fparams.monoForumPeer = monoForumPeerId;
-                fparams.suggestionParams = suggestionParams;
-                sendMessage(fparams);
-            } else if (messageObject.messageOwner.media.phone_number != null) {
+            } else if (media.phone_number != null) {
                 TLRPC.User user = new TLRPC.TL_userContact_old2();
-                user.phone = messageObject.messageOwner.media.phone_number;
-                user.first_name = messageObject.messageOwner.media.first_name;
-                user.last_name = messageObject.messageOwner.media.last_name;
-                user.id = messageObject.messageOwner.media.user_id;
-                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(user, did, messageObject.replyMessageObject, null, null, null, true, 0, 0);
+                user.phone = media.phone_number;
+                user.first_name = media.first_name;
+                user.last_name = media.last_name;
+                user.id = media.user_id;
+                if (!TextUtils.isEmpty(media.vcard)) {
+                    TLRPC.RestrictionReason reason = new TLRPC.RestrictionReason();
+                    reason.platform = "";
+                    reason.reason = "";
+                    reason.text = media.vcard;
+                    user.restriction_reason.add(reason);
+                }
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(user, did, replyToMsg, replyToTopMsg, null, params, notify, scheduleDate, scheduleRepeatPeriod);
+                fparams.caption = hideCaption ? null : messageObject.messageOwner.message;
+                fparams.entities = messageObject.messageOwner.entities;
                 fparams.monoForumPeer = monoForumPeerId;
                 fparams.suggestionParams = suggestionParams;
                 fparams.payStars = payStars;
                 sendMessage(fparams);
-            } else if (!DialogObject.isEncryptedDialog(did)) {
-                ArrayList<MessageObject> arrayList = new ArrayList<>();
-                arrayList.add(messageObject);
-                sendMessage(arrayList, did, true, false, true, 0, 0, null, -1, payStars, monoForumPeerId, suggestionParams);
+            } else if (media instanceof TLRPC.TL_messageMediaPoll && ((TLRPC.TL_messageMediaPoll) media).poll != null) {
+                TLRPC.TL_messageMediaPoll sourcePoll = (TLRPC.TL_messageMediaPoll) media;
+                TLRPC.TL_messageMediaPoll pollCopy = createProtectedPollCopy(sourcePoll);
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(pollCopy, did, replyToMsg, replyToTopMsg, null, params, notify, scheduleDate, scheduleRepeatPeriod);
+                fparams.inputMediaPoll = createProtectedInputPoll(sourcePoll, (TLRPC.TL_poll) pollCopy.poll);
+                fparams.caption = hideCaption ? null : messageObject.messageOwner.message;
+                fparams.entities = messageObject.messageOwner.entities;
+                fparams.invert_media = true;
+                fparams.payStars = payStars;
+                fparams.monoForumPeer = monoForumPeerId;
+                fparams.suggestionParams = suggestionParams;
+                sendMessage(fparams);
+            } else if (media instanceof TLRPC.TL_messageMediaToDo && ((TLRPC.TL_messageMediaToDo) media).todo != null) {
+                TLRPC.TL_messageMediaToDo todoCopy = createProtectedTodoCopy((TLRPC.TL_messageMediaToDo) media);
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_messageMediaPoll) null, did, replyToMsg, replyToTopMsg, null, params, notify, scheduleDate, scheduleRepeatPeriod);
+                fparams.todo = todoCopy;
+                fparams.caption = hideCaption ? null : messageObject.messageOwner.message;
+                fparams.entities = messageObject.messageOwner.entities;
+                fparams.payStars = payStars;
+                fparams.monoForumPeer = monoForumPeerId;
+                fparams.suggestionParams = suggestionParams;
+                sendMessage(fparams);
+            } else if (media instanceof TLRPC.TL_messageMediaDice) {
+                String emoji = messageObject.getDiceEmoji();
+                if (TextUtils.isEmpty(emoji)) {
+                    return;
+                }
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(emoji, did, replyToMsg, replyToTopMsg, null, false, null, null, params, notify, scheduleDate, scheduleRepeatPeriod, null, false);
+                fparams.dice = (TLRPC.TL_messageMediaDice) media;
+                fparams.payStars = payStars;
+                fparams.monoForumPeer = monoForumPeerId;
+                fparams.suggestionParams = suggestionParams;
+                sendMessage(fparams);
+            } else if (media instanceof TLRPC.TL_messageMediaStory) {
+                TLRPC.TL_messageMediaStory mediaStory = (TLRPC.TL_messageMediaStory) media;
+                long storyDialogId = mediaStory.storyItem != null && mediaStory.storyItem.dialogId != 0 ? mediaStory.storyItem.dialogId : mediaStory.peer != null ? DialogObject.getPeerDialogId(mediaStory.peer) : 0;
+                int storyId = mediaStory.storyItem != null && mediaStory.storyItem.id != 0 ? mediaStory.storyItem.id : mediaStory.id;
+                if (storyDialogId == 0 || storyId == 0) {
+                    return;
+                }
+                TL_stories.StoryItem story = mediaStory.storyItem;
+                if (story == null) {
+                    story = new TL_stories.TL_storyItem();
+                    story.id = storyId;
+                    story.dialogId = storyDialogId;
+                }
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_messageMediaPoll) null, did, replyToMsg, replyToTopMsg, null, params, notify, scheduleDate, scheduleRepeatPeriod);
+                fparams.sendingStory = story;
+                fparams.caption = hideCaption ? null : messageObject.messageOwner.message;
+                fparams.entities = messageObject.messageOwner.entities;
+                fparams.payStars = payStars;
+                fparams.monoForumPeer = monoForumPeerId;
+                fparams.suggestionParams = suggestionParams;
+                sendMessage(fparams);
             }
         } else if (messageObject.messageOwner.message != null) {
             TLRPC.WebPage webPage = null;
-            if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage) {
-                webPage = messageObject.messageOwner.media.webpage;
+            if (media instanceof TLRPC.TL_messageMediaWebPage) {
+                webPage = media.webpage;
             }
             ArrayList<TLRPC.MessageEntity> entities;
             if (messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty()) {
@@ -1863,15 +2482,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             } else {
                 entities = null;
             }
-            SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(messageObject.messageOwner.message, did, messageObject.replyMessageObject, null, webPage, true, entities, null, null, true, 0, 0, null, false);
+            SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(messageObject.messageOwner.message, did, replyToMsg, replyToTopMsg, webPage, true, entities, null, null, notify, scheduleDate, scheduleRepeatPeriod, null, false);
             fparams.payStars = payStars;
             fparams.monoForumPeer = monoForumPeerId;
             fparams.suggestionParams = suggestionParams;
             sendMessage(fparams);
-        } else if (DialogObject.isEncryptedDialog(did)) {
-            ArrayList<MessageObject> arrayList = new ArrayList<>();
-            arrayList.add(messageObject);
-            sendMessage(arrayList, did, true, false, true, 0, 0, null, -1, payStars, monoForumPeerId, suggestionParams);
         }
     }
 
@@ -2283,6 +2898,34 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams);
                 });
                 return 0;
+            }
+            if (PROTECTED_FORWARD_COPY.get() == null) {
+                boolean hasProtected = false;
+                for (int a = 0; a < messages.size(); a++) {
+                    MessageObject message = messages.get(a);
+                    if (isProtectedForwardMessage(message) && ProtectedContentBypass.isUnlocked(currentAccount, message.getDialogId())) {
+                        hasProtected = true;
+                        break;
+                    }
+                }
+                if (hasProtected) {
+                    ArrayList<MessageObject> regularMessages = new ArrayList<>();
+                    ArrayList<MessageObject> copyMessages = new ArrayList<>();
+                    for (int a = 0; a < messages.size(); a++) {
+                        MessageObject message = messages.get(a);
+                        if (isProtectedForwardMessage(message) && ProtectedContentBypass.isUnlocked(currentAccount, message.getDialogId())) {
+                            copyMessages.add(message);
+                        } else {
+                            regularMessages.add(message);
+                        }
+                    }
+                    int result = 0;
+                    if (!regularMessages.isEmpty()) {
+                        result = sendMessage(regularMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+                    }
+                    scheduleProtectedForward(copyMessages, peer, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, payStars, monoForumPeerId, suggestionParams);
+                    return result;
+                }
             }
             if (DialogObject.isUserDialog(peer)) {
                 TLRPC.User sendToUser = getMessagesController().getUser(peer);
@@ -4751,9 +5394,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             webPage = null;
                         }
                     }
-                    if (canSendStickers && message.length() < 30 && webPage == null && (entities == null || entities.isEmpty()) && getMessagesController().diceEmojies.contains(message.replace("\ufe0f", "")) && encryptedChat == null && scheduleDate == 0) {
+                    if (canSendStickers && webPage == null && encryptedChat == null && (sendMessageParams.dice != null || scheduleDate == 0 && (entities == null || entities.isEmpty()) && message.length() < 30 && getMessagesController().diceEmojies.contains(message.replace("\ufe0f", "")))) {
                         final TLRPC.TL_messageMediaDice mediaDice = new TLRPC.TL_messageMediaDice();
-                        mediaDice.emoticon = message;
+                        mediaDice.emoticon = sendMessageParams.dice != null ? sendMessageParams.dice.emoticon : message;
                         mediaDice.value = -1;
                         if (sendMessageParams.dice_stake > 0) {
                             mediaDice.game_outcome = new TLRPC.TL_messages_emojiGameOutcome();
@@ -4830,7 +5473,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     } else {
                         type = 2;
                     }
-                    if (path != null && path.length() > 0 && path.startsWith("http")) {
+                    if (path != null && path.length() > 0) {
                         newMsg.attachPath = path;
                     } else {
                         TLRPC.FileLocation location1 = photo.sizes.get(photo.sizes.size() - 1).location;
@@ -5892,11 +6535,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             TLRPC.TL_inputMediaPoll inputMediaPoll;
                             if (pollSendParams != null) {
                                 inputMediaPoll = pollSendParams.inputMediaPoll;
+                            } else if (sendMessageParams.inputMediaPoll != null) {
+                                inputMediaPoll = sendMessageParams.inputMediaPoll;
                             } else {
                                 inputMediaPoll = new TLRPC.TL_inputMediaPoll();
                                 inputMediaPoll.poll = poll.poll;
                             }
-                            if (poll.results != null && !TextUtils.isEmpty(poll.results.solution)) {
+                            if (poll.results != null && !TextUtils.isEmpty(poll.results.solution) && TextUtils.isEmpty(inputMediaPoll.solution)) {
                                 inputMediaPoll.solution = poll.results.solution;
                                 inputMediaPoll.solution_entities = poll.results.solution_entities;
                                 inputMediaPoll.flags |= 2;
@@ -6680,6 +7325,26 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return null;
     }
 
+    private String getDelayedPhotoUploadPath(MessageObject object, TLRPC.PhotoSize photoSize) {
+        if (object != null && object.messageOwner != null) {
+            String attachPath = object.messageOwner.attachPath;
+            if (!TextUtils.isEmpty(attachPath) && new File(attachPath).exists()) {
+                return attachPath;
+            }
+        }
+        return FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + photoSize.location.volume_id + "_" + photoSize.location.local_id + ".jpg";
+    }
+
+    private String getDelayedPhotoUploadPath(DelayedMessage message) {
+        if (message.obj != null) {
+            String path = getDelayedPhotoUploadPath(message.obj, message.photoSize);
+            if (!TextUtils.isEmpty(path) && new File(path).exists()) {
+                return path;
+            }
+        }
+        return FileLoader.getInstance(currentAccount).getPathToAttach(message.photoSize).toString();
+    }
+
     private void performSendDelayedMessage(final DelayedMessage message, int index) {
         if (message.type == 0) {
             if (message.httpLocation != null) {
@@ -6687,12 +7352,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 ImageLoader.getInstance().loadHttpFile(message.httpLocation, "file", currentAccount);
             } else {
                 if (message.sendRequest != null) {
-                    String location = FileLoader.getInstance(currentAccount).getPathToAttach(message.photoSize).toString();
+                    String location = getDelayedPhotoUploadPath(message);
                     putToDelayedMessages(location, message);
                     getFileLoader().uploadFile(location, false, true, ConnectionsManager.FileTypePhoto);
                     putToUploadingMessages(message.obj);
                 } else {
-                    String location = FileLoader.getInstance(currentAccount).getPathToAttach(message.photoSize).toString();
+                    String location = getDelayedPhotoUploadPath(message);
                     if (message.sendEncryptedRequest != null && message.photoSize != null && message.photoSize.location.dc_id != 0) {
                         File file = new File(location);
                         if (!file.exists()) {
@@ -7208,7 +7873,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     }
                                 }));
                             } else if (message.photoSize != null) {
-                                String location = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE) + "/" + message.photoSize.location.volume_id + "_" + message.photoSize.location.local_id + ".jpg";
+                                String location = getDelayedPhotoUploadPath(messageObject, message.photoSize);
                                 putToDelayedMessages(location, message);
                                 message.extraHashMap.put(location + "_o", documentLocation);
                                 message.extraHashMap.put(messageObject, location);
@@ -12392,8 +13057,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public TLRPC.TL_document document;
         public TLRPC.TL_game game;
         public TLRPC.TL_messageMediaPoll poll;
+        public TLRPC.TL_inputMediaPoll inputMediaPoll;
         public PollSendParams pollSendParams;
         public int pollIndex;
+        public TLRPC.TL_messageMediaDice dice;
         public TLRPC.TL_messageMediaToDo todo;
         public TLRPC.TL_messageMediaInvoice invoice;
         public TLRPC.TL_messageMediaWebPage mediaWebPage;

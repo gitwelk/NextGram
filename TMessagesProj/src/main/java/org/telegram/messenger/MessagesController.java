@@ -4640,16 +4640,28 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isChatNoForwards(TLRPC.Chat chat) {
+        return isChatNoForwards(chat, false);
+    }
+
+    public boolean isChatNoForwardsRaw(TLRPC.Chat chat) {
+        return isChatNoForwards(chat, true);
+    }
+
+    private boolean isChatNoForwards(TLRPC.Chat chat, boolean raw) {
         if (chat == null) {
             return false;
         }
+        TLRPC.Chat target = chat;
         if (chat.migrated_to != null) {
             TLRPC.Chat migratedTo = getChat(chat.migrated_to.channel_id);
             if (migratedTo != null) {
-                return migratedTo.noforwards;
+                target = migratedTo;
             }
         }
-        return chat.noforwards;
+        if (!raw && ProtectedContentBypass.isUnlocked(currentAccount, -target.id)) {
+            return false;
+        }
+        return target.noforwards;
     }
 
     public boolean isChatNoForwards(long chatId) {
@@ -4657,18 +4669,42 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isPeerNoForwards(long dialogId) {
-        return dialogId > 0 ? isUserNoForwards(dialogId) : isChatNoForwards(-dialogId);
+        if (ProtectedContentBypass.isUnlocked(currentAccount, dialogId)) {
+            return false;
+        }
+        return isPeerNoForwardsRaw(dialogId);
+    }
+
+    public boolean isPeerNoForwardsRaw(long dialogId) {
+        return dialogId > 0 ? isUserNoForwardsRaw(dialogId) : isChatNoForwardsRaw(getChat(-dialogId));
     }
 
     public boolean isUserNoForwards(long userId) {
-        return isUserNoForwards(getUserFull(userId));
+        if (ProtectedContentBypass.isUnlocked(currentAccount, userId)) {
+            return false;
+        }
+        return isUserNoForwardsRaw(userId);
+    }
+
+    public boolean isUserNoForwardsRaw(long userId) {
+        return isUserNoForwardsRaw(getUserFull(userId));
     }
 
     public boolean isUserNoForwards(TLRPC.UserFull userFull) {
+        return isUserNoForwards(userFull, false);
+    }
+
+    private boolean isUserNoForwardsRaw(TLRPC.UserFull userFull) {
+        return isUserNoForwards(userFull, true);
+    }
+
+    private boolean isUserNoForwards(TLRPC.UserFull userFull, boolean raw) {
         if (userFull == null) {
             return false;
         }
-
+        if (!raw && userFull.id != 0 && ProtectedContentBypass.isUnlocked(currentAccount, userFull.id)) {
+            return false;
+        }
         return userFull.noforwards_peer_enabled || userFull.noforwards_my_enabled;
     }
 

@@ -4780,6 +4780,12 @@ export const SDK_SCHEMA = {
             "kind": "method",
             "signature": "saveMedia(account: number, dialogId: number, messageId: number): Promise<SavedMedia>;",
             "optional": false
+          },
+          {
+            "name": "setUnlockEnabled",
+            "kind": "method",
+            "signature": "setUnlockEnabled(enabled: boolean): Promise<void>;",
+            "optional": false
           }
         ]
       },
