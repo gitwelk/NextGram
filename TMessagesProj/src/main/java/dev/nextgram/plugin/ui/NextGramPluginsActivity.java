@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -21,6 +22,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,6 +30,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import dev.nextgram.plugin.host.InstalledPlugin;
@@ -51,10 +54,8 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private static final int ID_DOWNLOAD_ALL = 8;
     private static final int ID_APPEARANCE_RESET = 10;
     private static final int ID_SCREEN_BASE = 20;
-    private static final int ID_GLOBAL_EXTERNAL = 30;
-    private static final int ID_GLOBAL_AUTOMATION = 31;
-    private static final int ID_GLOBAL_INTERNAL = 32;
-    private static final int ID_GLOBAL_SCREEN = 33;
+    private static final int ID_APPEARANCE_PROVIDER = 40;
+    private static final int ID_SECURITY = 41;
     private static final int ID_UPDATE_BASE = 1000;
     private static final ScreenKey[] SCREEN_KEYS = {
             ScreenKey.CHAT_LIST,
@@ -67,6 +68,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
 
     private final List<RepositoryEntry> updateTargets = new ArrayList<>();
     private View headerRow;
+    private PluginHeaderView headerView;
     private PluginUpdates updatesManager;
     private PluginUpdatesProgressCell progressCell;
     private long progressDownloaded;
@@ -83,10 +85,10 @@ public class NextGramPluginsActivity extends UniversalFragment {
     public View createView(Context context) {
         setHasOwnBackground(true);
         updatesManager = PluginUpdates.get(context);
+        headerRow = buildHeader(context);
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
-        headerRow = buildHeader(context);
         return fragmentView;
     }
 
@@ -109,7 +111,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
     public void onResume() {
         super.onResume();
         if (listView != null && listView.adapter != null) {
-            headerRow = buildHeader(getContext());
+            updateHeader();
             listView.adapter.update(false);
         }
         if (updatesManager != null
@@ -130,6 +132,27 @@ public class NextGramPluginsActivity extends UniversalFragment {
     }
 
     private View buildHeader(Context context) {
+        FrameLayout row = new FrameLayout(context);
+        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+
+        FrameLayout card = new FrameLayout(context);
+        ThemeBind.fillBackground(
+                card,
+                Theme.createRoundRectDrawable(AndroidUtilities.dp(18), Theme.getColor(Theme.key_windowBackgroundWhite)),
+                ThemeBind.of(Theme.key_windowBackgroundWhite)
+        );
+        row.addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        headerView = new PluginHeaderView(context, true);
+        card.addView(headerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        updateHeader();
+        return row;
+    }
+
+    private void updateHeader() {
+        if (headerView == null) {
+            return;
+        }
         PluginRuntime runtime = PluginRuntime.peek();
         int installed = 0;
         int enabled = 0;
@@ -142,26 +165,11 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 }
             }
         }
-
-        FrameLayout row = new FrameLayout(context);
-        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-
-        FrameLayout card = new FrameLayout(context);
-        ThemeBind.fillBackground(
-                card,
-                Theme.createRoundRectDrawable(AndroidUtilities.dp(18), Theme.getColor(Theme.key_windowBackgroundWhite)),
-                ThemeBind.of(Theme.key_windowBackgroundWhite)
-        );
-        row.addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        PluginHeaderView header = new PluginHeaderView(context, true);
-        header.setStatic(
+        headerView.setStatic(
                 LocaleController.getString(R.string.NextGramTitle),
                 LocaleController.formatString(R.string.NextGramPluginsSummary, installed, enabled),
                 R.drawable.settings_nextgram
         );
-        card.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        return row;
     }
 
     private void fillUpdates(ArrayList<UItem> items) {
@@ -304,15 +312,14 @@ public class NextGramPluginsActivity extends UniversalFragment {
         } else {
             for (int i = 0; i < plugins.size(); i++) {
                 InstalledPlugin plugin = plugins.get(i);
-                PluginCell cell = new PluginCell(getContext());
-                cell.setPlugin(plugin, i < plugins.size() - 1, () -> {
-                    if (listView != null && listView.adapter != null) {
-                        headerRow = buildHeader(getContext());
-                        listView.adapter.update(true);
-                    }
-                });
-                cell.setOnClickListener(v -> presentFragment(new NextGramPluginDetailsActivity(plugin.id())));
-                items.add(UItem.asCustom(cell, LayoutHelper.WRAP_CONTENT));
+                PluginRevocationStatus revocation = runtime.revocationStatus(plugin.id());
+                boolean criticalRevocation = revocation != null && revocation.critical();
+                items.add(PluginItemFactory.item(
+                        plugin,
+                        criticalRevocation,
+                        i < plugins.size() - 1,
+                        this::refreshUpdater
+                ));
             }
         }
         ensureSectionGap(items);
@@ -323,9 +330,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
         if (fillScreens(items, runtime)) {
             ensureSectionGap(items);
         }
-
-        fillGlobalControls(items, runtime);
-        ensureSectionGap(items);
 
         items.add(UItem.asButton(
                 ID_REPOSITORY,
@@ -343,15 +347,14 @@ public class NextGramPluginsActivity extends UniversalFragment {
             ensureSectionGap(items);
         }
 
-        PluginSummaryCell securityCell = new PluginSummaryCell(getContext());
-        securityCell.setContent(
+        items.add(PluginSummaryItemFactory.item(
+                ID_SECURITY,
                 R.drawable.outline_shield_plain_24,
                 LocaleController.getString(R.string.NextGramPluginsSecurity),
-                securitySummary(runtime)
-        );
-        securityCell.setChevronVisible(true);
-        securityCell.setOnClickListener(v -> presentFragment(new NextGramPluginsSecurityActivity()));
-        items.add(UItem.asCustom(securityCell, LayoutHelper.WRAP_CONTENT));
+                securitySummary(runtime),
+                true,
+                null
+        ));
         items.add(NextGramSwitchItemFactory.item(ID_SAFE_MODE, LocaleController.getString(R.string.NextGramPluginsSafeMode))
                 .setChecked(runtime.isSafeMode()));
         items.add(UItem.asShadow(runtime.isSafeMode()
@@ -386,17 +389,16 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 : activeId != null
                 ? activeId
                 : LocaleController.getString(R.string.NextGramAppearanceStock);
-        PluginSummaryCell providerCell = new PluginSummaryCell(getContext());
-        providerCell.setContent(
+        UItem providerItem = PluginSummaryItemFactory.item(
+                ID_APPEARANCE_PROVIDER,
                 R.drawable.msg_palette,
                 LocaleController.getString(R.string.NextGramAppearanceProvider),
-                providerName
+                providerName,
+                activeId != null,
+                activeId
         );
-        providerCell.setChevronVisible(activeId != null);
-        if (activeId != null) {
-            providerCell.setOnClickListener(v -> presentFragment(new NextGramPluginDetailsActivity(activeId)));
-        }
-        items.add(UItem.asCustom(providerCell, LayoutHelper.WRAP_CONTENT));
+        providerItem.setEnabled(activeId != null);
+        items.add(providerItem);
         UItem reset = UItem.asButton(
                 ID_APPEARANCE_RESET,
                 R.drawable.msg_reset,
@@ -433,29 +435,6 @@ public class NextGramPluginsActivity extends UniversalFragment {
         return true;
     }
 
-    private void fillGlobalControls(ArrayList<UItem> items, PluginRuntime runtime) {
-        PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
-        boolean screenOverrides = screenRuntime == null || screenRuntime.overridesEnabled();
-        items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsGlobalControls)));
-        items.add(NextGramSwitchItemFactory.item(
-                ID_GLOBAL_EXTERNAL,
-                LocaleController.getString(R.string.NextGramPluginsExternalCode)
-        ).setChecked(runtime.isExternalCodeEnabled()));
-        items.add(NextGramSwitchItemFactory.item(
-                ID_GLOBAL_AUTOMATION,
-                LocaleController.getString(R.string.NextGramPluginAutomationToggle)
-        ).setChecked(runtime.isAutomationEnabled()));
-        items.add(NextGramSwitchItemFactory.item(
-                ID_GLOBAL_INTERNAL,
-                LocaleController.getString(R.string.NextGramPluginInternalAccessToggle)
-        ).setChecked(runtime.isInternalAccessEnabled()));
-        items.add(NextGramSwitchItemFactory.item(
-                ID_GLOBAL_SCREEN,
-                LocaleController.getString(R.string.NextGramScreenOverridesTitle)
-        ).setChecked(screenOverrides));
-        items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginsGlobalControlsInfo)));
-    }
-
     private static String screenName(ScreenKey key) {
         if (ScreenKey.CHAT_LIST.equals(key)) {
             return LocaleController.getString(R.string.NextGramScreenChatList);
@@ -478,30 +457,21 @@ public class NextGramPluginsActivity extends UniversalFragment {
         if (runtime == null) {
             return;
         }
-        if (item.id == ID_GLOBAL_EXTERNAL) {
-            runtime.setExternalCodeEnabled(!item.checked);
-            if (!item.checked) {
-                AndroidUtilities.runOnUIThread(this::showRestartDialog);
+        if (item.instanceOf(PluginItemFactory.class)) {
+            PluginItemData data = (PluginItemData) item.object;
+            if (data != null) {
+                presentFragment(new NextGramPluginDetailsActivity(data.plugin.id()));
             }
-            refreshUpdater();
             return;
         }
-        if (item.id == ID_GLOBAL_AUTOMATION) {
-            runtime.setAutomationEnabled(!item.checked);
-            refreshUpdater();
+        if (item.id == ID_SECURITY) {
+            presentFragment(new NextGramPluginsSecurityActivity());
             return;
         }
-        if (item.id == ID_GLOBAL_INTERNAL) {
-            runtime.setInternalAccessEnabled(!item.checked);
-            refreshUpdater();
-            return;
-        }
-        if (item.id == ID_GLOBAL_SCREEN) {
-            PluginScreenRuntime screenRuntime = PluginScreenRuntime.peek();
-            if (screenRuntime != null) {
-                screenRuntime.setOverridesEnabled(!item.checked);
+        if (item.id == ID_APPEARANCE_PROVIDER) {
+            if (item.object instanceof String) {
+                presentFragment(new NextGramPluginDetailsActivity((String) item.object));
             }
-            refreshUpdater();
             return;
         }
         if (item.id == ID_INSTALL) {
@@ -567,7 +537,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
 
     private void refreshUpdater() {
         if (getContext() != null && listView != null && listView.adapter != null) {
-            headerRow = buildHeader(getContext());
+            updateHeader();
             listView.adapter.update(true);
         }
     }
@@ -796,5 +766,172 @@ public class NextGramPluginsActivity extends UniversalFragment {
         builder.setMessage(LocaleController.getString(R.string.NextGramPluginsRestartMessage));
         builder.setPositiveButton(LocaleController.getString(R.string.NextGramPluginsCancel), null);
         showDialog(builder.create());
+    }
+
+    private static final class PluginItemData {
+        final InstalledPlugin plugin;
+        final boolean criticalRevocation;
+        final boolean divider;
+        final Runnable onChanged;
+
+        PluginItemData(InstalledPlugin plugin, boolean criticalRevocation, boolean divider, Runnable onChanged) {
+            this.plugin = plugin;
+            this.criticalRevocation = criticalRevocation;
+            this.divider = divider;
+            this.onChanged = onChanged;
+        }
+    }
+
+    public static final class PluginItemFactory extends UItem.UItemFactory<PluginCell> {
+
+        private static final PluginItemFactory INSTANCE = new PluginItemFactory();
+
+        static {
+            UItem.UItemFactory.setup(INSTANCE);
+        }
+
+        private PluginItemFactory() {
+        }
+
+        public static UItem item(
+                InstalledPlugin plugin,
+                boolean criticalRevocation,
+                boolean divider,
+                Runnable onChanged
+        ) {
+            UItem item = UItem.ofFactory(PluginItemFactory.class);
+            item.object = new PluginItemData(plugin, criticalRevocation, divider, onChanged);
+            return item;
+        }
+
+        @Override
+        public PluginCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new PluginCell(context);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            PluginItemData data = (PluginItemData) item.object;
+            if (data != null) {
+                ((PluginCell) view).setPlugin(data.plugin, data.divider, data.onChanged);
+            }
+        }
+
+        @Override
+        public boolean equals(UItem a, UItem b) {
+            if (a.viewType != b.viewType) {
+                return false;
+            }
+            PluginItemData left = a.object instanceof PluginItemData ? (PluginItemData) a.object : null;
+            PluginItemData right = b.object instanceof PluginItemData ? (PluginItemData) b.object : null;
+            return left != null && right != null && left.plugin.id().equals(right.plugin.id());
+        }
+
+        @Override
+        public boolean contentsEquals(UItem a, UItem b) {
+            if (a.viewType != b.viewType) {
+                return false;
+            }
+            PluginItemData left = a.object instanceof PluginItemData ? (PluginItemData) a.object : null;
+            PluginItemData right = b.object instanceof PluginItemData ? (PluginItemData) b.object : null;
+            if (left == null || right == null) {
+                return false;
+            }
+            InstalledPlugin lp = left.plugin;
+            InstalledPlugin rp = right.plugin;
+            return left.divider == right.divider
+                    && left.criticalRevocation == right.criticalRevocation
+                    && lp.enabled() == rp.enabled()
+                    && lp.builtIn() == rp.builtIn()
+                    && lp.core() == rp.core()
+                    && lp.pendingRestart() == rp.pendingRestart()
+                    && TextUtils.equals(lp.name(), rp.name())
+                    && TextUtils.equals(lp.version(), rp.version())
+                    && TextUtils.equals(lp.author(), rp.author())
+                    && TextUtils.equals(lp.iconPath(), rp.iconPath());
+        }
+    }
+
+    public static final class PluginSummaryItemFactory extends UItem.UItemFactory<PluginSummaryCell> {
+
+        private static final PluginSummaryItemFactory INSTANCE = new PluginSummaryItemFactory();
+
+        static {
+            UItem.UItemFactory.setup(INSTANCE);
+        }
+
+        private PluginSummaryItemFactory() {
+        }
+
+        public static UItem item(
+                int id,
+                int iconRes,
+                CharSequence title,
+                CharSequence summary,
+                boolean chevron,
+                Object target
+        ) {
+            UItem item = UItem.ofFactory(PluginSummaryItemFactory.class);
+            item.id = id;
+            item.iconResId = iconRes;
+            item.text = title;
+            item.subtext = summary;
+            item.accent = chevron;
+            item.object = target;
+            return item;
+        }
+
+        @Override
+        public PluginSummaryCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new PluginSummaryCell(context);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            PluginSummaryCell cell = (PluginSummaryCell) view;
+            cell.setContent(item.iconResId, item.text, item.subtext);
+            cell.setChevronVisible(item.accent);
+        }
+
+        @Override
+        public boolean equals(UItem a, UItem b) {
+            return a.viewType == b.viewType && a.id == b.id;
+        }
+
+        @Override
+        public boolean contentsEquals(UItem a, UItem b) {
+            return a.viewType == b.viewType
+                    && a.id == b.id
+                    && a.enabled == b.enabled
+                    && a.iconResId == b.iconResId
+                    && a.accent == b.accent
+                    && TextUtils.equals(a.text, b.text)
+                    && TextUtils.equals(a.subtext, b.subtext)
+                    && Objects.equals(a.object, b.object);
+        }
     }
 }

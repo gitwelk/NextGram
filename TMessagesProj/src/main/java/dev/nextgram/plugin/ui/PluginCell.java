@@ -83,6 +83,7 @@ public class PluginCell extends FrameLayout {
     }
 
     public void setPlugin(InstalledPlugin plugin, boolean divider, Runnable onChanged) {
+        boolean samePlugin = this.plugin != null && this.plugin.id().equals(plugin.id());
         this.plugin = plugin;
         this.divider = divider;
         this.onChanged = onChanged;
@@ -117,7 +118,7 @@ public class PluginCell extends FrameLayout {
         }
         subtitleView.setText(subtitle);
         switchView.setOnCheckedChangeListener(null);
-        switchView.setChecked(plugin.enabled(), false);
+        switchView.setChecked(plugin.enabled(), samePlugin);
         switchView.setEnabled(!plugin.core() && !criticalRevocation);
         switchView.setOnCheckedChangeListener((view, isChecked) -> toggle(isChecked));
         invalidate();
@@ -158,6 +159,7 @@ public class PluginCell extends FrameLayout {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (divider) {
+            dividerPaint.setColor(Theme.getColor(Theme.key_divider));
             int start = LocaleController.isRTL ? 0 : AndroidUtilities.dp(79);
             int end = getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(79) : 0);
             canvas.drawLine(start, getMeasuredHeight() - 1, end, getMeasuredHeight() - 1, dividerPaint);

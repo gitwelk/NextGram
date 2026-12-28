@@ -26,7 +26,6 @@ public class PluginSummaryCell extends LinearLayout {
     public PluginSummaryCell(Context context) {
         super(context);
         setOrientation(HORIZONTAL);
-        setBackground(Theme.getSelectorDrawable(false));
         setGravity(Gravity.CENTER_VERTICAL);
         setMinimumHeight(AndroidUtilities.dp(60));
         setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10));

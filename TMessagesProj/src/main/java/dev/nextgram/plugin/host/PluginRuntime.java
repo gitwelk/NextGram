@@ -954,13 +954,17 @@ public final class PluginRuntime {
     public List<InstalledPlugin> installedPlugins() {
         List<InstalledPlugin> result = new ArrayList<>(registry.list());
         result.sort((left, right) -> {
+            if (left.builtIn() != right.builtIn()) {
+                return left.builtIn() ? -1 : 1;
+            }
             if (left.core() != right.core()) {
                 return left.core() ? -1 : 1;
             }
             if (left.enabled() != right.enabled()) {
                 return left.enabled() ? -1 : 1;
             }
-            return left.name().compareToIgnoreCase(right.name());
+            int byName = left.name().compareToIgnoreCase(right.name());
+            return byName != 0 ? byName : left.id().compareTo(right.id());
         });
         return result;
     }
