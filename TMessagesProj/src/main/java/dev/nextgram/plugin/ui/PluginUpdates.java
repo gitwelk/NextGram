@@ -92,7 +92,6 @@ public final class PluginUpdates {
             return;
         }
         checking = true;
-        error = null;
         RepositoryTrust trust = RepositoryTrust.pinned();
         RepositoryIndexClient indexClient = new RepositoryIndexClient(
                 appContext.getCacheDir(),

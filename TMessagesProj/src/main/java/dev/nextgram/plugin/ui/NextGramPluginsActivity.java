@@ -17,6 +17,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Cells.TextCell;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -52,7 +54,10 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private static final int ID_CHECK_UPDATES = 6;
     private static final int ID_AUTO_UPDATE = 7;
     private static final int ID_DOWNLOAD_ALL = 8;
+    private static final int ID_UPDATES_ERROR = 9;
     private static final int ID_APPEARANCE_RESET = 10;
+    private static final int ID_UPDATES_STATUS = 11;
+    private static final int ID_UPDATES_PROGRESS = 12;
     private static final int ID_SCREEN_BASE = 20;
     private static final int ID_APPEARANCE_PROVIDER = 40;
     private static final int ID_SECURITY = 41;
@@ -69,6 +74,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
     private final List<RepositoryEntry> updateTargets = new ArrayList<>();
     private View headerRow;
     private PluginHeaderView headerView;
+    private TextView emptyView;
     private PluginUpdates updatesManager;
     private PluginUpdatesProgressCell progressCell;
     private long progressDownloaded;
@@ -112,7 +118,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
         super.onResume();
         if (listView != null && listView.adapter != null) {
             updateHeader();
-            listView.adapter.update(false);
+            listView.adapter.update(true);
         }
         if (updatesManager != null
                 && !updatesManager.isChecking()
@@ -176,12 +182,13 @@ public class NextGramPluginsActivity extends UniversalFragment {
         updateTargets.clear();
         boolean checking = updatesManager.isChecking();
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsUpdates)));
-        UItem checkItem = UItem.asButton(
+        UItem checkItem = UpdateButtonItemFactory.item(
                 ID_CHECK_UPDATES,
                 R.drawable.msg_retry,
                 LocaleController.getString(checking
                         ? R.string.NextGramPluginCheckingUpdates
-                        : R.string.NextGramPluginCheckUpdates)
+                        : R.string.NextGramPluginCheckUpdates),
+                null
         );
         checkItem.setEnabled(!checking);
         items.add(checkItem);
@@ -191,13 +198,17 @@ public class NextGramPluginsActivity extends UniversalFragment {
         ).setChecked(updatesManager.isAutoCheckEnabled()));
 
         RepositoryException error = updatesManager.error();
-        if (error != null) {
-            items.add(UItem.asShadow(updateErrorMessage(error)));
-        } else if (updatesManager.revocationError() != null) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramRepositoryRevocationsFailed)));
-        }
+        String errorText = error != null
+                ? updateErrorMessage(error)
+                : updatesManager.revocationError() != null
+                ? LocaleController.getString(R.string.NextGramRepositoryRevocationsFailed)
+                : null;
 
         List<PluginUpdates.AvailableUpdate> updates = updatesManager.updates();
+        if (!updates.isEmpty() && errorText != null) {
+            items.add(StatusShadowItemFactory.item(ID_UPDATES_ERROR, errorText));
+        }
+
         long pendingBytes = 0;
         int pendingCount = 0;
         for (int i = 0; i < updates.size(); i++) {
@@ -208,7 +219,7 @@ public class NextGramPluginsActivity extends UniversalFragment {
                 pendingCount++;
                 pendingBytes += Math.max(0, update.entry().latest().size());
             }
-            items.add(UItem.asButton(
+            items.add(UpdateButtonItemFactory.item(
                     ID_UPDATE_BASE + i,
                     downloaded != null ? R.drawable.msg_check_s : R.drawable.msg_download,
                     update.name(),
@@ -223,25 +234,34 @@ public class NextGramPluginsActivity extends UniversalFragment {
         }
 
         if (pendingCount > 0 && !downloadingUpdates && !autoUpdating) {
-            items.add(UItem.asButton(
+            items.add(UpdateButtonItemFactory.item(
                     ID_DOWNLOAD_ALL,
                     R.drawable.msg_download,
                     LocaleController.formatString(
                             R.string.NextGramPluginUpdatesDownloadAll,
                             PluginFormat.size(pendingBytes)
-                    )
+                    ),
+                    null
             ));
         }
+
+        CharSequence statusText = null;
         if (downloadingUpdates || autoUpdating) {
-            progressCell = new PluginUpdatesProgressCell(getContext());
+            if (progressCell == null) {
+                progressCell = new PluginUpdatesProgressCell(getContext());
+            }
             progressCell.setProgress(progressDownloaded, progressTotal);
-            items.add(UItem.asCustom(progressCell, LayoutHelper.WRAP_CONTENT));
+            items.add(UItem.asCustom(progressCell, LayoutHelper.WRAP_CONTENT).setId(ID_UPDATES_PROGRESS));
         } else if (!updates.isEmpty() && pendingCount == 0) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginUpdatesDownloadedInfo)));
+            statusText = LocaleController.getString(R.string.NextGramPluginUpdatesDownloadedInfo);
+        } else if (updates.isEmpty()) {
+            if (errorText != null) {
+                statusText = errorText;
+            } else if (updatesManager.index() != null) {
+                statusText = LocaleController.getString(R.string.NextGramPluginNoUpdates);
+            }
         }
-        if (updates.isEmpty() && error == null && !checking && updatesManager.index() != null) {
-            items.add(UItem.asShadow(LocaleController.getString(R.string.NextGramPluginNoUpdates)));
-        }
+        items.add(StatusShadowItemFactory.item(ID_UPDATES_STATUS, statusText));
     }
 
     private String updateErrorMessage(RepositoryException exception) {
@@ -302,13 +322,15 @@ public class NextGramPluginsActivity extends UniversalFragment {
         items.add(UItem.asHeader(LocaleController.getString(R.string.NextGramPluginsInstalled)));
         List<InstalledPlugin> plugins = runtime.installedPlugins();
         if (plugins.isEmpty()) {
-            TextView empty = new TextView(getContext());
-            empty.setText(LocaleController.getString(R.string.NextGramPluginsEmpty) + "\n\n" + LocaleController.getString(R.string.NextGramPluginsEmptyInfo));
-            empty.setTextSize(14);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(26), AndroidUtilities.dp(24), AndroidUtilities.dp(26));
-            ThemeBind.textColor(empty, Theme.key_windowBackgroundWhiteGrayText2);
-            items.add(UItem.asCustom(empty));
+            if (emptyView == null) {
+                emptyView = new TextView(getContext());
+                emptyView.setText(LocaleController.getString(R.string.NextGramPluginsEmpty) + "\n\n" + LocaleController.getString(R.string.NextGramPluginsEmptyInfo));
+                emptyView.setTextSize(14);
+                emptyView.setGravity(Gravity.CENTER);
+                emptyView.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(26), AndroidUtilities.dp(24), AndroidUtilities.dp(26));
+                ThemeBind.textColor(emptyView, Theme.key_windowBackgroundWhiteGrayText2);
+            }
+            items.add(UItem.asCustom(emptyView));
         } else {
             for (int i = 0; i < plugins.size(); i++) {
                 InstalledPlugin plugin = plugins.get(i);
@@ -554,10 +576,9 @@ public class NextGramPluginsActivity extends UniversalFragment {
         downloadingUpdates = true;
         progressDownloaded = 0;
         progressTotal = Math.max(0, entry.latest().size());
-        listView.adapter.update(false);
+        listView.adapter.update(true);
         updatesManager.download(entry, this::updateProgress, (file, error) -> {
             downloadingUpdates = false;
-            progressCell = null;
             if (getContext() == null) {
                 if (file != null) {
                     file.delete();
@@ -593,10 +614,9 @@ public class NextGramPluginsActivity extends UniversalFragment {
         downloadingUpdates = true;
         progressDownloaded = 0;
         progressTotal = total;
-        listView.adapter.update(false);
+        listView.adapter.update(true);
         updatesManager.downloadAll(entries, this::updateProgress, (files, error) -> {
             downloadingUpdates = false;
-            progressCell = null;
             if (getContext() == null) {
                 for (File file : files) {
                     file.delete();
@@ -655,10 +675,9 @@ public class NextGramPluginsActivity extends UniversalFragment {
         autoUpdating = true;
         progressDownloaded = 0;
         progressTotal = total;
-        listView.adapter.update(false);
+        listView.adapter.update(true);
         updatesManager.downloadAll(pending, this::updateProgress, (files, ignoredError) -> {
             autoUpdating = false;
-            progressCell = null;
             installEligibleUpdates(mode, updates);
         });
     }
@@ -861,6 +880,156 @@ public class NextGramPluginsActivity extends UniversalFragment {
                     && TextUtils.equals(lp.version(), rp.version())
                     && TextUtils.equals(lp.author(), rp.author())
                     && TextUtils.equals(lp.iconPath(), rp.iconPath());
+        }
+    }
+
+    private static final class UpdateButtonCell extends TextCell {
+        int itemId;
+
+        UpdateButtonCell(Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context, resourcesProvider);
+        }
+    }
+
+    public static final class UpdateButtonItemFactory extends UItem.UItemFactory<UpdateButtonCell> {
+
+        private static final UpdateButtonItemFactory INSTANCE = new UpdateButtonItemFactory();
+
+        static {
+            UItem.UItemFactory.setup(INSTANCE);
+        }
+
+        private UpdateButtonItemFactory() {
+        }
+
+        public static UItem item(int id, int iconRes, CharSequence text, CharSequence value) {
+            UItem item = UItem.ofFactory(UpdateButtonItemFactory.class);
+            item.id = id;
+            item.iconResId = iconRes;
+            item.text = text;
+            item.textValue = value;
+            return item;
+        }
+
+        @Override
+        public UpdateButtonCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new UpdateButtonCell(context, resourcesProvider);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            UpdateButtonCell cell = (UpdateButtonCell) view;
+            boolean sameItem = cell.itemId == item.id;
+            if (TextUtils.isEmpty(item.textValue)) {
+                cell.setTextAndIcon(item.text, item.iconResId, divider);
+            } else {
+                cell.setTextAndValueAndIcon(item.text, item.textValue, item.iconResId, divider);
+            }
+            cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
+            cell.setEnabled(item.enabled, sameItem);
+            cell.itemId = item.id;
+        }
+
+        @Override
+        public boolean equals(UItem a, UItem b) {
+            return a.viewType == b.viewType && a.id == b.id;
+        }
+
+        @Override
+        public boolean contentsEquals(UItem a, UItem b) {
+            return a.viewType == b.viewType
+                    && a.id == b.id
+                    && a.enabled == b.enabled
+                    && a.iconResId == b.iconResId
+                    && TextUtils.equals(a.text, b.text)
+                    && TextUtils.equals(a.textValue, b.textValue);
+        }
+    }
+
+    public static final class StatusShadowItemFactory extends UItem.UItemFactory<TextInfoPrivacyCell> {
+
+        private static final StatusShadowItemFactory INSTANCE = new StatusShadowItemFactory();
+
+        static {
+            UItem.UItemFactory.setup(INSTANCE);
+        }
+
+        private StatusShadowItemFactory() {
+        }
+
+        public static UItem item(int id, CharSequence text) {
+            UItem item = UItem.ofFactory(StatusShadowItemFactory.class);
+            item.id = id;
+            item.text = text;
+            return item;
+        }
+
+        @Override
+        public TextInfoPrivacyCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new TextInfoPrivacyCell(context, resourcesProvider);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            TextInfoPrivacyCell cell = (TextInfoPrivacyCell) view;
+            if (TextUtils.isEmpty(item.text)) {
+                cell.setFixedSize(12);
+                cell.setText("");
+            } else {
+                cell.setFixedSize(0);
+                cell.setText(item.text);
+            }
+            cell.setTextGravity(Gravity.START);
+            cell.getTextView().setMinWidth(0);
+            cell.getTextView().setMaxWidth(AndroidUtilities.displaySize.x);
+            cell.getTextView().setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(17));
+            cell.setBackground(null);
+        }
+
+        @Override
+        public boolean isShadow() {
+            return true;
+        }
+
+        @Override
+        public boolean isClickable() {
+            return false;
+        }
+
+        @Override
+        public boolean equals(UItem a, UItem b) {
+            return a.viewType == b.viewType && a.id == b.id;
+        }
+
+        @Override
+        public boolean contentsEquals(UItem a, UItem b) {
+            return a.viewType == b.viewType
+                    && a.id == b.id
+                    && TextUtils.equals(a.text, b.text);
         }
     }
 
