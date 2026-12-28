@@ -34,7 +34,13 @@ public final class PluginScreenHostFragment extends BaseFragment {
     }
 
     @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
     public View createView(Context context) {
+        hasOwnBackground = true;
         FrameLayout root = new FrameLayout(context);
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         rootView = root;
@@ -175,6 +181,7 @@ public final class PluginScreenHostFragment extends BaseFragment {
     private void hideChrome() {
         ActionBar actionBar = getActionBar();
         if (actionBar != null) {
+            actionBar.setAddToContainer(false);
             actionBar.setVisibility(View.GONE);
         }
         SimpleActionBar simpleActionBar = getSimpleActionBar();
