@@ -84,4 +84,12 @@ public class PluginSummaryCell extends LinearLayout {
     public void setChevronVisible(boolean visible) {
         chevronView.setVisibility(visible ? VISIBLE : GONE);
     }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(
+                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                heightMeasureSpec
+        );
+    }
 }
